@@ -160,79 +160,76 @@ jobs:
             exit $status
           fi
 
-      - name: Source probe
+      - name: SoundCloud probe
         run: |
           python3 - <<'PY'
-          import urllib.request, urllib.parse, re, json, sys
+          import urllib.request, urllib.parse, re, json
 
-          UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
-          H = {"User-Agent": UA,
-               "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-               "Accept-Language": "ru,en;q=0.9", "Accept-Encoding": "identity",
-               "sec-ch-ua": '"Chromium";v="131", "Not_A Brand";v="24"',
-               "sec-ch-ua-mobile": "?0", "sec-ch-ua-platform": '"Windows"',
-               "Upgrade-Insecure-Requests": "1"}
+          UA = ("Mozilla/5.0 (Linux; Android 13; SM-S918B) AppleWebKit/537.36 "
+                "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36")
+          H = {"User-Agent": UA, "Accept": "application/json, text/plain, */*",
+               "Accept-Language": "ru,en;q=0.9"}
 
-          def say(tag, text):
-              text = str(text).replace("%", "%25").replace("\r", " ").replace("\n", " ")
+          def say(tag, obj):
+              text = json.dumps(obj, ensure_ascii=False).replace("%", "%25").replace("\n", " ")
               print("::warning title=" + tag + "::" + text[:5500])
 
-          def get(url, extra=None, referer=None):
+          def get(url, extra=None, raw=False):
               hh = dict(H)
-              if referer: hh["Referer"] = referer
               if extra: hh.update(extra)
               req = urllib.request.Request(url, headers=hh)
               with urllib.request.urlopen(req, timeout=25) as r:
-                  return r.status, r.read().decode("utf-8", "replace")
+                  data = r.read()
+                  return r.status, data if raw else data.decode("utf-8", "replace"), dict(r.headers)
 
-          targets = [
-              ("sefon", "https://sefon.pro/search/?" + urllib.parse.urlencode({"q": "miyagi"})),
-              ("mp3party", "https://mp3party.net/search?q=miyagi"),
-              ("hitmo", "https://hitmo.me/search?q=miyagi"),
-              ("zaycev", "https://zaycev.net/search?query=miyagi"),
-              ("muzofond", "https://web.muzofond.fm/search/miyagi"),
-              ("hotplayer", "https://hotplayer.ru/?s=miyagi"),
-              ("mp3zvuk", "https://mp3zvuk.net/search/miyagi"),
-          ]
-          for name, url in targets:
+          _, home, _ = get("https://soundcloud.com/", {"Accept": "text/html"})
+          srcs = re.findall(r'src="(https://a-v2\.sndcdn\.com/assets/[^"]+\.js)"', home)
+          cid = ""
+          for src in srcs[-8:]:
               try:
-                  code, body = get(url)
-              except Exception as e:
-                  say(name, "ERR " + repr(e)[:300]); continue
-              low = body.lower()
-              say(name, json.dumps({"code": code, "len": len(body),
-                                    "mp3": low.count(".mp3"), "track": low.count("track"),
-                                    "cloudflare": "cf-chl" in low or "cloudflare" in low,
-                                    "head": re.sub(r"\s+", " ", body[:200])}, ensure_ascii=False))
+                  _, js, _ = get(src)
+                  m = re.search(r'client_id[:=]\s*"([A-Za-z0-9]{32})"', js)
+                  if m:
+                      cid = m.group(1); break
+              except Exception:
+                  continue
+          say("sc-cid", {"ok": bool(cid)})
+          if not cid:
+              raise SystemExit(0)
 
-          # SoundCloud: client_id добывается из JS-бандлов сайта
-          try:
-              code, home = get("https://soundcloud.com/")
-              srcs = re.findall(r'src="(https://a-v2\.sndcdn\.com/assets/[^"]+\.js)"', home)
-              cid = ""
-              for src in srcs[-8:]:
-                  try:
-                      _, js = get(src)
-                      m = re.search(r'client_id[:=]\s*"([A-Za-z0-9]{32})"', js)
-                      if m:
-                          cid = m.group(1); break
-                  except Exception:
-                      continue
-              if not cid:
-                  m = re.search(r'client_id=([A-Za-z0-9]{32})', home)
-                  cid = m.group(1) if m else ""
-              say("soundcloud-cid", json.dumps({"code": code, "cid": bool(cid), "assets": len(srcs)}))
-              if cid:
-                  api = ("https://api-v2.soundcloud.com/search/tracks?q=miyagi&limit=3&client_id=" + cid)
-                  c2, body2 = get(api, {"Accept": "application/json"})
-                  data = json.loads(body2)
-                  first = (data.get("collection") or [{}])[0]
-                  say("soundcloud-api", json.dumps({"code": c2, "total": data.get("total_results"),
-                        "title": first.get("title"), "user": (first.get("user") or {}).get("username"),
-                        "duration": first.get("duration"), "id": first.get("id")}, ensure_ascii=False))
-          except Exception as e:
-              say("soundcloud", "ERR " + repr(e)[:300])
+          q = urllib.parse.quote("мияги эндшпиль туча")
+          _, body, _ = get("https://api-v2.soundcloud.com/search/tracks?q=" + q + "&limit=5&client_id=" + cid)
+          data = json.loads(body)
+          say("sc-search", {"total": data.get("total_results"),
+                            "items": [{"t": t.get("title"), "u": (t.get("user") or {}).get("username"),
+                                       "ms": t.get("duration"), "playable": t.get("playable")}
+                                      for t in (data.get("collection") or [])[:5]]})
+          collection = data.get("collection") or []
+          if not collection:
+              raise SystemExit(0)
+          tid = collection[0]["id"]
+          _, tb, _ = get("https://api-v2.soundcloud.com/tracks/%s?client_id=%s" % (tid, cid))
+          track = json.loads(tb)
+          trans = track.get("media", {}).get("transcodings", [])
+          say("sc-transcodings", [{"protocol": (t.get("format") or {}).get("protocol"),
+                                   "mime": (t.get("format") or {}).get("mime_type"),
+                                   "preset": t.get("preset")} for t in trans])
+          prog = [t for t in trans if (t.get("format") or {}).get("protocol") == "progressive"] or trans
+          if not prog:
+              raise SystemExit(0)
+          _, sb, _ = get(prog[0]["url"] + "?client_id=" + cid)
+          stream = json.loads(sb)
+          url = stream.get("url", "")
+          say("sc-stream", {"host": url.split("/")[2] if url.count("/") > 2 else "",
+                            "path_head": "/".join(url.split("/")[3:5])[:80], "len": len(url)})
+          if url:
+              try:
+                  code, chunk, headers = get(url, {"Range": "bytes=0-2047"}, raw=True)
+                  say("sc-media", {"code": code, "type": headers.get("Content-Type"),
+                                   "range": headers.get("Content-Range"), "bytes": len(chunk),
+                                   "head": chunk[:4].hex()})
+              except Exception as e:
+                  say("sc-media-err", {"err": repr(e)[:200]})
           PY
 
       - name: Package & verify APK
