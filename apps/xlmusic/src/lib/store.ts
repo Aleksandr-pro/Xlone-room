@@ -329,7 +329,6 @@ export function smartMixIds(options: { seedId?: string; count?: number } = {}): 
  * трека/паузы/буферизации по-прежнему приходит мгновенно.
  */
 let lastPlayerKey = '';
-let lastPreviewNotice = '';
 platformPlayer.onState((next) => {
   const previousTrackId = state.player.track?.id;
   const key = [
@@ -347,10 +346,5 @@ platformPlayer.onState((next) => {
   commit({ player: next, queueIndex: next.index >= 0 ? next.index : state.queueIndex });
   if (next.track && next.track.id !== previousTrackId && next.playing) {
     recordPlay(next.track.id);
-  }
-  // Честно объясняем, почему трек оборвался на 30-й секунде.
-  if (next.preview && next.track && next.track.id !== lastPreviewNotice) {
-    lastPreviewNotice = next.track.id;
-    toast('Играет 30-секундное превью — полной версии в каталогах не нашлось');
   }
 });

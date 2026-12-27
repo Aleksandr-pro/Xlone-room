@@ -89,8 +89,6 @@ export interface PlayerState {
   shuffle: boolean;
   track: Track | null;
   error?: string;
-  /** Играет только 30-секундное превью (гостевой Яндекс или Spotify без ключа). */
-  preview?: boolean;
 }
 
 export interface ImportedTrack {

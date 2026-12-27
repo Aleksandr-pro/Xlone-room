@@ -39,20 +39,7 @@ object Net {
     }
 
     /** Токен Яндекс Музыки из настроек (если пользователь его ввёл). */
-    private fun yandexToken(): String {
-        val context = appContext ?: return ""
-        val raw = Storage.read(context, "xlmusic.keyed.v1") ?: return ""
-        return try {
-            JSONObject(raw).optJSONObject("yandex")?.optString("token", "") ?: ""
-        } catch (t: Throwable) {
-            ""
-        }
-    }
-
-    private const val USER_AGENT = "XLMusic/1.0 (Android; Rust core)"
-
-    /** Соль подписи прямых ссылок Яндекс Музыки (как в веб-плеере). */
-    private const val YANDEX_SIGN_SALT = "XGRlBW9FXlekgbPrRHuSiA"
+private const val USER_AGENT = "XLMusic/1.0 (Android; Rust core)"
 
     @Volatile
     private var audiusHost: String? = null
@@ -124,12 +111,9 @@ object Net {
             .map { it.trim().lowercase() }
             .filter { it.isNotEmpty() }
             .ifEmpty { listOf("soundcloud", "sefon") }
-        // Без soundcloud/sefon здесь они молча выпадали из запроса и поиск
-        // уходил в отключённые сервисы.
-        val known = listOf(
-            "soundcloud", "sefon", "audius", "itunes",
-            "audius", "archive", "deezer", "spotify", "yandex", "vk",
-        ).distinct()
+        // Яндекс Музыка, VK, Spotify, а также превью-каталоги (iTunes, Deezer)
+        // удалены из приложения: играют только полные треки.
+        val known = listOf("soundcloud", "sefon", "audius", "archive")
         val sources = requested.filter { known.contains(it) }.ifEmpty { listOf("soundcloud", "sefon") }
 
         val executor = Executors.newFixedThreadPool(sources.size.coerceAtLeast(1))
@@ -236,27 +220,16 @@ object Net {
                     val url = if (host.isEmpty()) "" else "$host/v1/tracks/$sourceId/stream?app_name=XLMusic"
                     ResolvedStream(url, false)
                 }
-                // Яндекс: прямой поток через download-info — гость получает
-                // 30 секунд, с токеном приходит полный трек (если есть Я.Плюс).
-                "yandex" -> yandexStream(sourceId, track.optString("albumId", "")).let { resolved ->
-                    if (resolved.url.isNotEmpty()) resolved
-                    else ResolvedStream(previewFallback(track), true)
-                }
                 // SoundCloud: полный трек, отдаётся HLS-плейлистом.
                 "soundcloud" -> ResolvedStream(soundcloudStream(sourceId), false)
                 // SeFon: прямой mp3 320, ссылка спрятана в карточке трека.
                 "sefon" -> ResolvedStream(sefonResolve(sourceId), false)
-                "spotify" -> ResolvedStream("", false)
                 else -> ResolvedStream("", false)
             }
-            // Нет потока или пришло только превью — ищем полную версию в
-            // каталогах без подписки, включая второй каталог при отказе первого.
-            if (stream.url.isEmpty() || stream.preview) {
-                val full = fullTrackFallback(track)
-                when {
-                    full.url.isNotEmpty() -> stream = full
-                    stream.url.isEmpty() -> stream = ResolvedStream(previewFallback(track), true)
-                }
+            // Каталог не отдал поток — пробуем найти тот же трек в другом
+            // каталоге. Превью не включаем: только полные версии.
+            if (stream.url.isEmpty()) {
+                stream = fullTrackFallback(track)
             }
             if (stream.url.isNotEmpty() && (source == "soundcloud" || source == "sefon")) {
                 streamCache[cacheKey] = CachedStream(stream.url, stream.preview, System.currentTimeMillis())
@@ -284,85 +257,8 @@ object Net {
      * Гостевая выдача помечена `preview: true` — это те же первые 30 секунд,
      * что играет веб-плеер без аккаунта. Токен в настройках включает полный трек.
      */
-    private fun yandexStream(sourceId: String, albumId: String): ResolvedStream {
-        if (sourceId.isEmpty()) return ResolvedStream("", false)
-        val token = yandexToken()
-        val headers = linkedMapOf(
-            "X-Yandex-Music-Client" to "YandexMusicAndroid/24023621",
-            "User-Agent" to "Yandex-Music-API",
-            "Accept-Language" to "ru",
-        )
-        if (token.isNotEmpty()) headers["Authorization"] = "OAuth $token"
-
-        val candidates = listOfNotNull(
-            sourceId.takeIf { it.isNotEmpty() },
-            ("$sourceId:$albumId").takeIf { albumId.isNotEmpty() },
-        )
-        var infoUrl = ""
-        var bestPreview = true
-        var bestBitrate = -1
-        var bestMp3 = false
-        for (trackKey in candidates) {
-            val info = try {
-                JSONObject(fetch("https://api.music.yandex.net/tracks/$trackKey/download-info", headers))
-            } catch (t: Throwable) {
-                continue
-            }
-            val list = info.optJSONArray("result") ?: continue
-            for (i in 0 until list.length()) {
-                val item = list.optJSONObject(i) ?: continue
-                val url = item.optString("downloadInfoUrl", "")
-                if (url.isEmpty()) continue
-                // Раньше принимался только mp3, и если Яндекс отдавал aac/flac,
-                // источник молча уходил в 30-секундное превью iTunes.
-                val codec = item.optString("codec", "").lowercase()
-                val preview = item.optBoolean("preview", false)
-                val bitrate = item.optInt("bitrateInKbps", 0)
-                val better = when {
-                    preview != bestPreview -> !preview        // полный трек важнее превью
-                    bitrate > bestBitrate -> true             // потом максимальный битрейт
-                    bitrate == bestBitrate && codec == "mp3" && !bestMp3 -> true
-                    else -> false
-                }
-                if (better) {
-                    infoUrl = url
-                    bestPreview = preview
-                    bestBitrate = bitrate
-                    bestMp3 = codec == "mp3"
-                }
-            }
-            if (infoUrl.isNotEmpty()) break
-        }
-        if (infoUrl.isEmpty()) return ResolvedStream("", false)
-
-        val xml = try {
-            fetch(infoUrl, headers)
-        } catch (t: Throwable) {
-            return ResolvedStream("", false)
-        }
-        val host = xmlTag(xml, "host")
-        val path = xmlTag(xml, "path")
-        val ts = xmlTag(xml, "ts")
-        val s = xmlTag(xml, "s")
-        if (host.isEmpty() || path.isEmpty() || ts.isEmpty() || s.isEmpty()) return ResolvedStream("", false)
-        val sign = md5Hex(YANDEX_SIGN_SALT + path.substring(1) + s)
-        return ResolvedStream("https://$host/get-mp3/$sign/$ts$path", bestPreview)
-    }
-
-    /** Превью 30 c из iTunes — чтобы тап по треку всегда что-то включал. */
-    private fun previewFallback(track: JSONObject): String {
-        val term = (track.optString("artist", "") + " " + track.optString("title", "")).trim()
-        if (term.length < 2) return ""
-        val items = try {
-            itunesSearch(term)
-        } catch (t: Throwable) {
-            return ""
-        }
-        return items.firstOrNull { it.optString("streamUrl", "").isNotEmpty() }
-            ?.optString("streamUrl", "") ?: ""
-    }
-
-    private fun xmlTag(xml: String, tag: String): String {
+/** Превью 30 c из iTunes — чтобы тап по треку всегда что-то включал. */
+private fun xmlTag(xml: String, tag: String): String {
         val match = Regex("<$tag>([\\s\\S]*?)</$tag>").find(xml) ?: return ""
         return match.groupValues[1].trim()
     }
@@ -456,75 +352,9 @@ object Net {
 
     // ------------------------------------------------------------- iTunes
 
-    private fun itunesSearch(query: String): List<JSONObject> {
-        val url = "https://itunes.apple.com/search?term=${URLEncoder.encode(query, "UTF-8")}" +
-            "&media=music&entity=song&limit=25"
-        val payload = JSONObject(fetch(url))
-        val results = payload.optJSONArray("results") ?: return emptyList()
-        val out = ArrayList<JSONObject>(results.length())
-        for (i in 0 until results.length()) {
-            val raw = results.optJSONObject(i) ?: continue
-            val preview = raw.optString("previewUrl", "")
-            if (preview.isEmpty()) continue
-            val artwork = raw.optString("artworkUrl100", "").replace("100x100", "400x400")
-            val track = JSONObject()
-            track.put("id", "itunes:${raw.optString("trackId", "")}")
-            track.put("source", "itunes")
-            track.put("sourceId", raw.optString("trackId", ""))
-            track.put("title", raw.optString("trackName", ""))
-            track.put("artist", raw.optString("artistName", ""))
-            track.put("album", raw.optString("collectionName", ""))
-            track.put("durationMs", raw.optInt("trackTimeMillis", 30000))
-            track.put("artworkUrl", artwork)
-            track.put("streamUrl", preview)
-            track.put("preview", true)
-            track.put("year", 0)
-            track.put("genre", raw.optString("primaryGenreName", ""))
-            track.put("addedAt", 0)
-            track.put("playCount", 0)
-            out.add(track)
-        }
-        return out
-    }
+// ------------------------------------------------------------- Deezer
 
-    // ------------------------------------------------------------- Deezer
-
-    private fun deezerSearch(query: String): List<JSONObject> {
-        val url = "https://api.deezer.com/search?q=${URLEncoder.encode(query, "UTF-8")}&limit=25"
-        val payload = JSONObject(fetch(url))
-        val data = payload.optJSONArray("data") ?: return emptyList()
-        val out = ArrayList<JSONObject>(data.length())
-        for (i in 0 until data.length()) {
-            val raw = data.optJSONObject(i) ?: continue
-            val preview = raw.optString("preview", "")
-            if (preview.isEmpty()) continue
-            val album = raw.optJSONObject("album")
-            val artist = raw.optJSONObject("artist")
-            val track = JSONObject()
-            track.put("id", "deezer:${raw.optString("id", "")}")
-            track.put("source", "deezer")
-            track.put("sourceId", raw.optString("id", ""))
-            track.put("title", raw.optString("title", ""))
-            track.put("artist", artist?.optString("name", "") ?: "")
-            track.put("album", album?.optString("title", "") ?: "")
-            track.put("durationMs", Math.round(raw.optDouble("duration", 0.0) * 1000.0))
-            track.put(
-                "artworkUrl",
-                album?.optString("cover_medium", "")?.takeIf { it.isNotEmpty() }
-                    ?: album?.optString("cover_big", "") ?: ""
-            )
-            track.put("streamUrl", preview)
-            track.put("preview", true)
-            track.put("year", 0)
-            track.put("genre", "")
-            track.put("addedAt", 0)
-            track.put("playCount", 0)
-            out.add(track)
-        }
-        return out
-    }
-
-    // ------------------------------------------------------------ Archive
+// ------------------------------------------------------------ Archive
 
     private fun archiveSearch(query: String): List<JSONObject> {
         val q = URLEncoder.encode("$query AND mediatype:(audio)", "UTF-8")
@@ -580,12 +410,7 @@ object Net {
     private fun runSource(id: String, query: String, secrets: JSONObject): List<JSONObject> {
         return when (id) {
             "audius" -> audiusSearch(query)
-            "itunes" -> itunesSearch(query)
             "archive" -> archiveSearch(query)
-            "deezer" -> deezerSearch(query)
-            "spotify" -> spotifySearch(query, secrets.optString("spotify", ""))
-            "yandex" -> yandexSearch(query, secrets.optString("yandex", ""))
-            "vk" -> vkSearch(query, secrets.optString("vk", ""))
             "soundcloud" -> soundcloudSearch(query)
             "sefon" -> sefonSearch(query)
             else -> emptyList()
@@ -606,8 +431,8 @@ object Net {
         val requested = sourcesRaw.split(',')
             .map { it.trim().lowercase() }
             .filter { it.isNotEmpty() }
-            .ifEmpty { listOf("audius", "archive", "itunes", "deezer") }
-        val known = listOf("audius", "archive", "itunes", "deezer", "spotify", "yandex", "vk")
+            .ifEmpty { listOf("soundcloud", "sefon", "audius", "archive") }
+        val known = listOf("soundcloud", "sefon", "audius", "archive")
         val sources = requested.filter { known.contains(it) }.ifEmpty { known }
 
         val executor = Executors.newFixedThreadPool(sources.size.coerceAtLeast(1))
@@ -652,195 +477,14 @@ object Net {
     // ------------------------------------------------- сторонние каталоги
 
     /** Spotify Web API: нужен Client ID + Secret (client_credentials в интерфейсе). */
-    private fun spotifySearch(query: String, token: String): List<JSONObject> {
-        if (token.isEmpty()) throw IllegalStateException("Spotify: нужен Client ID и Secret — без ключа сервис поиск не отдаёт")
-        val url = "https://api.spotify.com/v1/search?type=track&limit=25&market=KZ&q=" +
-            URLEncoder.encode(query, "UTF-8")
-        val payload = JSONObject(fetch(url, mapOf("Authorization" to "Bearer $token")))
-        val items = payload.optJSONObject("tracks")?.optJSONArray("items") ?: return emptyList()
-        val out = ArrayList<JSONObject>(items.length())
-        for (i in 0 until items.length()) {
-            val raw = items.optJSONObject(i) ?: continue
-            val id = raw.optString("id", "")
-            if (id.isEmpty()) continue
-            val preview = raw.optString("preview_url", "")
-            val artists = raw.optJSONArray("artists")
-            val artistName = if (artists != null && artists.length() > 0) {
-                (0 until artists.length()).mapNotNull { artists.optJSONObject(it)?.optString("name") }
-                    .filter { it.isNotEmpty() }
-                    .joinToString(", ")
-            } else {
-                ""
-            }
-            val album = raw.optJSONObject("album")
-            val images = album?.optJSONArray("images")
-            val artwork = images?.optJSONObject(0)?.optString("url", "") ?: ""
-            val track = JSONObject()
-            track.put("id", "spotify:$id")
-            track.put("source", "spotify")
-            track.put("sourceId", id)
-            track.put("title", raw.optString("name", ""))
-            track.put("artist", artistName)
-            track.put("album", album?.optString("name", "") ?: "")
-            track.put("durationMs", raw.optLong("duration_ms", 0L))
-            track.put("artworkUrl", artwork)
-            track.put("streamUrl", preview)
-            track.put("externalUrl", raw.optJSONObject("external_urls")?.optString("spotify", "") ?: "")
-            track.put("preview", true)
-            track.put("year", 0)
-            track.put("genre", "")
-            track.put("addedAt", 0)
-            track.put("playCount", raw.optInt("popularity", 0))
-            out.add(track)
-        }
-        if (out.isEmpty()) throw IllegalStateException("Spotify не отдал треков для этого запроса")
-        return out
-    }
-
-    /**
+/**
      * Яндекс Музыка. Гостевой режим: без токена запрос уходит в тот же публичный
      * API, который обслуживает веб-плеер неавторизованного слушателя — нужен
      * только клиентский заголовок X-Yandex-Music-Client. Токен пользователя,
      * если он введён, просто расширяет выдачу.
      */
-    private fun yandexSearch(query: String, token: String): List<JSONObject> {
-        val url = "https://api.music.yandex.net/search?type=track&page=0&nocorrect=false&playlist-in-best=true&text=" +
-            URLEncoder.encode(query, "UTF-8")
-        val variants = if (token.isEmpty()) {
-            // Гость: сначала клиент мобильного приложения, затем веб-плеер —
-            // Яндекс периодически меняет, какому клиенту отдаёт гостевую выдачу.
-            listOf(
-                linkedMapOf(
-                    "X-Yandex-Music-Client" to "YandexMusicAndroid/24023621",
-                    "User-Agent" to "Yandex-Music-API",
-                    "Accept-Language" to "ru",
-                ),
-                linkedMapOf(
-                    "X-Yandex-Music-Client" to "YandexMusicWeb/1.0",
-                    "User-Agent" to
-                        "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 " +
-                        "(KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
-                    "Accept-Language" to "ru",
-                ),
-            )
-        } else {
-            listOf(
-                linkedMapOf(
-                    "X-Yandex-Music-Client" to "YandexMusicAndroid/24023621",
-                    "User-Agent" to "Yandex-Music-API",
-                    "Accept-Language" to "ru",
-                    "Authorization" to "OAuth $token",
-                ),
-            )
-        }
-        var payload: JSONObject? = null
-        var lastError = ""
-        for (headers in variants) {
-            try {
-                payload = JSONObject(fetch(url, headers))
-                break
-            } catch (t: Throwable) {
-                lastError = t.message ?: t.toString()
-            }
-        }
-        val response = payload ?: run {
-            val denied = lastError.contains("HTTP 401") || lastError.contains("HTTP 403")
-            val hint = if (token.isEmpty() && denied) " — добавьте токен в настройках" else ""
-            throw IllegalStateException("Яндекс Музыка: $lastError$hint")
-        }
-        val results = response.optJSONObject("result")
-            ?.optJSONObject("tracks")
-            ?.optJSONArray("results") ?: return emptyList()
-        val out = ArrayList<JSONObject>(results.length())
-        for (i in 0 until results.length()) {
-            val raw = results.optJSONObject(i) ?: continue
-            val id = raw.optString("id", "")
-            if (id.isEmpty()) continue
-            val artists = raw.optJSONArray("artists")
-            val artistName = if (artists != null && artists.length() > 0) {
-                (0 until artists.length()).mapNotNull { artists.optJSONObject(it)?.optString("name") }
-                    .filter { it.isNotEmpty() }
-                    .joinToString(", ")
-            } else {
-                ""
-            }
-            val album = raw.optJSONArray("albums")?.optJSONObject(0)
-            val cover = album?.optString("coverUri", "") ?: ""
-            val artwork = if (cover.isNotEmpty()) {
-                "https://" + cover.replace("%%", "600x600")
-            } else {
-                ""
-            }
-            val realId = raw.optString("realId", id).ifEmpty { id }
-            val albumId = album?.optString("id", "") ?: ""
-            val external = if (albumId.isNotEmpty()) {
-                "https://music.yandex.ru/album/$albumId/track/$realId"
-            } else {
-                "https://music.yandex.ru/track/$realId"
-            }
-            val track = JSONObject()
-            track.put("id", "yandex:$id")
-            track.put("source", "yandex")
-            track.put("sourceId", id)
-            track.put("title", raw.optString("title", ""))
-            track.put("artist", artistName)
-            track.put("album", album?.optString("title", "") ?: "")
-            track.put("durationMs", raw.optLong("durationMs", 0L))
-            track.put("artworkUrl", artwork)
-            track.put("streamUrl", "")
-            track.put("externalUrl", external)
-            track.put("albumId", albumId)
-            track.put("preview", false)
-            track.put("year", 0)
-            track.put("genre", "")
-            track.put("addedAt", 0)
-            track.put("playCount", 0)
-            out.add(track)
-        }
-        return out
-    }
-
-    /** VK: audio.search с токеном пользователя; ссылка на аудио приходит в ответе. */
-    private fun vkSearch(query: String, token: String): List<JSONObject> {
-        if (token.isEmpty()) throw IllegalStateException("VK: без токена сервис поиск не отдаёт (ошибка 28 без сессии) — добавьте токен в настройках")
-        val url = "https://api.vk.com/method/audio.search?count=25&v=5.199&q=" +
-            URLEncoder.encode(query, "UTF-8") + "&access_token=" + URLEncoder.encode(token, "UTF-8")
-        val payload = JSONObject(fetch(url))
-        val error = payload.optJSONObject("error")
-        if (error != null) {
-            throw IllegalStateException("VK: " + error.optString("error_msg", "ошибка авторизации"))
-        }
-        val items = payload.optJSONObject("response")?.optJSONArray("items") ?: return emptyList()
-        val out = ArrayList<JSONObject>(items.length())
-        for (i in 0 until items.length()) {
-            val raw = items.optJSONObject(i) ?: continue
-            val id = raw.optString("id", "")
-            if (id.isEmpty()) continue
-            val owner = raw.optString("owner_id", "")
-            val thumb = raw.optJSONObject("album")?.optJSONObject("thumb")?.optString("photo_600", "")
-                ?: ""
-            val track = JSONObject()
-            track.put("id", "vk:$owner" + "_" + id)
-            track.put("source", "vk")
-            track.put("sourceId", owner + "_" + id)
-            track.put("title", raw.optString("title", ""))
-            track.put("artist", raw.optString("artist", ""))
-            track.put("album", "")
-            track.put("durationMs", raw.optLong("duration", 0L) * 1000L)
-            track.put("artworkUrl", thumb)
-            track.put("streamUrl", raw.optString("url", ""))
-            track.put("externalUrl", "https://vk.com/audio" + owner + "_" + id)
-            track.put("preview", false)
-            track.put("year", 0)
-            track.put("genre", "")
-            track.put("addedAt", 0)
-            track.put("playCount", 0)
-            out.add(track)
-        }
-        return out
-    }
-
-    // --------------------------------------------------------------- HTTP
+/** VK: audio.search с токеном пользователя; ссылка на аудио приходит в ответе. */
+// --------------------------------------------------------------- HTTP
 
     // ------------------------------------------------- SoundCloud, SeFon и фуллы
     /**

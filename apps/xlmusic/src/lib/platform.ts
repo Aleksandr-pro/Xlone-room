@@ -307,47 +307,29 @@ export interface SearchSource {
   id: string;
   label: string;
   note: string;
+  /** Полные треки: только такие источники и участвуют в поиске. */
   full: boolean;
-  /** Источник включается только после подключения ключа пользователя. */
-  keyed?: boolean;
-  /**
-   * Сервис отвечает и без ключа — гостевым запросом (тот же публичный API,
-   * что отдаёт веб-плеер неавторизованному слушателю). Ключ не обязателен.
-   */
-  guest?: boolean;
-  /**
-   * Сервис отключён: код, ключи и настройки остаются на месте, но в поиске и
-   * в плеере он не участвует. Вернуть — снять флаг.
-   */
-  disabled?: boolean;
 }
 
+/**
+ * Каталоги, которые отдают **полные** треки без ключей, без подписки и без
+ * 30-секундных превью. Яндекс Музыка, VK и Spotify удалены из приложения.
+ */
 export const SEARCH_SOURCES: SearchSource[] = [
-  // Основная выдача: полные треки без подписки, без ключей и без задержек.
   { id: 'soundcloud', label: 'SoundCloud', note: 'полные треки', full: true },
-  { id: 'sefon', label: 'SeFon', note: 'полные mp3 320', full: true },
-  // Резерв, если основные каталоги не ответили.
-  { id: 'audius', label: 'Audius', note: 'открытая сеть', full: true },
-  { id: 'itunes', label: 'iTunes', note: 'превью 30 c', full: false },
-  // Отключены по просьбе: интеграции и ключи на месте, в поиске не участвуют.
-  { id: 'spotify', label: 'Spotify', note: 'превью 30 c', full: false, keyed: true, disabled: true },
-  { id: 'vk', label: 'VK', note: 'прямые ссылки на треки', full: true, keyed: true, disabled: true },
-  { id: 'yandex', label: 'Яндекс Музыка', note: 'каталог', full: false, keyed: true, guest: true, disabled: true },
-  { id: 'deezer', label: 'Deezer', note: 'превью 30 c', full: false, disabled: true },
-  { id: 'archive', label: 'Archive', note: 'публичное аудио', full: false, disabled: true },
+  { id: 'sefon', label: 'SeFon', note: 'mp3 до 320, полные', full: true },
+  { id: 'audius', label: 'Audius', note: 'открытая сеть, полные', full: true },
+  { id: 'archive', label: 'Archive', note: 'публичное аудио, полные', full: true },
 ];
 
-/** Активные источники: участвуют в поиске и показываются в интерфейсе. */
-export const ACTIVE_SOURCES = SEARCH_SOURCES.filter((source) => !source.disabled);
-/** Отключённые сервисы — только для настроек и справки. */
-export const DISABLED_SOURCES = SEARCH_SOURCES.filter((source) => source.disabled);
-
-export const KEYLESS_SOURCES = ACTIVE_SOURCES.filter((source) => !source.keyed).map((source) => source.id);
-export const KEYED_IDS = ACTIVE_SOURCES.filter((source) => source.keyed).map((source) => source.id);
-/** Полные треки без ключей: подключаются к выдаче вместе с сервисами. */
+/** Все источники активны: ключей в приложении больше нет. */
+export const ACTIVE_SOURCES = SEARCH_SOURCES;
+export const DISABLED_SOURCES: SearchSource[] = [];
+export const KEYLESS_SOURCES = SEARCH_SOURCES.map((source) => source.id);
+export const KEYED_IDS: string[] = [];
+export const GUEST_SOURCES: string[] = [];
+/** Каталоги полных треков, которые опрашиваются первыми. */
 export const FULL_KEYLESS_SOURCES = ['soundcloud', 'sefon'];
-/** Сервисы, доступные без ключа: сейчас это Яндекс Музыка (гостевой поиск). */
-export const GUEST_SOURCES = ACTIVE_SOURCES.filter((source) => source.guest).map((source) => source.id);
 
 export function sourceMeta(id: string): SearchSource {
   return (
@@ -407,65 +389,11 @@ export function healthyFirst(ids: string[]): string[] {
   });
 }
 
-const KEYED_STORE = 'xlmusic.keyed.v1';
-
-/** Сторонние каталоги: только в приложении (в браузере мешает CORS) и с ключом. */
-export function canUseKeyedSources(): boolean {
-  return typeof window !== 'undefined' && !!window.AndroidBridge && typeof window.AndroidBridge.callAsync === 'function';
-}
-
-export function connectedKeyedSources(): string[] {
-  if (!canUseKeyedSources()) return [];
-  try {
-    const raw = storageRead(KEYED_STORE);
-    if (!raw) return [];
-    const config = JSON.parse(raw) as Record<string, any>;
-    const out: string[] = [];
-    if (config?.spotify?.clientId && config?.spotify?.clientSecret) out.push('spotify');
-    if (config?.yandex?.token) out.push('yandex');
-    if (config?.vk?.token) out.push('vk');
-    // Отключённый сервис не возвращается в поиск, даже если ключ сохранён.
-    return out.filter((id) => KEYED_IDS.includes(id));
-  } catch {
-    return [];
-  }
-}
-
-/** Токены для нативного поиска: берём из того же хранилища, что и настройки. */
-async function keyedSecretsFor(sources: string[]): Promise<Record<string, string>> {
-  const secrets: Record<string, string> = {};
-  if (!canUseKeyedSources()) return secrets;
-  let config: Record<string, any> = {};
-  try {
-    config = JSON.parse(storageRead(KEYED_STORE) ?? '{}') ?? {};
-  } catch {
-    config = {};
-  }
-  if (sources.includes('yandex') && config?.yandex?.token) secrets.yandex = String(config.yandex.token);
-  if (sources.includes('vk') && config?.vk?.token) secrets.vk = String(config.vk.token);
-  if (sources.includes('spotify') && config?.spotify?.clientId && config?.spotify?.clientSecret) {
-    try {
-      const { spotifyAccessToken } = await import('./keyed');
-      secrets.spotify = await spotifyAccessToken();
-    } catch {
-      /* токен не получен — Spotify честно покажет ошибку в статусах */
-    }
-  }
-  return secrets;
-}
-
-/** Какие источники реально доступны сейчас: без ключа + подключённые по ключу. */
 export function availableSources(): string[] {
-  const keyed = canUseKeyedSources() ? connectedKeyedSources() : [];
-  // Гостевой поиск сервиса живёт в нативной оболочке: в браузере CORS его не пустит.
-  // Проверяем мост в момент вызова, а не на импорте модуля — иначе старая оболочка без
-  // callAsync залипнет в неверном режиме.
-  const nativeNow = typeof window !== 'undefined' && !!window.AndroidBridge;
-  const guest = nativeNow ? GUEST_SOURCES : [];
-  return [...keyed, ...guest.filter((id) => !keyed.includes(id)), ...KEYLESS_SOURCES];
+  return [...KEYLESS_SOURCES];
 }
 
-export type SearchMode = 'services' | 'guest';
+export type SearchMode = 'open';
 
 /**
  * Чем искать: если подключён хотя бы один музыкальный сервис — ищем только
@@ -475,25 +403,14 @@ export type SearchMode = 'services' | 'guest';
  */
 export function searchSources(enabled: string[] = []): string[] {
   const available = new Set(availableSources());
-  const keyed = canUseKeyedSources() ? connectedKeyedSources() : [];
-  const services = [...keyed, ...GUEST_SOURCES.filter((id) => !keyed.includes(id))]
-    .filter((id) => available.has(id));
-  // Каталоги, которые отдают полные треки без подписки, идут вместе с сервисами:
-  // иначе гостевая выдача Яндекса (30 c) остаётся единственной и трек обрывается.
   const full = FULL_KEYLESS_SOURCES.filter((id) => available.has(id));
-  if (services.length) {
-    const chosen = enabled.filter((id) => services.includes(id) || full.includes(id));
-    return healthyFirst(chosen.length ? chosen : [...services, ...full]);
-  }
-  const open = enabled.filter((id) => KEYLESS_SOURCES.includes(id) && available.has(id));
-  if (open.length) return healthyFirst(open);
-  // По умолчанию — только каталоги полных треков: остальные подключаются
-  // вторым проходом, если эти не ответили.
-  return healthyFirst(full.length ? full : KEYLESS_SOURCES.filter((id) => available.has(id)));
+  const chosen = enabled.filter((id) => available.has(id));
+  if (chosen.length) return healthyFirst(chosen);
+  return healthyFirst(full.length ? full : [...available]);
 }
 
 export function searchMode(): SearchMode {
-  return canUseKeyedSources() && connectedKeyedSources().length ? 'services' : 'guest';
+  return 'open';
 }
 
 const AUDIUS_HOSTS = ['https://discoveryprovider.audius.co', 'https://api.audius.co'];
@@ -692,11 +609,10 @@ async function runSearch(
   if (window.AndroidBridge) {
     onSource?.({ id: '*', label: 'catalogues', state: 'loading', count: 0 });
     try {
-      const secrets = await keyedSecretsFor(active);
       const response = hasAsyncBridge()
         ? await nativeAsync(
             'search',
-            JSON.stringify({ query: trimmed, sources: active.join(','), secrets: JSON.stringify(secrets) }),
+            JSON.stringify({ query: trimmed, sources: active.join(','), secrets: '{}' }),
             15_000,
           )
         : window.AndroidBridge.search(trimmed, active.filter((source) => KEYLESS_SOURCES.includes(source)).join(',') || KEYLESS_SOURCES.join(','));
@@ -896,10 +812,9 @@ export async function probeCatalogues(sources?: string[]): Promise<ProbeResult[]
   if (!list.length) return [];
   if (window.AndroidBridge && hasAsyncBridge()) {
     try {
-      const secrets = await keyedSecretsFor(list);
       const raw = await nativeAsync(
         'probe',
-        JSON.stringify({ sources: list.join(','), secrets: JSON.stringify(secrets) }),
+        JSON.stringify({ sources: list.join(','), secrets: '{}' }),
         60_000,
       );
       const parsed = JSON.parse(raw) as { ok?: boolean; results?: ProbeResult[] };

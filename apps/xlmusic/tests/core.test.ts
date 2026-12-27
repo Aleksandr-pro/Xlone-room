@@ -23,7 +23,6 @@ import {
 import type { Track } from '../src/lib/types';
 import {
   availableSources,
-  canUseKeyedSources,
   searchMode,
   searchSources,
   nativeAsync,
@@ -328,40 +327,39 @@ describe('каталоги по ключу и диагностика', () => {
     localStorage.clear();
   });
 
-  it('Spotify, VK и Яндекс отключены и не возвращаются даже с ключами', () => {
+  it('Яндекс, VK и Spotify удалены из приложения', () => {
     localStorage.clear();
+    // даже если в старом хранилище остались ключи, сервисов в поиске нет
     localStorage.setItem(
       'xlmusic.keyed.v1',
       JSON.stringify({ yandex: { token: 'y' }, vk: { token: 'v' }, spotify: { clientId: 'i', clientSecret: 's' } }),
     );
     (window as any).AndroidBridge = { callAsync: () => undefined };
-    // режим сервисов не включается: в поиске только полные каталоги без ключей
-    expect(searchMode()).toBe('guest');
-    const active = searchSources();
-    expect([...active].sort()).toEqual(['sefon', 'soundcloud']);
-    for (const id of ['spotify', 'vk', 'yandex']) {
+    expect(searchMode()).toBe('open');
+    expect([...searchSources()].sort()).toEqual(['sefon', 'soundcloud']);
+    for (const id of ['spotify', 'vk', 'yandex', 'deezer', 'itunes']) {
       expect(availableSources()).not.toContain(id);
-      expect(sourceMeta(id).disabled).toBe(true);
+      expect(SEARCH_SOURCES.find((source) => source.id === id)).toBeUndefined();
     }
     delete (window as any).AndroidBridge;
     localStorage.clear();
   });
 
-  it('отключённый источник не попадает в поиск, даже если выбран в настройках', () => {
+  it('превью-источники не попадают в поиск ни при каком выборе', () => {
     localStorage.clear();
     (window as any).AndroidBridge = { callAsync: () => undefined };
-    expect(searchSources(['vk', 'spotify', 'yandex'])).toEqual(['soundcloud', 'sefon']);
+    expect(searchSources(['vk', 'spotify', 'yandex', 'itunes', 'deezer'])).toEqual(['soundcloud', 'sefon']);
     delete (window as any).AndroidBridge;
     localStorage.clear();
   });
 
-  it('резервные каталоги остаются доступными, но не в основной выдаче', () => {
+  it('открытые каталоги полных треков остаются доступными', () => {
     localStorage.clear();
     delete (window as any).AndroidBridge;
     const available = availableSources();
     expect(available).toContain('audius');
-    expect(available).toContain('itunes');
-    expect(available).not.toContain('archive');
+    expect(available).toContain('archive');
+    expect(available).not.toContain('itunes');
     localStorage.clear();
   });
 
@@ -507,7 +505,6 @@ describe('источники полных треков', () => {
       const meta = SEARCH_SOURCES.find((item) => item.id === id);
       expect(meta, `источник ${id}`).toBeTruthy();
       expect(meta?.full).toBe(true);
-      expect(meta?.keyed).toBeFalsy();
     }
     expect(sourceLabel('soundcloud')).toBe('SoundCloud');
     expect(sourceLabel('sefon')).toBe('SeFon');

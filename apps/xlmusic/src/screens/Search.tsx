@@ -205,29 +205,11 @@ export function SearchScreen({ initialQuery = '', onOpenSettings }: { initialQue
     <div>
       <h1 className="h1">{t('Поиск', 'Search')}</h1>
       <div className="muted small" style={{ marginBottom: 14 }}>
-        {mode === 'services'
-          ? t(
-              'Поиск идёт через VK, Яндекс Музыку и Spotify — ядро пробует латиницу, склеивает дубликаты и объясняет выдачу.',
-              'Searching through VK, Yandex Music and Spotify — the core tries Latin spelling, merges duplicates and explains results.',
-            )
-          : t(
-              'Поиск идёт через Яндекс Музыку — гостевой доступ работает без ключа. Подключите VK и Spotify, чтобы искать по трём сервисам сразу.',
-              'Searching through Yandex Music — its guest mode needs no key. Connect VK and Spotify to search all three services.',
-            )}
+        {t(
+          'Поиск идёт по SoundCloud и SeFon — там полные треки без ключей и подписок. Ядро пробует латиницу, склеивает дубликаты и объясняет выдачу.',
+          'Searching SoundCloud and SeFon — full tracks, no keys, no subscriptions. The core tries Latin spelling, merges duplicates and explains results.',
+        )}
       </div>
-
-      {mode === 'guest' && onOpenSettings ? (
-        <button className="connect-banner" onClick={onOpenSettings}>
-          <Icon name="link" size={15} />
-          <span>
-            {t('Подключить VK и Spotify', 'Connect VK and Spotify')}
-            <span className="connect-banner__hint">
-              {t('Яндекс уже ищет без ключа · ключи хранятся на телефоне', 'Yandex already works without a key · keys stay on your phone')}
-            </span>
-          </span>
-          <Icon name="arrowRight" size={15} />
-        </button>
-      ) : null}
 
       <div className="search-dock">
         <div className="search-field">

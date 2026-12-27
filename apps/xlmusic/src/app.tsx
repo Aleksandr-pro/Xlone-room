@@ -262,16 +262,7 @@ export function App() {
                   }}
                 >
                   {current.artist}
-                  {current.preview ? ` · ${t('превью 30 c', '30s preview')}` : ''}
                 </button>
-                {player.preview ? (
-                  <div className="np__hint">
-                    {t(
-                      'Каталог отдал только 30 секунд: полной версии этой песни не нашлось',
-                      'The catalogue only returned 30 seconds: no full version of this song was found',
-                    )}
-                  </div>
-                ) : null}
               </div>
               <button
                 className="mini__btn"

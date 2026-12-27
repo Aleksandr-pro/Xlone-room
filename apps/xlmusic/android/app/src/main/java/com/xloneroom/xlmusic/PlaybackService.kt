@@ -68,8 +68,6 @@ class PlaybackService : Service() {
     private var repeatMode: String = "off"
     /** Сколько треков подряд можно пропустить из-за отсутствия потока. */
     private var skipBudget: Int = 0
-    /** Текущий поток — только превью (30 c), а не полный трек. */
-    private var currentPreview: Boolean = false
     /** Фоновое разрешение ссылок для соседних треков: «дальше» без ожидания. */
     private val prefetchExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val prefetching = java.util.Collections.synchronizedSet(HashSet<String>())
@@ -209,27 +207,20 @@ class PlaybackService : Service() {
 
         val directUrl = track.optString("streamUrl", "")
         if (directUrl.isNotEmpty()) {
-            currentPreview = track.optBoolean("preview", false)
             startStream(directUrl, track, autoplay)
             return
         }
         artworkExecutor.execute {
-            var preview = false
             val resolved = try {
                 val response = JSONObject(Net.resolveStream(track.toString()))
-                if (response.optBoolean("ok", false)) {
-                    preview = response.optBoolean("preview", false)
-                    response.optString("url", "")
-                } else {
-                    ""
-                }
+                if (response.optBoolean("ok", false)) response.optString("url", "") else ""
             } catch (t: Throwable) {
                 ""
             }
             handler.post {
                 if (resolved.isEmpty()) {
                     buffering = false
-                    lastError = "Сервис не отдал поток — добавьте ключ в настройках или выберите другой трек"
+                    lastError = "Полной версии этого трека нет ни в SoundCloud, ни в SeFon"
                     broadcastState()
                     // Один «битый» трек не должен останавливать очередь:
                     // пробуем следующий, но не больше длины очереди подряд.
@@ -239,7 +230,6 @@ class PlaybackService : Service() {
                     }
                 } else {
                     skipBudget = queue.length()
-                    currentPreview = preview
                     track.put("streamUrl", resolved)
                     startStream(resolved, track, autoplay)
                 }
@@ -558,7 +548,6 @@ class PlaybackService : Service() {
         state.put("positionMs", position)
         state.put("durationMs", duration)
         state.put("queueLength", queue.length())
-        state.put("preview", currentPreview)
         state.put("repeat", repeatMode)
         state.put("shuffle", shuffleEnabled)
         val track = currentTrack()

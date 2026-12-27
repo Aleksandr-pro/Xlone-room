@@ -302,22 +302,11 @@ export function HomeScreen({
         }
       >
         <div className="muted small" style={{ marginBottom: 10 }}>
-          {mode === 'guest'
-            ? t(
-                'Тикток, хиты и Казахстан — из Яндекс Музыки: она ищет без ключа. VK и Spotify подключаются в настройках.',
-                'TikTok, hits and Kazakhstan — from Yandex Music, which needs no key. VK and Spotify are connected in settings.',
-              )
-            : t(
-                'Тикток, хиты и Казахстан — из VK, Яндекс Музыки и Spotify. Нажмите имя, чтобы сменить подборку.',
-                'TikTok, hits and Kazakhstan — from VK, Yandex Music and Spotify. Tap a name to switch the selection.',
-              )}
+          {t(
+            'Тикток, хиты и Казахстан — из SoundCloud и SeFon: полные треки без ключей и подписок. Нажмите имя, чтобы сменить подборку.',
+            'TikTok, hits and Kazakhstan — from SoundCloud and SeFon: full tracks, no keys, no subscriptions. Tap a name to switch the selection.',
+          )}
         </div>
-        {mode === 'guest' ? (
-          <button className="trends-note trends-note--link" onClick={onGoSettings}>
-            <Icon name="link" size={12} />
-            {t('Подключить VK и Spotify', 'Connect VK and Spotify')}
-          </button>
-        ) : null}
 
         <div className="seed-row">
           {seeds.map((seed) => (

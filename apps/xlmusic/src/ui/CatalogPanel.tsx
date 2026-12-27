@@ -3,35 +3,28 @@ import { useT } from '../lib/i18n';
 import {
   ACTIVE_SOURCES,
   availableSources,
-  canUseKeyedSources,
-  connectedKeyedSources,
   networkCheck,
-  openUrl,
   probeCatalogues,
   sourceHealth,
   toast,
   type ProbeResult,
 } from '../lib/platform';
-import { disconnectKeyed, keyedHint, KEYED_SOURCES, saveKeyedConfig } from '../lib/keyed';
 import { updateSettings, useApp } from '../lib/store';
 import { Icon, Toggle } from './kit';
 
 /**
- * Каталоги поиска: включение источников, свои ключи (Spotify, Яндекс, VK)
- * и диагностика «кто ответил, кто упал и почему» вместо общего «нет интернета».
+ * Каталоги поиска: включение источников и диагностика «кто ответил, кто упал
+ * и почему» вместо общего «нет интернета». Ключей в приложении нет: все
+ * источники открытые и отдают полные треки.
  */
 export function CatalogPanel() {
   const t = useT();
   const app = useApp();
   const settings = app.library.settings;
-  const [keyForms, setKeyForms] = useState<Record<string, boolean>>({});
-  const [values, setValues] = useState<Record<string, Record<string, string>>>({});
   const [probe, setProbe] = useState<ProbeResult[] | null>(null);
   const [probing, setProbing] = useState(false);
   const [network, setNetwork] = useState<string>('');
-  const [, setVersion] = useState(0);
 
-  const connected = useMemo(() => connectedKeyedSources(), [keyForms, values]);
   const health = useMemo(() => sourceHealth(), [probe]);
 
   const toggleSource = (id: string, value: boolean) => {
@@ -39,28 +32,6 @@ export function CatalogPanel() {
       ? [...new Set([...settings.providers, id])]
       : settings.providers.filter((item) => item !== id);
     updateSettings({ providers: next.length ? next : [id] });
-  };
-
-  const saveKey = (id: 'spotify' | 'yandex' | 'vk') => {
-    const source = KEYED_SOURCES.find((item) => item.id === id)!;
-    const form = values[id] ?? {};
-    const missing = source.fields.filter((field) => !(form[field.key] ?? '').trim());
-    if (missing.length) {
-      toast(`${t('Заполните', 'Fill in')}: ${missing.map((field) => field.label).join(', ')}`);
-      return;
-    }
-    saveKeyedConfig(id, form);
-    toggleSource(id, true);
-    setKeyForms((current) => ({ ...current, [id]: false }));
-    setVersion((value) => value + 1);
-    toast(`${source.label} ${t('подключён', 'connected')}`);
-  };
-
-  const dropKey = (id: 'spotify' | 'yandex' | 'vk') => {
-    disconnectKeyed(id);
-    toggleSource(id, false);
-    setVersion((value) => value + 1);
-    toast(`${t('Ключ удалён', 'Key removed')}: ${id}`);
   };
 
   const runProbe = async () => {
@@ -81,100 +52,16 @@ export function CatalogPanel() {
   return (
     <>
       <div className="section__head" style={{ marginTop: 22 }}>
-        <h2 className="h2">{t('Поиск: SoundCloud · SeFon', 'Search: SoundCloud · SeFon')}</h2>
+        <h2 className="h2">{t('Каталоги поиска', 'Search catalogues')}</h2>
       </div>
       <div className="muted small" style={{ marginBottom: 10 }}>
         {t(
-          'Поиск идёт по каталогам, которые отдают полные треки без ключей и подписки. Сервисы по ключу отключены — их настройки сохранены.',
-          'Search runs on catalogues that return full tracks with no key and no subscription. Key-based services are switched off, their settings are kept.',
+          'Все источники открытые: ключи не нужны, превью нет — играют только полные треки. SoundCloud и SeFon идут первыми, Audius и Archive подключаются, если те не ответили.',
+          'Every source is open: no keys, no previews — only full tracks play. SoundCloud and SeFon go first, Audius and Archive step in when they do not answer.',
         )}
       </div>
       <div className="card">
-        {KEYED_SOURCES.filter((source) => !source.disabled).map((source) => {
-          const linked = connected.includes(source.id);
-          const open = keyForms[source.id] ?? false;
-          return (
-            <div key={source.id} className="keyed">
-              <div className="keyed__head">
-                <div>
-                  <div className="switch__label">
-                    {source.label}
-                    {linked ? <span className="health health--ok">{t('подключено', 'connected')}</span> : null}
-                    {!linked && source.guest ? (
-                      <span className="health health--ok">{t('ищет без ключа', 'no key needed')}</span>
-                    ) : null}
-                  </div>
-                  <div className="switch__hint">{source.note}</div>
-                </div>
-                {linked ? (
-                  <button className="chip" onClick={() => dropKey(source.id)}>
-                    {t('Отключить', 'Disconnect')}
-                  </button>
-                ) : (
-                  <button
-                    className="chip chip--active"
-                    onClick={() => setKeyForms((current) => ({ ...current, [source.id]: !open }))}
-                    disabled={!canUseKeyedSources()}
-                  >
-                    <Icon name="link" size={13} /> {t('Ключ', 'Key')}
-                  </button>
-                )}
-              </div>
-
-              {open && !linked ? (
-                <div className="keyed__form">
-                  {source.fields.map((field) => (
-                    <label className="key-field" key={field.key}>
-                      <span className="key-field__label">{field.label}</span>
-                      <input
-                        className="key-field__input"
-                        type={field.secret ? 'password' : 'text'}
-                        autoComplete="off"
-                        spellCheck={false}
-                        placeholder={field.hint}
-                        value={values[source.id]?.[field.key] ?? ''}
-                        onChange={(event) =>
-                          setValues((current) => ({
-                            ...current,
-                            [source.id]: { ...(current[source.id] ?? {}), [field.key]: event.target.value },
-                          }))
-                        }
-                      />
-                    </label>
-                  ))}
-                  <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
-                    <button className="btn btn--primary" onClick={() => saveKey(source.id)}>
-                      {t('Подключить', 'Connect')}
-                    </button>
-                    <button className="btn btn--ghost" onClick={() => openUrl(source.helpUrl)}>
-                      <Icon name="external" size={14} /> {t('Где взять ключ', 'Where to get a key')}
-                    </button>
-                  </div>
-                  <div className="muted small" style={{ marginTop: 8 }}>
-                    {source.helpText}
-                  </div>
-                </div>
-              ) : null}
-
-              {!linked && !canUseKeyedSources() ? (
-                <div className="keyed__note">{t('Доступно в приложении на телефоне', 'Available in the Android app')}</div>
-              ) : null}
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="section__head" style={{ marginTop: 22 }}>
-        <h2 className="h2">{t('Резервные каталоги', 'Fallback catalogues')}</h2>
-      </div>
-      <div className="muted small" style={{ marginBottom: 10 }}>
-        {t(
-          'Включаются сами, только если сервисы не ответили ни одного трека: так поиск не остаётся пустым, но сервисы не подменяются. Полные треки — Audius и Archive, превью 30 c — Deezer и iTunes.',
-          'They step in only when the services returned no tracks at all — so search never stays empty, but services are never replaced. Full tracks — Audius and Archive, 30s previews — Deezer and iTunes.',
-        )}
-      </div>
-      <div className="card">
-        {ACTIVE_SOURCES.filter((source) => !source.keyed).map((source) => {
+        {ACTIVE_SOURCES.map((source) => {
           const state = health[source.id];
           return (
             <div className="switch" key={source.id}>
