@@ -280,9 +280,9 @@ async function subscribe() {
   });
   await listen('prism:status', (event) => setStatus(event.payload.message));
   await listen('prism:diag', (event) => {
-    const { service, hidden, tabs, groups, items } = event.payload;
+    const { service, hidden, tabs, groups, items, err } = event.payload;
     diagSeen.add(service);
-    setDiag(service, hidden, tabs, groups, items);
+    setDiag(service, hidden, tabs, groups, items, err);
     // Ответ запоздалый уже не нужен: если ответили обе страницы, таймер аутпута гасим.
     if (diagSeen.size >= Object.keys(ui.diagRows).length) window.clearTimeout(diagTimer);
   });
@@ -789,12 +789,20 @@ async function setMessengerBrowser(id) {
 
 // --------------------- Диагностика «только чаты» ---------------------
 
-function setDiag(service, hidden, tabs, groups, items) {
+function setDiag(service, hidden, tabs, groups, items, err) {
   const row = ui.diagRows[service];
   if (!row) return;
   const out = row.querySelector('[data-diag-out]');
   row.classList.remove('is-ok', 'is-empty', 'is-dead');
   const tags = (items || '').split('|').filter(Boolean).slice(0, 6).join(', ');
+  // Ошибка самого скрипта — отдельное состояние: страницы загружены, но режим
+  // на них не работает по внутренней причине, и это чинится релизом, а не
+  // догадками пользователя.
+  if (err) {
+    row.classList.add('is-dead');
+    out.textContent = `ошибка скрипта: ${err}`;
+    return;
+  }
   if (hidden > 0) {
     row.classList.add('is-ok');
     out.textContent = `скрыто ${hidden} · всего вкладок: ${tabs} · ${tags}`;

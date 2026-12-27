@@ -142,6 +142,9 @@ const MAIN = async () => {
   check('WhatsApp: меню внутри переписки не трогается', visible(wa, '[role="menuitem"]'));
 
   const report = wa.__prismChatsOnlyReport();
+  // Главный страж: скрипт не должен падать молча. Именно так сборка 1.0.0 и
+  // вышла — ReferenceError обнулял весь скан, и интерфейс молчал.
+  check('Отчёт: ни одной фатальной ошибки на странице', report.err === '');
   check('Отчёт: скрыто минимум 4 элемента', report.hidden >= 4);
   check('Отчёт: подписи вкладок собраны', /Updates/.test(report.items) && /Chats/.test(report.items));
   check('Отчёт: ни одного вызова команды (только навигация)', typeof report.hidden === 'number');

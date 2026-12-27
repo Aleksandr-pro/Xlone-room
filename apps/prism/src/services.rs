@@ -186,6 +186,13 @@ pub const CHATS_ONLY_JS: &str = r###"
   ];
 
   let enabled = true;
+  // Любая ошибка внутри прохода превращается в текст отчёта: сборка 1.0.0
+  // молчала именно потому, что ReferenceError в scan() никто не ловил, а режим не
+  // прятал ничего, а отличить «не сработало» от «не загрузилось» было нечем.
+  let fatal = '';
+  const fail = (e) => {
+    fatal = String((e && e.message) || e).slice(0, 120);
+  };
   const hidden = [];
   const seenGroups = [];
 
@@ -251,7 +258,11 @@ pub const CHATS_ONLY_JS: &str = r###"
     queued = true;
     requestAnimationFrame(() => {
       queued = false;
-      scan();
+      try {
+        scan();
+      } catch (e) {
+        fail(e);
+      }
     });
   };
 
@@ -425,7 +436,11 @@ pub const CHATS_ONLY_JS: &str = r###"
   }, true);
 
   const start = () => {
-    scan();
+    try {
+      scan();
+    } catch (e) {
+      fail(e);
+    }
     new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
     // Пересборка по завершении загрузки: тяжёлые вкладки дорисовываются после
     // DOMContentLoaded, а наблюдатель ловит не всё: он слушает только смену
@@ -450,6 +465,7 @@ pub const CHATS_ONLY_JS: &str = r###"
       if (items.length >= 14) break;
     }
     const payload = {
+      err: fatal,
       hidden: hidden.length,
       groups: seenGroups.slice(0, 10).join('|'),
       items: items.join('|'),
@@ -489,6 +505,8 @@ pub const REPORT_HOST: &str = "prism.report";
 #[derive(Debug, Clone, Serialize)]
 pub struct ChatsDiag {
     pub service: String,
+    /// Текст фатальной ошибки скрипта на странице — пусто, если всё прошло чисто.
+    pub err: String,
     pub hidden: u32,
     pub groups: String,
     pub items: String,
@@ -500,6 +518,7 @@ pub struct ChatsDiag {
 pub fn parse_chats_diag(service: &str, url: &tauri::Url) -> ChatsDiag {
     let mut diag = ChatsDiag {
         service: service.to_string(),
+        err: String::new(),
         hidden: 0,
         groups: String::new(),
         items: String::new(),
@@ -508,6 +527,7 @@ pub fn parse_chats_diag(service: &str, url: &tauri::Url) -> ChatsDiag {
     };
     for (key, value) in url.query_pairs() {
         match key.as_ref() {
+            "err" => diag.err = value.to_string(),
             "hidden" => diag.hidden = value.parse().unwrap_or(0),
             "groups" => diag.groups = value.to_string(),
             "items" => diag.items = value.to_string(),
