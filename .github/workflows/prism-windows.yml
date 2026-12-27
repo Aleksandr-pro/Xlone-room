@@ -26,25 +26,35 @@ jobs:
         with:
           components: rustfmt
 
-      # Кэш cargo и cargo-цели: Prism тянет Tauri, wry/webview2-com и plugins —
+      # Кэш cargo и cargo-цели: Prism тянет Tauri, wry/webview2-com и плагины —
       # без кэша каждая сборка расходует десятки минут только на зависимости.
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: apps/prism
 
-      - name: Tauri CLI
-        run: cargo install tauri-cli --version "^2.0" --locked
-
       - name: Format check
         working-directory: apps/prism
         run: cargo fmt -- --check
 
-      # Быстрая проверка типов до сборки установщиков: ошибку в Rust-коде видно
-      # через пару минут, а не после десять минут линковки MSI/NSIS.
+      # Проверка типов идёт до сборки установщиков и выдаёт найденные ошибки
+      # аннотациями check-run: их видно в API и в интерфейсе PR, а полный лог
+      # Actions доступен только через results-receiver, который не всегда достижим.
       - name: Check
         working-directory: apps/prism
-        run: cargo check --all-targets
+        shell: bash
+        run: |
+          cargo check --all-targets --message-format=short > check.log 2>&1
+          rc=$?
+          grep -E "error(\[E[0-9]+\])?:" check.log | head -60 | sed 's/^/::error::/'
+          if [ "$rc" -ne 0 ] && ! grep -qE "error(\[E[0-9]+\])?:" check.log; then
+            echo "::error::cargo check завершился с кодом $rc без разбора ошибок — последние строки лога:"
+            tail -n 20 check.log | sed 's/^/::error::/'
+          fi
+          exit $rc
+
+      - name: Tauri CLI
+        run: cargo install tauri-cli --version "^2.0" --locked
 
       - name: Build installers
         working-directory: apps/prism
