@@ -82,7 +82,17 @@ jobs:
           fi
           sed -i "s/versionCode = [0-9]*/versionCode = ${{ github.run_number }}/" app/build.gradle.kts
           sed -i "s/versionName = \"[^\"]*\"/versionName = \"1.0.${{ github.run_number }}\"/" app/build.gradle.kts
-          gradle assembleRelease --no-daemon
+          set +e
+          gradle assembleRelease --no-daemon --stacktrace > /tmp/gradle.log 2>&1
+          STATUS=$?
+          if [ $STATUS -ne 0 ]; then
+            keytool -list -keystore "$KEYSTORE_PATH" -storepass "$KEYSTORE_PASS" -alias "$KEY_ALIAS" > /tmp/ks.log 2>&1
+            KS_EXIT=$?
+            { echo "DIAG KEYTOOL_LIST_EXIT=$KS_EXIT"; head -8 /tmp/ks.log; echo "DIAG GRADLE MATCHES:"; grep -E "What went wrong|e: |error:|Caused by|FAILURE|Could not|Signing|keystore|Lint|Execution failed" /tmp/gradle.log | head -40; echo "DIAG GRADLE TAIL:"; tail -n 60 /tmp/gradle.log; } | while IFS= read -r line; do echo "::error::$line"; done
+            exit $STATUS
+          fi
+          set -e
+          tail -n 5 /tmp/gradle.log
 
       - name: Package & verify Xlone 1C APK size
         run: |
