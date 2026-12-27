@@ -27,6 +27,15 @@ object Net {
 
     fun attach(context: Context) {
         appContext = context.applicationContext
+        // client_id SoundCloud тянется из нескольких мегабайт JS: лучше один раз
+        // прогреть его в фоне на старте, чем ждать в первом поиске.
+        Thread {
+            try {
+                soundcloudClientId()
+            } catch (t: Throwable) {
+                // сеть недоступна — догрузим при первом поиске
+            }
+        }.apply { isDaemon = true }.start()
     }
 
     /** Токен Яндекс Музыки из настроек (если пользователь его ввёл). */
@@ -835,6 +844,16 @@ object Net {
     @Volatile
     private var scClientAt: Long = 0L
 
+    /** SeFon за Cloudflare: если сеть получила отказ, 10 минут не дёргаем его. */
+    @Volatile
+    private var sefonBlockedUntil: Long = 0L
+
+    private fun sefonAvailable(): Boolean = System.currentTimeMillis() > sefonBlockedUntil
+
+    private fun sefonBlock() {
+        sefonBlockedUntil = System.currentTimeMillis() + 10 * 60_000L
+    }
+
     private fun soundcloudClientId(): String {
         val now = System.currentTimeMillis()
         if (scClient.length == 32 && now - scClientAt < 6 * 3_600_000L) return scClient
@@ -957,11 +976,16 @@ object Net {
     )
 
     private fun sefonSearch(query: String): List<JSONObject> {
-        if (query.isBlank()) return emptyList()
-        val html = fetch(
-            "https://sefon.pro/search/?q=" + URLEncoder.encode(query, "UTF-8"),
-            SEFON_HEADERS,
-        )
+        if (query.isBlank() || !sefonAvailable()) return emptyList()
+        val html = try {
+            fetch(
+                "https://sefon.pro/search/?q=" + URLEncoder.encode(query, "UTF-8"),
+                SEFON_HEADERS,
+            )
+        } catch (t: Throwable) {
+            sefonBlock()
+            return emptyList()
+        }
         val marks = Regex("<div class=\"mp3\"\\s+data-mp3_id=\"(\\d+)\"\\s*>").findAll(html).toList()
         if (marks.isEmpty()) return emptyList()
         val items = ArrayList<JSONObject>()
@@ -1018,9 +1042,14 @@ object Net {
     }
 
     private fun sefonResolve(pagePath: String): String {
-        if (pagePath.isEmpty()) return ""
+        if (pagePath.isEmpty() || !sefonAvailable()) return ""
         val pageUrl = if (pagePath.startsWith("http")) pagePath else "https://sefon.pro$pagePath"
-        val html = fetch(pageUrl, SEFON_HEADERS)
+        val html = try {
+            fetch(pageUrl, SEFON_HEADERS)
+        } catch (t: Throwable) {
+            sefonBlock()
+            return ""
+        }
         val anchors = Regex("<a[^>]*url_protected[^>]*>").findAll(html).map { it.value }.toList()
         val ordered = anchors.filter { it.contains("download", true) } + anchors.filter { !it.contains("download", true) }
         for (anchor in ordered) {
