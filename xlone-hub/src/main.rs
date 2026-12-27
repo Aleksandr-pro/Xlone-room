@@ -32,7 +32,7 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "Xlone Desktop — Widget",
         options,
-        Box::new(|creation_context| {
+        Box::new(move |creation_context| {
             fonts::install(&creation_context.egui_ctx);
             Box::new(HubApp::new_with_create_area(create_area))
         }),

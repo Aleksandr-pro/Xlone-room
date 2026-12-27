@@ -287,7 +287,7 @@ impl HubApp {
         let eased = 1.0 - (1.0 - self.panel_animation.clamp(0.0, 1.0)).powi(3);
         egui::Frame::none()
             .fill(theme::liquid_glass_fill(eased))
-            .stroke(Stroke::new(1.0, theme::liquid_glass_border(eased)))
+            .stroke(Stroke::new(1.0_f32, theme::liquid_glass_border(eased)))
             .rounding(18.0 + 14.0 * eased)
             .inner_margin(12.0 + 12.0 * (1.0 - eased))
             .show(ui, |ui| {
