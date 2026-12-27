@@ -35,18 +35,6 @@ pub fn install() -> io::Result<PathBuf> {
     }
 }
 
-/// Whether the per-user desktop commands are already installed.
-pub fn is_installed() -> bool {
-    #[cfg(windows)]
-    {
-        windows::is_installed()
-    }
-    #[cfg(not(windows))]
-    {
-        true
-    }
-}
-
 #[cfg(windows)]
 mod windows {
     #![allow(non_upper_case_globals)]
@@ -61,7 +49,6 @@ mod windows {
     type Hkey = *mut c_void;
     const HKEY_CURRENT_USER: Hkey = 0x8000_0001usize as Hkey;
     const KEY_WRITE: u32 = 0x0002_0006;
-    const KEY_READ: u32 = 0x0002_0019;
     const REG_OPTION_NON_VOLATILE: u32 = 0;
     const REG_SZ: u32 = 1;
     const COINIT_APARTMENTTHREADED: u32 = 2;
@@ -126,13 +113,6 @@ mod windows {
             security: *mut c_void,
             result: *mut Hkey,
             disposition: *mut u32,
-        ) -> i32;
-        fn RegOpenKeyExW(
-            key: Hkey,
-            subkey: *const u16,
-            options: u32,
-            access: u32,
-            result: *mut Hkey,
         ) -> i32;
         fn RegSetValueExW(
             key: Hkey,
@@ -422,33 +402,22 @@ mod windows {
     pub fn install() -> io::Result<PathBuf> {
         let current = std::env::current_exe()?;
         let destination = installed_executable()?;
-        if current != destination {
+        let install_path = if current == destination {
+            destination
+        } else {
             if let Some(parent) = destination.parent() {
                 fs::create_dir_all(parent)?;
             }
-            fs::copy(&current, &destination)?;
-        }
-        register(&destination)?;
-        Ok(destination)
-    }
-
-    pub fn is_installed() -> bool {
-        let Ok(executable) = installed_executable() else {
-            return false;
+            // Windows locks a running EXE. If an older island is still open,
+            // register this running executable instead of leaving the desktop
+            // commands pointed at the old version.
+            match fs::copy(&current, &destination) {
+                Ok(_) => destination,
+                Err(_) => current,
+            }
         };
-        if !executable.is_file() {
-            return false;
-        }
-        let key_path = wide("Software\\Classes\\Directory\\Background\\shell\\XloneOpenAreas\\command");
-        let mut key = ptr::null_mut();
-        let result = unsafe {
-            RegOpenKeyExW(HKEY_CURRENT_USER, key_path.as_ptr(), 0, KEY_READ, &mut key)
-        };
-        if result != 0 {
-            return false;
-        }
-        unsafe { RegCloseKey(key) };
-        true
+        register(&install_path)?;
+        Ok(install_path)
     }
 
     #[cfg(test)]

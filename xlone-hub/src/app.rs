@@ -62,7 +62,6 @@ pub struct HubApp {
     pub(crate) view: View,
     pub(crate) rename_input: String,
     pub(crate) notice: Option<Notice>,
-    pub(crate) installed: bool,
     pub(crate) panel_animation: f32,
     pub(crate) positioned: bool,
 }
@@ -77,7 +76,6 @@ impl HubApp {
             view: View::Island,
             rename_input: String::new(),
             notice: None,
-            installed: platform::is_installed(),
             panel_animation: 0.0,
             positioned: false,
         };
@@ -92,11 +90,10 @@ impl HubApp {
     }
 
     fn ensure_installed(&mut self) {
-        if self.installed {
-            return;
-        }
+        // Register on every launch as well: an older installed EXE must not
+        // keep receiving the desktop commands after an update.
         match platform::install() {
-            Ok(_) => self.installed = true,
+            Ok(_) => {}
             Err(error) => {
                 self.notice = Some(Notice::error(format!(
                     "Не удалось включить правый клик: {error}"
