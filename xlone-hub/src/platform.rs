@@ -49,6 +49,8 @@ pub fn is_installed() -> bool {
 
 #[cfg(windows)]
 mod windows {
+    #![allow(non_upper_case_globals)]
+
     use std::{
         ffi::c_void,
         fs, io,
@@ -67,8 +69,7 @@ mod windows {
     const SHCNE_ASSOCCHANGED: u32 = 0x0800_0000;
     const SHCNF_IDLIST: u32 = 0;
 
-    const IID_IUNKNOWN: Guid = Guid::new(0x0000_0000, 0, 0, [0xc0, 0, 0, 0, 0, 0, 0, 0x46]);
-    const IID_IShellLinkW: Guid = Guid::new(0x0000_14f9, 0, 0, [0xc0, 0, 0, 0, 0, 0, 0, 0x46]);
+    const IID_IShellLinkW: Guid = Guid::new(0x0002_14f9, 0, 0, [0xc0, 0, 0, 0, 0, 0, 0, 0x46]);
     const IID_IPersistFile: Guid = Guid::new(0x0000_010b, 0, 0, [0xc0, 0, 0, 0, 0, 0, 0, 0x46]);
     const CLSID_ShellLink: Guid = Guid::new(0x0002_1401, 0, 0, [0xc0, 0, 0, 0, 0, 0, 0, 0x46]);
 
