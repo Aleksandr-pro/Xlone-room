@@ -13,6 +13,9 @@ pub struct Track {
     pub duration_ms: i64,
     pub artwork_url: String,
     pub stream_url: String,
+    /// Ссылка на трек в исходном сервисе (Spotify, Яндекс Музыка, VK):
+    /// нужна, когда сервис отдаёт только каталог, без прямого аудиопотока.
+    pub external_url: String,
     pub preview: bool,
     pub year: i64,
     pub genre: String,
@@ -48,6 +51,11 @@ impl Track {
                 .or_else(|| value.get("stream_url"))
                 .map(|v| v.str_or(""))
                 .unwrap_or_default(),
+            external_url: value
+                .get("externalUrl")
+                .or_else(|| value.get("external_url"))
+                .map(|v| v.str_or(""))
+                .unwrap_or_default(),
             preview: value
                 .get("preview")
                 .map(|v| v.bool_or(false))
@@ -78,6 +86,7 @@ impl Track {
             ("durationMs", num(self.duration_ms as f64)),
             ("artworkUrl", s(&self.artwork_url)),
             ("streamUrl", s(&self.stream_url)),
+            ("externalUrl", s(&self.external_url)),
             ("preview", Value::Bool(self.preview)),
             ("year", num(self.year as f64)),
             ("genre", s(&self.genre)),

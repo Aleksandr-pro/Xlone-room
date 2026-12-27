@@ -36,12 +36,44 @@ object Net {
         }
     }
 
+    /** POST нужен для OAuth Spotify: токен выдаётся только обменом ключей. */
+    fun httpPost(url: String, body: String, headersJson: String): String {
+        return try {
+            val response = request(
+                url = url,
+                method = "POST",
+                headers = parseHeaders(headersJson),
+                body = body,
+            )
+            JSONObject().put("ok", true).put("body", response).toString()
+        } catch (t: Throwable) {
+            JSONObject()
+                .put("ok", false)
+                .put("error", t.message ?: t.toString())
+                .toString()
+        }
+    }
+
+    private fun parseHeaders(json: String): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        if (json.isBlank()) return out
+        try {
+            val obj = JSONObject(json)
+            obj.keys().forEach { key -> out[key] = obj.optString(key, "") }
+        } catch (_: Throwable) {
+            // кривые заголовки — работаем с дефолтными
+        }
+        return out
+    }
+
     /**
      * Открытый поиск: все источники опрашиваются параллельно, каждый присылает
      * свой статус (сколько нашёл, за сколько миллисекунд, что сломалось).
      * Интерфейс показывает это как живые индикаторы у источников.
      */
-    fun search(query: String, sourcesRaw: String): String {
+    fun search(query: String, sourcesRaw: String): String = search(query, sourcesRaw, "{}")
+
+    fun search(query: String, sourcesRaw: String, secretsJson: String): String {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) {
             return JSONObject()
@@ -50,11 +82,16 @@ object Net {
                 .put("stats", JSONArray())
                 .toString()
         }
+        val secrets = try {
+            JSONObject(secretsJson)
+        } catch (t: Throwable) {
+            JSONObject()
+        }
         val requested = sourcesRaw.split(',')
             .map { it.trim().lowercase() }
             .filter { it.isNotEmpty() }
             .ifEmpty { listOf("audius", "archive", "itunes", "deezer") }
-        val known = listOf("audius", "archive", "itunes", "deezer")
+        val known = listOf("audius", "archive", "itunes", "deezer", "spotify", "yandex", "vk")
         val sources = requested.filter { known.contains(it) }.ifEmpty { known }
 
         val executor = Executors.newFixedThreadPool(sources.size.coerceAtLeast(1))
@@ -62,15 +99,7 @@ object Net {
             Callable {
                 val startedAt = System.currentTimeMillis()
                 try {
-                    val list = attempt(2) {
-                        when (id) {
-                            "audius" -> audiusSearch(trimmed)
-                            "itunes" -> itunesSearch(trimmed)
-                            "archive" -> archiveSearch(trimmed)
-                            "deezer" -> deezerSearch(trimmed)
-                            else -> emptyList()
-                        }
-                    }
+                    val list = attempt(2) { runSource(id, trimmed, secrets) }
                     SourceResult(id, list, null, System.currentTimeMillis() - startedAt)
                 } catch (t: Throwable) {
                     SourceResult(id, emptyList(), t.message ?: t.toString(), System.currentTimeMillis() - startedAt)
@@ -365,21 +394,253 @@ object Net {
         return ""
     }
 
-    // --------------------------------------------------------------- HTTP
+    /** Один источник: без ключей или с ключом пользователя из payload. */
+    private fun runSource(id: String, query: String, secrets: JSONObject): List<JSONObject> {
+        return when (id) {
+            "audius" -> audiusSearch(query)
+            "itunes" -> itunesSearch(query)
+            "archive" -> archiveSearch(query)
+            "deezer" -> deezerSearch(query)
+            "spotify" -> spotifySearch(query, secrets.optString("spotify", ""))
+            "yandex" -> yandexSearch(query, secrets.optString("yandex", ""))
+            "vk" -> vkSearch(query, secrets.optString("vk", ""))
+            else -> emptyList()
+        }
+    }
 
-    private fun fetch(url: String): String {
-        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 8_000
-            readTimeout = 14_000
-            instanceFollowRedirects = true
-            requestMethod = "GET"
-            setRequestProperty("User-Agent", USER_AGENT)
-            setRequestProperty("Accept", "application/json, text/plain, */*")
+    /**
+     * Быстрая проверка каталогов: по одному запросу на источник, параллельно.
+     * Интерфейс показывает это как диагностику — видно, кто ответил, за сколько
+     * и с какой ошибкой упал.
+     */
+    fun probe(sourcesRaw: String, secretsJson: String, query: String = "music"): String {
+        val secrets = try {
+            JSONObject(secretsJson)
+        } catch (t: Throwable) {
+            JSONObject()
+        }
+        val requested = sourcesRaw.split(',')
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+            .ifEmpty { listOf("audius", "archive", "itunes", "deezer") }
+        val known = listOf("audius", "archive", "itunes", "deezer", "spotify", "yandex", "vk")
+        val sources = requested.filter { known.contains(it) }.ifEmpty { known }
+
+        val executor = Executors.newFixedThreadPool(sources.size.coerceAtLeast(1))
+        val results = JSONArray()
+        val tasks = sources.map { id ->
+            Callable {
+                val startedAt = System.currentTimeMillis()
+                val entry = JSONObject().put("id", id)
+                try {
+                    val found = runSource(id, query, secrets)
+                    entry
+                        .put("ok", true)
+                        .put("count", found.size)
+                        .put("ms", System.currentTimeMillis() - startedAt)
+                } catch (t: Throwable) {
+                    entry
+                        .put("ok", false)
+                        .put("count", 0)
+                        .put("ms", System.currentTimeMillis() - startedAt)
+                        .put("error", t.message ?: t.toString())
+                }
+                entry
+            }
         }
         try {
+            executor.invokeAll(tasks).forEach { future ->
+                results.put(
+                    try {
+                        future.get()
+                    } catch (t: Throwable) {
+                        JSONObject().put("id", "unknown").put("ok", false).put("count", 0).put("ms", 0)
+                            .put("error", t.message ?: "failed")
+                    }
+                )
+            }
+        } finally {
+            executor.shutdown()
+        }
+        return JSONObject().put("ok", true).put("results", results).put("query", query).toString()
+    }
+
+    // ------------------------------------------------- сторонние каталоги
+
+    /** Spotify Web API: нужен Client ID + Secret (client_credentials в интерфейсе). */
+    private fun spotifySearch(query: String, token: String): List<JSONObject> {
+        if (token.isEmpty()) throw IllegalStateException("Spotify не подключён — добавьте ключ в настройках")
+        val url = "https://api.spotify.com/v1/search?type=track&limit=25&market=KZ&q=" +
+            URLEncoder.encode(query, "UTF-8")
+        val payload = JSONObject(fetch(url, mapOf("Authorization" to "Bearer $token")))
+        val items = payload.optJSONObject("tracks")?.optJSONArray("items") ?: return emptyList()
+        val out = ArrayList<JSONObject>(items.length())
+        for (i in 0 until items.length()) {
+            val raw = items.optJSONObject(i) ?: continue
+            val id = raw.optString("id", "")
+            if (id.isEmpty()) continue
+            val preview = raw.optString("preview_url", "")
+            val artists = raw.optJSONArray("artists")
+            val artistName = if (artists != null && artists.length() > 0) {
+                (0 until artists.length()).mapNotNull { artists.optJSONObject(it)?.optString("name") }
+                    .filter { it.isNotEmpty() }
+                    .joinToString(", ")
+            } else {
+                ""
+            }
+            val album = raw.optJSONObject("album")
+            val images = album?.optJSONArray("images")
+            val artwork = images?.optJSONObject(0)?.optString("url", "") ?: ""
+            val track = JSONObject()
+            track.put("id", "spotify:$id")
+            track.put("source", "spotify")
+            track.put("sourceId", id)
+            track.put("title", raw.optString("name", ""))
+            track.put("artist", artistName)
+            track.put("album", album?.optString("name", "") ?: "")
+            track.put("durationMs", raw.optLong("duration_ms", 0L))
+            track.put("artworkUrl", artwork)
+            track.put("streamUrl", preview)
+            track.put("externalUrl", raw.optJSONObject("external_urls")?.optString("spotify", "") ?: "")
+            track.put("preview", true)
+            track.put("year", 0)
+            track.put("genre", "")
+            track.put("addedAt", 0)
+            track.put("playCount", raw.optInt("popularity", 0))
+            out.add(track)
+        }
+        if (out.isEmpty()) throw IllegalStateException("Spotify не отдал треков для этого запроса")
+        return out
+    }
+
+    /** Яндекс Музыка: нужен OAuth-токен. Отдаёт каталог, ссылка ведёт в сервис. */
+    private fun yandexSearch(query: String, token: String): List<JSONObject> {
+        if (token.isEmpty()) throw IllegalStateException("Яндекс Музыка не подключена — добавьте токен в настройках")
+        val url = "https://api.music.yandex.net/search?type=track&page=0&nocorrect=false&text=" +
+            URLEncoder.encode(query, "UTF-8")
+        val payload = JSONObject(fetch(url, mapOf("Authorization" to "OAuth $token")))
+        val results = payload.optJSONObject("result")
+            ?.optJSONObject("tracks")
+            ?.optJSONArray("results") ?: return emptyList()
+        val out = ArrayList<JSONObject>(results.length())
+        for (i in 0 until results.length()) {
+            val raw = results.optJSONObject(i) ?: continue
+            val id = raw.optString("id", "")
+            if (id.isEmpty()) continue
+            val artists = raw.optJSONArray("artists")
+            val artistName = if (artists != null && artists.length() > 0) {
+                (0 until artists.length()).mapNotNull { artists.optJSONObject(it)?.optString("name") }
+                    .filter { it.isNotEmpty() }
+                    .joinToString(", ")
+            } else {
+                ""
+            }
+            val album = raw.optJSONArray("albums")?.optJSONObject(0)
+            val cover = album?.optString("coverUri", "") ?: ""
+            val artwork = if (cover.isNotEmpty()) {
+                "https://" + cover.replace("%%", "600x600")
+            } else {
+                ""
+            }
+            val track = JSONObject()
+            track.put("id", "yandex:$id")
+            track.put("source", "yandex")
+            track.put("sourceId", id)
+            track.put("title", raw.optString("title", ""))
+            track.put("artist", artistName)
+            track.put("album", album?.optString("title", "") ?: "")
+            track.put("durationMs", raw.optLong("durationMs", 0L))
+            track.put("artworkUrl", artwork)
+            track.put("streamUrl", "")
+            track.put("externalUrl", "https://music.yandex.ru/track/$id")
+            track.put("preview", false)
+            track.put("year", 0)
+            track.put("genre", "")
+            track.put("addedAt", 0)
+            track.put("playCount", 0)
+            out.add(track)
+        }
+        return out
+    }
+
+    /** VK: audio.search с токеном пользователя; ссылка на аудио приходит в ответе. */
+    private fun vkSearch(query: String, token: String): List<JSONObject> {
+        if (token.isEmpty()) throw IllegalStateException("VK не подключён — добавьте токен в настройках")
+        val url = "https://api.vk.com/method/audio.search?count=25&v=5.199&q=" +
+            URLEncoder.encode(query, "UTF-8") + "&access_token=" + URLEncoder.encode(token, "UTF-8")
+        val payload = JSONObject(fetch(url))
+        val error = payload.optJSONObject("error")
+        if (error != null) {
+            throw IllegalStateException("VK: " + error.optString("error_msg", "ошибка авторизации"))
+        }
+        val items = payload.optJSONObject("response")?.optJSONArray("items") ?: return emptyList()
+        val out = ArrayList<JSONObject>(items.length())
+        for (i in 0 until items.length()) {
+            val raw = items.optJSONObject(i) ?: continue
+            val id = raw.optString("id", "")
+            if (id.isEmpty()) continue
+            val owner = raw.optString("owner_id", "")
+            val thumb = raw.optJSONObject("album")?.optJSONObject("thumb")?.optString("photo_600", "")
+                ?: ""
+            val track = JSONObject()
+            track.put("id", "vk:$owner" + "_" + id)
+            track.put("source", "vk")
+            track.put("sourceId", owner + "_" + id)
+            track.put("title", raw.optString("title", ""))
+            track.put("artist", raw.optString("artist", ""))
+            track.put("album", "")
+            track.put("durationMs", raw.optLong("duration", 0L) * 1000L)
+            track.put("artworkUrl", thumb)
+            track.put("streamUrl", raw.optString("url", ""))
+            track.put("externalUrl", "https://vk.com/audio" + owner + "_" + id)
+            track.put("preview", false)
+            track.put("year", 0)
+            track.put("genre", "")
+            track.put("addedAt", 0)
+            track.put("playCount", 0)
+            out.add(track)
+        }
+        return out
+    }
+
+    // --------------------------------------------------------------- HTTP
+
+    private fun fetch(url: String, headers: Map<String, String> = emptyMap()): String =
+        request(url, "GET", headers, null)
+
+    private fun request(
+        url: String,
+        method: String,
+        headers: Map<String, String> = emptyMap(),
+        body: String? = null,
+        connectTimeoutMs: Int = 8_000,
+        readTimeoutMs: Int = 14_000,
+    ): String {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = connectTimeoutMs
+            readTimeout = readTimeoutMs
+            instanceFollowRedirects = true
+            requestMethod = method
+            setRequestProperty("User-Agent", USER_AGENT)
+            setRequestProperty("Accept", "application/json, text/plain, */*")
+            headers.forEach { (key, value) -> setRequestProperty(key, value) }
+            if (body != null) {
+                doOutput = true
+                setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+            }
+        }
+        try {
+            if (body != null) {
+                connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            }
             val code = connection.responseCode
             if (code !in 200..299) {
-                throw IllegalStateException("HTTP $code для $url")
+                val detail = try {
+                    connection.errorStream?.bufferedReader()?.use { it.readText().take(280) } ?: ""
+                } catch (t: Throwable) {
+                    ""
+                }
+                throw IllegalStateException(if (detail.isNotEmpty()) "HTTP $code: $detail" else "HTTP $code для $url")
             }
             val encoding = connection.contentEncoding ?: ""
             val raw = connection.inputStream

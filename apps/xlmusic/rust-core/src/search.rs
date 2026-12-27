@@ -68,7 +68,9 @@ pub fn rank(query: &str, items: &[Track]) -> Vec<(Track, f64)> {
     scored.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
 
     if !query.trim().is_empty() {
-        scored.retain(|(_, score)| *score >= 0.2);
+        // Порог низкий намеренно: точное попадание из Deezer/iTunes — это уже
+        // превью с меньшим весом, и раньше оно отсекалось как «нерелевантное».
+        scored.retain(|(_, score)| *score >= 0.12);
     }
 
     let mut result: Vec<(Track, f64)> = Vec::new();
@@ -378,6 +380,26 @@ mod tests {
         let reasons = explain("Группа крови", &item);
         assert!(reasons.contains(&"translit"), "reasons = {reasons:?}");
         assert!(reasons.contains(&"full"));
+    }
+
+    #[test]
+    fn preview_from_deezer_keeps_exact_artist_match() {
+        let mut track = sample("Плачу", "Мэддисон", 180_000);
+        track.source = "deezer".into();
+        track.preview = true;
+        let ranked = rank("Мэддисон", &[track]);
+        assert_eq!(ranked.len(), 1, "точное попадание по исполнителю не должно отсекаться порогом");
+        assert!(ranked[0].1 > 0.12);
+    }
+
+    #[test]
+    fn empty_query_keeps_every_item_for_fallback() {
+        let items = vec![
+            sample("A", "Artist One", 200_000),
+            sample("B", "Artist Two", 210_000),
+            sample("C", "Artist Three", 220_000),
+        ];
+        assert_eq!(rank("", &items).len(), 3);
     }
 
     #[test]

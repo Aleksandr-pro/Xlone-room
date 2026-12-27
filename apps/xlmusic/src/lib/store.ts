@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { debounce, uid } from './async';
-import { core, player as platformPlayer, setWidgetSummary, storageRead, storageWrite } from './platform';
+import { core, openUrl, player as platformPlayer, setWidgetSummary, storageRead, storageWrite, toast } from './platform';
+import { sourceLabel } from './format';
 import { emptyLibrary, EMPTY_PLAYER, type LibraryState, type PlayerState, type Playlist, type PlaylistKind, type Settings, type Track } from './types';
 
 const STORAGE_KEY = 'xlmusic.library.v1';
@@ -221,6 +222,14 @@ export function saveImportedPlaylist(name: string, tracks: Track[], source: stri
 
 export function playTracks(tracks: Track[], startIndex = 0): void {
   if (!tracks.length) return;
+  const first = tracks[startIndex];
+  // Каталог без прямого потока (например, Яндекс Музыка) — открываем трек
+  // в самом сервисе, вместо того чтобы показывать «нет аудиопотока».
+  if (first && !first.streamUrl && first.externalUrl) {
+    openUrl(first.externalUrl);
+    toast(`${sourceLabel(first.source)} — открываем трек в сервисе`);
+    return;
+  }
   addTracks(tracks);
   const ids = tracks.map((track) => track.id);
   commit({ queue: ids, queueIndex: startIndex });

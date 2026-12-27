@@ -10,6 +10,8 @@ export interface Track {
   durationMs: number;
   artworkUrl: string;
   streamUrl: string;
+  /** Ссылка на трек в исходном сервисе: Spotify, Яндекс Музыка, VK. */
+  externalUrl?: string;
   preview: boolean;
   year: number;
   genre: string;

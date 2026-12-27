@@ -4,13 +4,7 @@ import { core, exportFile, isNative, openUrl, storageWrite, toast } from '../lib
 import { allTracks, updateSettings, useApp } from '../lib/store';
 import { formatLongDuration, trackCountLabel } from '../lib/format';
 import { Icon, Sheet, Toggle, gradientFor } from '../ui/kit';
-
-const CATALOGUES = [
-  { id: 'audius', label: 'Audius', hint: 'полные треки, открытая сеть' },
-  { id: 'archive', label: 'Internet Archive', hint: 'публичное аудио и раритеты' },
-  { id: 'itunes', label: 'iTunes', hint: 'превью 30 секунд' },
-  { id: 'deezer', label: 'Deezer', hint: 'превью 30 секунд и метаданные' },
-];
+import { CatalogPanel } from '../ui/CatalogPanel';
 
 export function SettingsScreen() {
   const t = useT();
@@ -59,28 +53,7 @@ export function SettingsScreen() {
         </div>
       </div>
 
-      <div className="section__head" style={{ marginTop: 22 }}>
-        <h2 className="h2">{t('Каталоги поиска', 'Search catalogues')}</h2>
-      </div>
-      <div className="card">
-        {CATALOGUES.map((catalogue) => (
-          <div className="switch" key={catalogue.id}>
-            <div>
-              <div className="switch__label">{catalogue.label}</div>
-              <div className="switch__hint">{catalogue.hint}</div>
-            </div>
-            <Toggle
-              value={settings.providers.includes(catalogue.id)}
-              onChange={(value) => {
-                const next = value
-                  ? [...settings.providers, catalogue.id]
-                  : settings.providers.filter((item) => item !== catalogue.id);
-                updateSettings({ providers: next.length ? next : [catalogue.id] });
-              }}
-            />
-          </div>
-        ))}
-      </div>
+      <CatalogPanel />
 
       <div className="section__head" style={{ marginTop: 22 }}>
         <h2 className="h2">{t('Виджеты на главный экран', 'Home screen widgets')}</h2>

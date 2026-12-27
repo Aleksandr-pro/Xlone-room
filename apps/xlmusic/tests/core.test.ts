@@ -21,7 +21,16 @@ import {
   transliterate,
 } from '../src/lib/web-core';
 import type { Track } from '../src/lib/types';
-import { httpGet, searchTracks } from '../src/lib/platform';
+import {
+  availableSources,
+  canUseKeyedSources,
+  healthyFirst,
+  httpGet,
+  probeCatalogues,
+  recordSourceHealth,
+  searchTracks,
+  sourceHealth,
+} from '../src/lib/platform';
 
 function track(partial: Partial<Track>): Track {
   return {
@@ -294,5 +303,69 @@ describe('тренды СНГ и каталог исполнителя', () => {
     const result = filterArtist('Кино', items);
     expect(result.items.map((item) => item.id).sort()).toEqual(['a', 'b']);
     expect(result.aliases.some((alias) => alias.toLowerCase() === 'kino')).toBe(true);
+  });
+});
+
+describe('каталоги по ключу и диагностика', () => {
+  it('без подключённых ключей доступны только открытые каталоги', () => {
+    localStorage.clear();
+    delete (window as any).AndroidBridge;
+    expect(canUseKeyedSources()).toBe(false);
+    expect(availableSources()).toEqual(['audius', 'archive', 'itunes', 'deezer']);
+  });
+
+  it('подключённые ключи добавляют Spotify, Яндекс и VK', () => {
+    localStorage.setItem(
+      'xlmusic.keyed.v1',
+      JSON.stringify({ spotify: { clientId: 'id', clientSecret: 'secret' }, vk: { token: 'vk-token' } }),
+    );
+    (window as any).AndroidBridge = { callAsync: () => undefined };
+    expect(canUseKeyedSources()).toBe(true);
+    const list = availableSources();
+    expect(list).toContain('spotify');
+    expect(list).toContain('vk');
+    expect(list).not.toContain('yandex');
+    delete (window as any).AndroidBridge;
+    localStorage.clear();
+  });
+
+  it('здоровье каталогов ставит живые источники первыми', () => {
+    localStorage.clear();
+    recordSourceHealth({ id: 'deezer', label: 'Deezer', state: 'error', count: 0, error: 'timeout' });
+    recordSourceHealth({ id: 'itunes', label: 'iTunes', state: 'ok', count: 12 });
+    expect(healthyFirst(['deezer', 'itunes', 'audius'])[0]).not.toBe('deezer');
+    const health = sourceHealth();
+    expect(health.deezer.ok).toBe(false);
+    expect(health.deezer.error).toBe('timeout');
+    localStorage.clear();
+  });
+
+  it('диагностика через мост показывает, кто ответил', async () => {
+    (window as any).AndroidBridge = {
+      callAsync: (method: string, payload: string, id: string) => {
+        expect(method).toBe('probe');
+        expect(payload).toContain('audius');
+        setTimeout(
+          () =>
+            (window as any).__xlAsync?.(
+              id,
+              JSON.stringify({
+                ok: true,
+                results: [
+                  { id: 'audius', ok: true, count: 7, ms: 120 },
+                  { id: 'deezer', ok: false, count: 0, ms: 8000, error: 'HTTP 503' },
+                ],
+              }),
+            ),
+          0,
+        );
+      },
+    };
+    const rows = await probeCatalogues(['audius', 'deezer']);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ id: 'audius', ok: true, count: 7 });
+    expect(rows[1].error).toBe('HTTP 503');
+    delete (window as any).AndroidBridge;
+    localStorage.clear();
   });
 });

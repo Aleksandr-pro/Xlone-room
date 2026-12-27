@@ -2,13 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../lib/i18n';
 import {
   SEARCH_SOURCES,
+  availableSources,
   clearRecentSearches,
   cisTrends,
   core,
+  probeCatalogues,
   pushRecentSearch,
   recentSearches,
   searchOpen,
   toast,
+  type ProbeResult,
 } from '../lib/platform';
 import { addTracks, playTracks, toggleLike, useApp } from '../lib/store';
 import { sourceLabel } from '../lib/format';
@@ -35,6 +38,7 @@ const VARIANT_LABEL: Record<string, [string, string]> = {
   clean: ['без лишних слов', 'noise removed'],
   translit: ['транслит', 'transliterated'],
   swap: ['слова местами', 'words swapped'],
+  token: ['ключевое слово', 'key word'],
 };
 
 const WHY_LABEL: Record<string, [string, string]> = {
@@ -50,7 +54,13 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
   const app = useApp();
 
   const [query, setQuery] = useState(initialQuery);
-  const [sources, setSources] = useState<string[]>(app.library.settings.providers ?? ['audius', 'itunes', 'archive']);
+  const [sources, setSources] = useState<string[]>(() => {
+    const allowed = availableSources();
+    const picked = (app.library.settings.providers ?? []).filter((id) => allowed.includes(id));
+    return picked.length ? picked : allowed;
+  });
+  const [probeRows, setProbeRows] = useState<ProbeResult[] | null>(null);
+  const [probing, setProbing] = useState(false);
   const [items, setItems] = useState<Track[]>([]);
   const [stats, setStats] = useState<SourceStatus[]>([]);
   const [variants, setVariants] = useState<SearchVariant[]>([]);
@@ -182,6 +192,7 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
     return copy;
   }, [items, sort]);
 
+  const failedSources = stats.filter((status) => status.state === 'error');
   const totalCount = stats.reduce((sum, status) => sum + status.count, 0);
   const activeCount = stats.filter((status) => status.state === 'ok' && status.count > 0).length;
 
@@ -226,7 +237,7 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
         </div>
 
         <div className="src-row">
-          {SEARCH_SOURCES.map((source) => {
+          {SEARCH_SOURCES.filter((source) => availableSources().includes(source.id)).map((source) => {
             const status = stats.find((item) => item.id === source.id);
             const on = sources.includes(source.id);
             const failed = status?.state === 'error';
@@ -263,6 +274,56 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
           </div>
         ) : null}
       </div>
+
+      {failedSources.length ? (
+        <div className="panel" style={{ marginBottom: 14 }}>
+          <div className="panel__head">
+            <Icon name="alert" size={13} /> {t('Часть каталогов не ответила', 'Some catalogues did not respond')}
+          </div>
+          <div className="stack" style={{ gap: 6 }}>
+            {failedSources.map((status) => (
+              <div className="probe-row" key={status.id}>
+                <span className="probe-dot probe-dot--bad" />
+                <div className="probe-text">
+                  <div className="probe-title">{sourceLabel(status.id)}</div>
+                  <div className="probe-hint">{status.error || t('нет ответа', 'no response')}</div>
+                </div>
+              </div>
+            ))}
+            {probeRows?.map((row) => (
+              <div className="probe-row" key={`probe-${row.id}`}>
+                <span className={`probe-dot ${row.ok && row.count > 0 ? 'probe-dot--ok' : 'probe-dot--bad'}`} />
+                <div className="probe-text">
+                  <div className="probe-title">
+                    {sourceLabel(row.id)}
+                    <span className="muted small">
+                      {row.ok ? ` · ${row.count} · ${row.ms} ms` : ` · ${row.error ?? ''}`}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+          <button
+            className="btn btn--ghost"
+            style={{ marginTop: 10 }}
+            disabled={probing}
+            onClick={async () => {
+              setProbing(true);
+              try {
+                const rows = await probeCatalogues(sources);
+                setProbeRows(rows);
+                const live = rows.filter((row) => row.ok && row.count > 0).length;
+                toast(live ? `${t('Ответили', 'Responding')}: ${live}/${rows.length}` : t('Ни один каталог не ответил', 'No catalogue responded'));
+              } finally {
+                setProbing(false);
+              }
+            }}
+          >
+            <Icon name="signal" size={14} /> {probing ? t('Проверяю…', 'Checking…') : t('Проверить каталоги', 'Test catalogues')}
+          </button>
+        </div>
+      ) : null}
 
       {query.trim().length >= 2 ? (
         <div className="search-meta">

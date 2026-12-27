@@ -356,7 +356,23 @@ class MainActivity : Activity() {
                     when (method) {
                         "search" -> {
                             val request = JSONObject(payload)
-                            Net.search(request.optString("query"), request.optString("sources"))
+                            Net.search(
+                                request.optString("query"),
+                                request.optString("sources"),
+                                request.optString("secrets", "{}"),
+                            )
+                        }
+                        "probe" -> {
+                            val request = JSONObject(payload)
+                            Net.probe(request.optString("sources"), request.optString("secrets", "{}"))
+                        }
+                        "httpPost" -> {
+                            val request = JSONObject(payload)
+                            Net.httpPost(
+                                request.optString("url"),
+                                request.optString("body"),
+                                request.optString("headers", "{}"),
+                            )
                         }
                         "resolveStream" -> Net.resolveStream(payload)
                         "httpGet" -> Net.httpGet(payload)

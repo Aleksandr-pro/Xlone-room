@@ -693,7 +693,9 @@ export function rankSearch(
       return { track, score };
     })
     .sort((a, b) => b.score - a.score)
-    .filter((entry) => !normalize(query) || entry.score >= 0.2);
+    // Порог низкий намеренно: превью из Deezer/iTunes весит меньше, но это
+    // всё ещё точное попадание — иначе поиск показывал «ничего не найдено».
+    .filter((entry) => !normalize(query) || entry.score >= 0.12);
 
   const result: Track[] = [];
   const keys = new Map<string, number>();

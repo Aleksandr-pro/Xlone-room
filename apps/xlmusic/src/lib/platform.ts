@@ -243,6 +243,20 @@ export async function httpGet(url: string): Promise<string> {
   return response.text();
 }
 
+/** POST нативной оболочкой: нужен для обмена ключей на токен (Spotify). */
+export async function httpPostJson(url: string, body: string, headers: Record<string, string> = {}): Promise<string> {
+  if (window.AndroidBridge && hasAsyncBridge()) {
+    const parsed = JSON.parse(
+      await nativeAsync('httpPost', JSON.stringify({ url, body, headers: JSON.stringify(headers) }), 25_000),
+    );
+    if (parsed?.ok) return String(parsed.body ?? '');
+    throw new Error(String(parsed?.error ?? 'post error'));
+  }
+  const response = await fetch(url, { method: 'POST', body, headers });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.text();
+}
+
 export function setWidgetSummary(summary: { playlists: Array<{ id: string; name: string; count: number }>; likes: number; total: number }): void {
   if (window.AndroidBridge) {
     try {
@@ -269,6 +283,8 @@ export interface SearchSource {
   label: string;
   note: string;
   full: boolean;
+  /** Источник включается только после подключения ключа пользователя. */
+  keyed?: boolean;
 }
 
 export const SEARCH_SOURCES: SearchSource[] = [
@@ -276,10 +292,119 @@ export const SEARCH_SOURCES: SearchSource[] = [
   { id: 'archive', label: 'Archive', note: 'публичное аудио', full: true },
   { id: 'itunes', label: 'iTunes', note: 'превью 30 c', full: false },
   { id: 'deezer', label: 'Deezer', note: 'превью 30 c', full: false },
+  { id: 'spotify', label: 'Spotify', note: 'превью 30 c, ваши ключи', full: false, keyed: true },
+  { id: 'yandex', label: 'Яндекс', note: 'каталог и ссылка в сервис', full: false, keyed: true },
+  { id: 'vk', label: 'VK', note: 'прямые ссылки, ваш токен', full: false, keyed: true },
 ];
+
+export const KEYLESS_SOURCES = SEARCH_SOURCES.filter((source) => !source.keyed).map((source) => source.id);
 
 export function sourceMeta(id: string): SearchSource {
   return SEARCH_SOURCES.find((item) => item.id === id) ?? { id, label: id, note: '', full: false };
+}
+
+const HEALTH_KEY = 'xlmusic.sourceHealth.v1';
+
+export interface SourceHealth {
+  id: string;
+  ok: boolean;
+  at: number;
+  error?: string;
+}
+
+export function sourceHealth(): Record<string, SourceHealth> {
+  try {
+    const raw = storageRead(HEALTH_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, SourceHealth>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Здоровье каталогов: помним, кто ответил последним, и ставим живые источники
+ * первыми — так поиск не тратит время на заведомо лежащий сервис.
+ */
+export function recordSourceHealth(status: SourceStatus): void {
+  if (!status?.id || status.id === '*') return;
+  try {
+    const all = sourceHealth();
+    all[status.id] = {
+      id: status.id,
+      ok: status.state === 'ok',
+      at: Date.now(),
+      error: status.state === 'error' ? status.error : undefined,
+    };
+    storageWrite(HEALTH_KEY, JSON.stringify(all));
+  } catch {
+    /* здоровье — вспомогательная метрика */
+  }
+}
+
+export function healthyFirst(ids: string[]): string[] {
+  const health = sourceHealth();
+  return [...ids].sort((a, b) => {
+    const left = health[a];
+    const right = health[b];
+    const leftBad = left && left.ok === false ? 1 : 0;
+    const rightBad = right && right.ok === false ? 1 : 0;
+    if (leftBad !== rightBad) return leftBad - rightBad;
+    return (right?.at ?? 0) - (left?.at ?? 0);
+  });
+}
+
+const KEYED_STORE = 'xlmusic.keyed.v1';
+
+/** Сторонние каталоги: только в приложении (в браузере мешает CORS) и с ключом. */
+export function canUseKeyedSources(): boolean {
+  return typeof window !== 'undefined' && !!window.AndroidBridge && typeof window.AndroidBridge.callAsync === 'function';
+}
+
+export function connectedKeyedSources(): string[] {
+  if (!canUseKeyedSources()) return [];
+  try {
+    const raw = storageRead(KEYED_STORE);
+    if (!raw) return [];
+    const config = JSON.parse(raw) as Record<string, any>;
+    const out: string[] = [];
+    if (config?.spotify?.clientId && config?.spotify?.clientSecret) out.push('spotify');
+    if (config?.yandex?.token) out.push('yandex');
+    if (config?.vk?.token) out.push('vk');
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/** Токены для нативного поиска: берём из того же хранилища, что и настройки. */
+async function keyedSecretsFor(sources: string[]): Promise<Record<string, string>> {
+  const secrets: Record<string, string> = {};
+  if (!canUseKeyedSources()) return secrets;
+  let config: Record<string, any> = {};
+  try {
+    config = JSON.parse(storageRead(KEYED_STORE) ?? '{}') ?? {};
+  } catch {
+    config = {};
+  }
+  if (sources.includes('yandex') && config?.yandex?.token) secrets.yandex = String(config.yandex.token);
+  if (sources.includes('vk') && config?.vk?.token) secrets.vk = String(config.vk.token);
+  if (sources.includes('spotify') && config?.spotify?.clientId && config?.spotify?.clientSecret) {
+    try {
+      const { spotifyAccessToken } = await import('./keyed');
+      secrets.spotify = await spotifyAccessToken();
+    } catch {
+      /* токен не получен — Spotify честно покажет ошибку в статусах */
+    }
+  }
+  return secrets;
+}
+
+/** Какие источники реально доступны сейчас: без ключа + подключённые по ключу. */
+export function availableSources(): string[] {
+  const keyed = canUseKeyedSources() ? connectedKeyedSources() : [];
+  return [...KEYLESS_SOURCES, ...keyed];
 }
 
 const AUDIUS_HOSTS = ['https://discoveryprovider.audius.co', 'https://api.audius.co'];
@@ -473,12 +598,22 @@ export async function searchTracks(
   const trimmed = query.trim();
   if (!trimmed) return { items: [], stats: emptyStats(sources) };
 
+  // Сторонние каталоги участвуют только если подключены и мы в приложении.
+  const allowed = new Set(availableSources());
+  const active = healthyFirst(sources.filter((source) => allowed.has(source)));
+  if (!active.length) return { items: [], stats: emptyStats(sources, 'error') };
+
   if (window.AndroidBridge) {
     onSource?.({ id: '*', label: 'catalogues', state: 'loading', count: 0 });
     try {
+      const secrets = await keyedSecretsFor(active);
       const response = hasAsyncBridge()
-        ? await nativeAsync('search', JSON.stringify({ query: trimmed, sources: sources.join(',') }), 22_000)
-        : window.AndroidBridge.search(trimmed, sources.join(','));
+        ? await nativeAsync(
+            'search',
+            JSON.stringify({ query: trimmed, sources: active.join(','), secrets: JSON.stringify(secrets) }),
+            26_000,
+          )
+        : window.AndroidBridge.search(trimmed, active.filter((source) => KEYLESS_SOURCES.includes(source)).join(',') || KEYLESS_SOURCES.join(','));
       const payload = JSON.parse(response);
       if (payload.ok) {
         const items = (payload.items ?? []) as Track[];
@@ -497,7 +632,10 @@ export async function searchTracks(
               state: 'ok' as const,
               count: items.filter((track) => track.source === id).length,
             }));
-        stats.forEach((status) => onSource?.(status));
+        stats.forEach((status) => {
+          recordSourceHealth(status);
+          onSource?.(status);
+        });
         return { items, stats };
       }
       console.warn('[XLMusic] native search error', payload.error);
@@ -508,10 +646,10 @@ export async function searchTracks(
     }
   }
 
-  const active = sources.filter((source) => PROVIDER_MAP[source]);
+  const browserSources = active.filter((source) => PROVIDER_MAP[source]);
   onSource?.({ id: '*', label: 'catalogues', state: 'loading', count: 0 });
   const settled = await Promise.all(
-    active.map(async (source) => {
+    browserSources.map(async (source) => {
       const startedAt = Date.now();
       try {
         const call = PROVIDER_MAP[source];
@@ -526,14 +664,16 @@ export async function searchTracks(
         onSource?.({ id: source, label: sourceMeta(source).label, state: 'ok', count: items.length, ms: Date.now() - startedAt });
         return { source, items, error: false };
       } catch (error) {
-        onSource?.({
+        const failStatus: SourceStatus = {
           id: source,
           label: sourceMeta(source).label,
           state: 'error',
           count: 0,
           ms: Date.now() - startedAt,
           error: error instanceof Error ? error.message : 'error',
-        });
+        };
+        recordSourceHealth(failStatus);
+        onSource?.(failStatus);
         return { source, items: [] as Track[], error: true };
       }
     }),
@@ -602,6 +742,90 @@ export function cisTrends(options: { count?: number; tag?: string; offset?: numb
   if (options.offset !== undefined) payload.offset = options.offset;
   const result = core('trends.list', payload);
   return (result?.items ?? []) as TrendSeed[];
+}
+
+export interface ProbeResult {
+  id: string;
+  ok: boolean;
+  count: number;
+  ms: number;
+  error?: string;
+}
+
+/**
+ * Диагностика каталогов: по одному короткому запросу на источник.
+ * Нужна, чтобы вместо общего «нет интернета» было видно, кто именно упал и почему.
+ */
+export async function probeCatalogues(sources?: string[]): Promise<ProbeResult[]> {
+  const list = sources ?? availableSources();
+  if (!list.length) return [];
+  if (window.AndroidBridge && hasAsyncBridge()) {
+    try {
+      const secrets = await keyedSecretsFor(list);
+      const raw = await nativeAsync(
+        'probe',
+        JSON.stringify({ sources: list.join(','), secrets: JSON.stringify(secrets) }),
+        60_000,
+      );
+      const parsed = JSON.parse(raw) as { ok?: boolean; results?: ProbeResult[] };
+      const results = parsed?.results ?? [];
+      results.forEach((result) => recordSourceHealth({
+        id: result.id,
+        label: sourceMeta(result.id).label,
+        state: result.ok ? 'ok' : 'error',
+        count: result.count,
+        ms: result.ms,
+        error: result.error,
+      }));
+      return results;
+    } catch (error) {
+      return list.map((id) => ({
+        id,
+        ok: false,
+        count: 0,
+        ms: 0,
+        error: error instanceof Error ? error.message : 'диагностика недоступна',
+      }));
+    }
+  }
+  const results: ProbeResult[] = [];
+  for (const id of list) {
+    const provider = PROVIDER_MAP[id];
+    if (!provider) {
+      results.push({ id, ok: false, count: 0, ms: 0, error: 'источник работает только в приложении' });
+      continue;
+    }
+    const startedAt = Date.now();
+    try {
+      const items = await provider('music');
+      results.push({ id, ok: true, count: items.length, ms: Date.now() - startedAt });
+    } catch (error) {
+      results.push({
+        id,
+        ok: false,
+        count: 0,
+        ms: Date.now() - startedAt,
+        error: error instanceof Error ? error.message : 'ошибка',
+      });
+    }
+  }
+  return results;
+}
+
+/** Есть ли вообще интернет: короткий запрос к сервису проверки связности. */
+export async function networkCheck(): Promise<{ online: boolean; detail: string }> {
+  try {
+    if (window.AndroidBridge) {
+      await httpGet('https://connectivitycheck.gstatic.com/generate_204');
+    } else {
+      // В браузере CORS не даёт прочитать ответ — достаточно самого факта,
+      // что запрос не оборвался по сети.
+      await fetch('https://connectivitycheck.gstatic.com/generate_204', { mode: 'no-cors', cache: 'no-store' });
+    }
+    return { online: true, detail: 'сеть доступна' };
+  } catch (error) {
+    return { online: false, detail: error instanceof Error ? error.message : 'нет ответа' };
+  }
 }
 
 export interface ArtistCatalogue {
@@ -729,13 +953,34 @@ async function runOpenSearch(
     runs.forEach(absorb);
   }
 
+  // Если каталоги почти молчат, добиваем «ключевым словом» запроса:
+  // «Ваня Дмитриенко live» → «Дмитриенко». Помогает и на длинных русских
+  // названиях, где каталоги не находят совпадения целиком.
+  if (pool.size < 6) {
+    const words = trimmed.split(/\s+/).filter((word) => word.length >= 4 && !/^(the|and|feat|ft|official|video|remix|live)$/i.test(word));
+    const longest = words.sort((a, b) => b.length - a.length)[0];
+    if (longest && longest.toLowerCase() !== trimmed.toLowerCase()) {
+      const keyVariant: SearchVariant = { query: longest, kind: 'token' };
+      used.push(keyVariant);
+      options.onStage?.({ variants: [...variants, keyVariant], used: [...used] });
+      const run = await searchTracks(longest, sources).catch(() => ({ items: [], stats: [] } as SearchStats));
+      absorb(run);
+    }
+  }
+
   const rankedRaw = core('search.rank', {
     query: trimmed,
     items: [...pool.values()],
     filters: { fullOnly },
     explain: true,
   });
-  const items = ((rankedRaw?.items ?? []) as Track[]).slice(0, 60);
+  let items = ((rankedRaw?.items ?? []) as Track[]).slice(0, 60);
+  if (!items.length && pool.size) {
+    // Каталоги что-то нашли, но по весу всё ниже порога: показываем без отсева,
+    // чтобы «ничего не найдено» не появлялось при живых результатах.
+    const loose = core('search.rank', { query: '', items: [...pool.values()], explain: false });
+    items = ((loose?.items ?? []) as Track[]).slice(0, 60);
+  }
   const stats: SourceStatus[] = sources.map(
     (id) => statsById.get(id) ?? { id, label: sourceMeta(id).label, state: 'idle', count: 0 },
   );

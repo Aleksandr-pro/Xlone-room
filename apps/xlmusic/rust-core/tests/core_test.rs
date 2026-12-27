@@ -231,3 +231,32 @@ fn search_artist_keeps_only_that_artist_and_explains_aliases() {
         .iter()
         .any(|alias| alias.as_str().map(|value| value.eq_ignore_ascii_case("kino")) == Some(true)));
 }
+
+#[test]
+fn search_rank_keeps_preview_with_exact_artist() {
+    let result = value(
+        "search.rank",
+        r#"{"query":"Мэддисон","explain":true,"items":[
+            {"id":"d1","source":"deezer","title":"Плачу","artist":"Мэддисон","durationMs":180000,"preview":true,"streamUrl":"https://cdn/x.mp3"}
+        ]}"#,
+    );
+    let items = result.get("items").unwrap().as_arr();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].get("source").unwrap().as_str(), Some("deezer"));
+}
+
+#[test]
+fn search_rank_accepts_external_catalogue_tracks() {
+    let result = value(
+        "search.rank",
+        r#"{"query":"Кино","explain":true,"items":[
+            {"id":"y1","source":"yandex","title":"Группа крови","artist":"Кино","durationMs":300000,"externalUrl":"https://music.yandex.ru/track/1"}
+        ]}"#,
+    );
+    let items = result.get("items").unwrap().as_arr();
+    assert_eq!(items.len(), 1);
+    assert_eq!(
+        items[0].get("externalUrl").unwrap().as_str(),
+        Some("https://music.yandex.ru/track/1")
+    );
+}

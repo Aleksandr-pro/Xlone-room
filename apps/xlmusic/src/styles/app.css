@@ -2111,3 +2111,133 @@ select {
   font-size: 11.5px;
   color: var(--muted-2);
 }
+
+/* ------------------------------------------------- каталоги и ключи */
+
+.health {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.health--ok {
+  color: #0d0d0d;
+  background: linear-gradient(160deg, var(--gold-bright), var(--gold-deep));
+}
+
+.health--bad {
+  color: var(--danger);
+  background: rgba(255, 107, 90, 0.12);
+  border: 1px solid rgba(255, 107, 90, 0.28);
+}
+
+.probe-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--hair-soft);
+}
+
+.probe-row:last-child {
+  border-bottom: 0;
+}
+
+.probe-dot {
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  margin-top: 5px;
+  border-radius: 50%;
+}
+
+.probe-dot--ok {
+  background: var(--gold);
+  box-shadow: 0 0 10px rgba(255, 214, 10, 0.55);
+}
+
+.probe-dot--bad {
+  background: var(--danger);
+  box-shadow: 0 0 10px rgba(255, 107, 90, 0.45);
+}
+
+.probe-text {
+  min-width: 0;
+}
+
+.probe-title {
+  font-size: 13px;
+  font-weight: 640;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.probe-hint {
+  font-size: 11.5px;
+  color: var(--muted-2);
+  margin-top: 2px;
+}
+
+.keyed {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--hair-soft);
+}
+
+.keyed:last-child {
+  border-bottom: 0;
+}
+
+.keyed__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.keyed__form {
+  margin-top: 12px;
+}
+
+.keyed__note {
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--muted-2);
+}
+
+.key-field {
+  display: block;
+  margin-bottom: 10px;
+}
+
+.key-field__label {
+  display: block;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted-2);
+  margin-bottom: 6px;
+}
+
+.key-field__input {
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 14px;
+  font-size: 14px;
+  font-family: inherit;
+  color: var(--text);
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid var(--hair);
+  outline: none;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+.key-field__input:focus {
+  border-color: var(--gold-line);
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.4), 0 0 0 3px rgba(255, 214, 10, 0.12);
+}
