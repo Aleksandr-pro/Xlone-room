@@ -74,9 +74,19 @@ jobs:
       - name: Build Rust core for Android ABIs
         working-directory: apps/xlmusic
         run: |
+          set +e
           cargo ndk -p 24 -t arm64-v8a -t armeabi-v7a -t x86_64 \
             -o android/app/src/main/jniLibs \
-            build --release --manifest-path rust-core/Cargo.toml
+            build --release --manifest-path rust-core/Cargo.toml > /tmp/ndk.log 2>&1
+          status=$?
+          tail -60 /tmp/ndk.log
+          if [ $status -ne 0 ]; then
+            grep -nE "error|Error|failed|not found|No such|cannot|ANDROID" /tmp/ndk.log | head -30 | while IFS= read -r line; do
+              echo "::error::NDK ${line//$'\n'/ }"
+            done
+            echo "::error::NDK env: NDK_HOME=$ANDROID_NDK_HOME SDK=$ANDROID_SDK_ROOT"
+            exit $status
+          fi
           find android/app/src/main/jniLibs -name '*.so' -exec ls -lh {} \;
 
       - name: Setup Java 17
