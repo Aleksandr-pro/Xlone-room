@@ -145,7 +145,7 @@ export function App() {
             }}
           />
         ) : tab === 'search' ? (
-          <SearchScreen initialQuery={searchSeed} />
+          <SearchScreen initialQuery={searchSeed} onOpenSettings={() => setSettingsOpen(true)} />
         ) : tab === 'library' ? (
           <LibraryScreen onOpenPlaylist={openPlaylist} />
         ) : tab === 'import' ? (

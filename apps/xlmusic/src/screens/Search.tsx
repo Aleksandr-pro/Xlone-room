@@ -49,7 +49,7 @@ const WHY_LABEL: Record<string, [string, string]> = {
   preview: ['превью', 'preview'],
 };
 
-export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
+export function SearchScreen({ initialQuery = '', onOpenSettings }: { initialQuery?: string; onOpenSettings?: () => void }) {
   const t = useT();
   const app = useApp();
 
@@ -304,6 +304,11 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
               </div>
             ))}
           </div>
+          {onOpenSettings ? (
+            <button className="btn btn--ghost" style={{ marginTop: 10, marginLeft: 8 }} onClick={onOpenSettings}>
+              <Icon name="settings" size={14} /> {t('Настройки каталогов', 'Catalogue settings')}
+            </button>
+          ) : null}
           <button
             className="btn btn--ghost"
             style={{ marginTop: 10 }}
