@@ -247,9 +247,9 @@ class PlaybackService : Service() {
         }
     }
 
-    private fun startStream(url: String, track: JSONObject, autoplay: Boolean) {
+    private fun startStream(url: String, track: JSONObject, autoplay: Boolean, forceMedia: Boolean = false) {
         releasePlayer()
-        val engine = AudioEngine(this)
+        val engine = createAudioEngine(this, url, forceMedia)
         player = engine
         engine.onReady = {
             prepared = true
@@ -283,14 +283,24 @@ class PlaybackService : Service() {
             buffering = false
             prepared = false
             playing = false
-            lastError = "Ошибка воспроизведения: $message"
+            lastError = "Ошибка воспроизведения: $message (${urlHost(url)})"
             broadcastState()
-            // Битый или недоступный поток не должен останавливать музыку.
-            if (queue.length() > 1 && skipBudget > 0) {
-                skipBudget -= 1
-                handler.postDelayed({ moveStep(forward = true, manual = false) }, 400)
+            when {
+                // HLS не поднялся в ExoPlayer — пробуем тот же поток системным
+                // плеером, прежде чем пропускать трек.
+                !forceMedia && isHlsUrl(url) -> {
+                    handler.postDelayed({
+                        if (player === engine) startStream(url, track, autoplay, forceMedia = true)
+                    }, 200)
+                }
+                // Битый или недоступный поток не должен останавливать музыку.
+                queue.length() > 1 && skipBudget > 0 -> {
+                    skipBudget -= 1
+                    handler.postDelayed({ moveStep(forward = true, manual = false) }, 400)
+                }
             }
         }
+        if (autoplay) armSilenceWatchdog(engine, url, track, autoplay, forceMedia)
         try {
             engine.open(url, streamHeaders(url), autoplay)
         } catch (t: Throwable) {
@@ -298,6 +308,46 @@ class PlaybackService : Service() {
             lastError = "Не удалось открыть поток: ${t.message}"
             broadcastState()
         }
+    }
+
+    private fun urlHost(url: String): String = try {
+        java.net.URI(url).host ?: "источник"
+    } catch (t: Throwable) {
+        "источник"
+    }
+
+    /**
+     * Сторож «тишины»: если через 6 секунд поток так и не пошёл, движок не
+     * сообщил ошибку (бывает у HLS на части прошивок) — пробуем системный
+     * плеер, а если и он молчит, идём дальше по очереди. Музыка не молчит.
+     */
+    private fun armSilenceWatchdog(
+        engine: AudioEngine,
+        url: String,
+        track: JSONObject,
+        autoplay: Boolean,
+        forceMedia: Boolean,
+    ) {
+        handler.postDelayed({
+            if (player !== engine) return@postDelayed
+            val silent = !engine.isPlaying && engine.position <= 0
+            if (!silent) return@postDelayed
+            if (!forceMedia && isHlsUrl(url)) {
+                lastError = "HLS не открылся — пробую системный плеер"
+                broadcastState()
+                startStream(url, track, autoplay, forceMedia = true)
+                return@postDelayed
+            }
+            buffering = false
+            prepared = false
+            playing = false
+            lastError = "Поток не открылся (${urlHost(url)})"
+            broadcastState()
+            if (queue.length() > 1 && skipBudget > 0) {
+                skipBudget -= 1
+                moveStep(forward = true, manual = false)
+            }
+        }, 6_000)
     }
 
     /**

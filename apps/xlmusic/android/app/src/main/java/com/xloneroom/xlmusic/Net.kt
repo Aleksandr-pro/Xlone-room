@@ -249,9 +249,9 @@ object Net {
                 "spotify" -> ResolvedStream("", false)
                 else -> ResolvedStream("", false)
             }
-            // Если сервис отдал только превью (гостевой Яндекс, Spotify) —
-            // сначала ищем полную версию в каталогах без подписки.
-            if (source != "soundcloud" && source != "sefon" && (stream.url.isEmpty() || stream.preview)) {
+            // Нет потока или пришло только превью — ищем полную версию в
+            // каталогах без подписки, включая второй каталог при отказе первого.
+            if (stream.url.isEmpty() || stream.preview) {
                 val full = fullTrackFallback(track)
                 when {
                     full.url.isNotEmpty() -> stream = full
