@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { debounce, uid } from './async';
 import { core, openUrl, player as platformPlayer, setWidgetSummary, storageRead, storageWrite, toast } from './platform';
 import { sourceLabel } from './format';
+import { SEARCH_SOURCES } from './platform';
 import { emptyLibrary, EMPTY_PLAYER, type LibraryState, type PlayerState, type Playlist, type PlaylistKind, type Settings, type Track } from './types';
 
 const STORAGE_KEY = 'xlmusic.library.v1';
@@ -19,13 +20,19 @@ function sanitizeLibrary(raw: unknown): LibraryState {
   const base = emptyLibrary();
   if (!raw || typeof raw !== 'object') return base;
   const parsed = raw as Partial<LibraryState>;
+  const settings = { ...base.settings, ...(parsed.settings ?? {}) };
+  // Старые настройки могли помнить источники, которых больше нет
+  // (SoundCloud, Audius, Archive): оставляем только живые.
+  const live = SEARCH_SOURCES.map((source) => source.id);
+  const providers = (settings.providers ?? []).filter((id) => live.includes(id));
+  settings.providers = providers.length ? providers : [...live];
   return {
     version: 1,
     tracks: parsed.tracks && typeof parsed.tracks === 'object' ? parsed.tracks : {},
     playlists: Array.isArray(parsed.playlists) ? parsed.playlists : [],
     liked: Array.isArray(parsed.liked) ? parsed.liked : [],
     history: Array.isArray(parsed.history) ? parsed.history : [],
-    settings: { ...base.settings, ...(parsed.settings ?? {}) },
+    settings,
   };
 }
 

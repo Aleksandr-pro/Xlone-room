@@ -136,7 +136,7 @@ export function defaultSettings(): Settings {
   return {
     locale: 'ru',
     accent: 'violet',
-    providers: ['audius', 'archive', 'itunes', 'deezer'],
+    providers: ['sefon'],
     crossfade: true,
     dataSaver: false,
     showWidgetHint: true,
