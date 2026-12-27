@@ -54,6 +54,19 @@ jobs:
           $bytes = [System.IO.File]::ReadAllBytes($dll)
           Write-Host "Shell extension DLL size: $($bytes.Length) bytes"
 
+      - name: Register and unregister per-user smoke test
+        shell: pwsh
+        run: |
+          $dll = (Resolve-Path "./target/release/xlone_shell.dll").Path
+          try {
+            & regsvr32.exe /s $dll
+            if ($LASTEXITCODE -ne 0) { throw "DllRegisterServer failed with $LASTEXITCODE" }
+            Write-Host "Per-user registration succeeded"
+          } finally {
+            & regsvr32.exe /u /s $dll
+            if ($LASTEXITCODE -ne 0) { throw "DllUnregisterServer failed with $LASTEXITCODE" }
+          }
+
       - name: Upload Windows shell-extension DLL
         uses: actions/upload-artifact@v4
         with:

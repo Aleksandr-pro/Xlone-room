@@ -738,3 +738,71 @@ pub extern "system" fn DllUnregisterServer() -> HRESULT {
     notify_assoc_changed();
     hr
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::win32::com_call;
+    use std::ffi::CStr;
+
+    #[test]
+    fn context_menu_preserves_positive_count_and_verbs() {
+        unsafe {
+            let extension = create_extension();
+            let hr = extension_initialize(extension, ptr::null(), ptr::null_mut(), ptr::null_mut());
+            assert_eq!(hr, S_OK);
+            let mut menu_extension: *mut c_void = ptr::null_mut();
+            let hr = query_interface(extension, &IID_IContextMenu, &mut menu_extension);
+            assert!(succeeded(hr) && !menu_extension.is_null());
+            release(extension);
+
+            let menu = CreateMenu();
+            assert!(!menu.is_null());
+            // idCmdLast is inclusive: 1..=2 has room for both fallback commands.
+            let hr = com_call!(
+                menu_extension,
+                3,
+                unsafe extern "system" fn(
+                    *mut c_void,
+                    HMENU,
+                    u32,
+                    u32,
+                    u32,
+                    u32
+                ) -> HRESULT,
+                menu,
+                0,
+                1,
+                2,
+                0
+            );
+            assert_eq!(hr, 2, "QueryContextMenu returned {hr:08X}");
+
+            let mut verb = [0i8; 64];
+            let hr = com_call!(
+                menu_extension,
+                5,
+                unsafe extern "system" fn(
+                    *mut c_void,
+                    usize,
+                    u32,
+                    *const u32,
+                    PSTR,
+                    u32
+                ) -> HRESULT,
+                0,
+                GCS_VERBA,
+                ptr::null(),
+                verb.as_mut_ptr(),
+                verb.len() as u32
+            );
+            assert_eq!(hr, S_OK);
+            assert_eq!(
+                CStr::from_ptr(verb.as_ptr()).to_str().unwrap(),
+                "xlone-create-folder"
+            );
+            release(menu_extension);
+            DestroyMenu(menu);
+        }
+    }
+}

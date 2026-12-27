@@ -278,6 +278,8 @@ extern "system" {
     ) -> BOOL;
     #[link_name = "DeleteMenu"]
     pub fn delete_menu(hmenu: HMENU, index: u32, flags: u32) -> BOOL;
+    pub fn CreateMenu() -> HMENU;
+    pub fn DestroyMenu(hmenu: HMENU) -> BOOL;
     pub fn MessageBoxW(
         hwnd: HWND,
         lptext: PCWSTR,
@@ -321,6 +323,8 @@ macro_rules! com_call {
         function(object $(, $arg)*)
     }};
 }
+
+pub(crate) use com_call;
 
 pub unsafe fn query_interface(
     object: *mut c_void,
@@ -951,4 +955,75 @@ pub fn arrange_folder(folder: &Path) -> Result<(), String> {
 pub fn arrange_desktop() -> Result<(), String> {
     let desktop = desktop_path().map_err(|error| error.to_string())?;
     arrange_folder(&desktop)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{fs, time::{SystemTime, UNIX_EPOCH}};
+
+    #[test]
+    fn native_shortcut_round_trip_preserves_target() {
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let directory = std::env::temp_dir().join(format!(
+            "xlone-native-shortcut-{}-{unique}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&directory).unwrap();
+        let source = directory.join("source.txt");
+        let destination = directory.join("shortcut.lnk");
+        fs::write(&source, b"original").unwrap();
+        create_shortcut(&source, &destination).unwrap();
+        assert!(destination.is_file());
+        assert_eq!(fs::read(&source).unwrap(), b"original");
+
+        unsafe {
+            let mut raw_link: *mut c_void = ptr::null_mut();
+            let hr = CoCreateInstance(
+                &CLSID_ShellLink,
+                ptr::null_mut(),
+                CLSCTX_INPROC_SERVER,
+                &IID_IShellLinkW,
+                &mut raw_link,
+            );
+            assert!(succeeded(hr) && !raw_link.is_null(), "shell link creation failed: {hr:08X}");
+            let link = ComPtr::from_raw(raw_link);
+            let mut raw_persist: *mut c_void = ptr::null_mut();
+            let hr = query_interface(link.as_ptr(), &IID_IPersistFile, &mut raw_persist);
+            assert!(succeeded(hr) && !raw_persist.is_null());
+            let persist = ComPtr::from_raw(raw_persist);
+            let source_wide = wide_from_path(&source);
+            let hr = com_call!(
+                persist.as_ptr(),
+                5,
+                unsafe extern "system" fn(*mut c_void, PCWSTR, u32) -> HRESULT,
+                source_wide.as_ptr(),
+                0
+            );
+            assert!(succeeded(hr), "loading shortcut failed: {hr:08X}");
+            let mut buffer = vec![0u16; 32_768];
+            let hr = com_call!(
+                link.as_ptr(),
+                3,
+                unsafe extern "system" fn(
+                    *mut c_void,
+                    PWSTR,
+                    i32,
+                    *mut c_void,
+                    u32
+                ) -> HRESULT,
+                buffer.as_mut_ptr(),
+                buffer.len() as i32,
+                ptr::null_mut(),
+                4 // SLGP_RAWPATH
+            );
+            assert!(succeeded(hr), "reading shortcut target failed: {hr:08X}");
+            let loaded = path_from_wide(buffer.as_ptr()).unwrap();
+            assert!(paths_equal(&loaded, &source), "loaded {loaded:?} instead of {source:?}");
+        }
+        let _ = fs::remove_dir_all(directory);
+    }
 }

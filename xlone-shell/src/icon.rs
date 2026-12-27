@@ -392,3 +392,105 @@ pub unsafe fn create_instance(iid: *const GUID, output: *mut *mut c_void) -> HRE
     release(persist_ptr as *mut c_void);
     hr
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::win32::com_call;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn icon_handler_loads_managed_shortcut_and_falls_back() {
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let directory = std::env::temp_dir().join(format!(
+            "xlone-icon-smoke-{}-{unique}",
+            std::process::id()
+        ));
+        let managed = directory.join("managed");
+        fs::create_dir_all(&managed).unwrap();
+        fs::write(managed.join(LABEL_FILE), "blue").unwrap();
+        let shortcut = managed.join("app.lnk");
+        fs::write(&shortcut, b"test shortcut placeholder").unwrap();
+        let ordinary = directory.join("ordinary.lnk");
+        fs::write(&ordinary, b"ordinary").unwrap();
+
+        unsafe {
+            let mut persist: *mut c_void = ptr::null_mut();
+            let hr = create_instance(&IID_IPersistFile, &mut persist);
+            assert!(succeeded(hr) && !persist.is_null(), "icon creation failed: {hr:08X}");
+            let source_wide = wide_from_path(&shortcut);
+            let hr = com_call!(
+                persist,
+                5,
+                unsafe extern "system" fn(*mut c_void, PCWSTR, u32) -> HRESULT,
+                source_wide.as_ptr(),
+                0
+            );
+            assert_eq!(hr, S_OK, "icon Load failed: {hr:08X}");
+
+            let mut extract: *mut c_void = ptr::null_mut();
+            let hr = query_interface(persist, &IID_IEXTRACTICONW, &mut extract);
+            assert!(succeeded(hr) && !extract.is_null());
+            let mut buffer = vec![0u16; 32_768];
+            let mut index = -1;
+            let mut flags = 0;
+            let hr = com_call!(
+                extract,
+                3,
+                unsafe extern "system" fn(
+                    *mut c_void,
+                    u32,
+                    PWSTR,
+                    u32,
+                    *mut i32,
+                    *mut u32
+                ) -> HRESULT,
+                0,
+                buffer.as_mut_ptr(),
+                buffer.len() as u32,
+                &mut index,
+                &mut flags
+            );
+            assert_eq!(hr, S_OK, "GetIconLocation failed: {hr:08X}");
+            let icon = path_from_wide(buffer.as_ptr()).unwrap();
+            assert!(icon.ends_with("xlone-blue.ico"), "unexpected icon {icon:?}");
+            assert!(icon.is_file());
+            assert_eq!(index, 0);
+            assert_eq!(flags, GIL_DONTCACHE);
+
+            let ordinary_wide = wide_from_path(&ordinary);
+            let hr = com_call!(
+                persist,
+                5,
+                unsafe extern "system" fn(*mut c_void, PCWSTR, u32) -> HRESULT,
+                ordinary_wide.as_ptr(),
+                0
+            );
+            assert_eq!(hr, S_OK);
+            let hr = com_call!(
+                extract,
+                3,
+                unsafe extern "system" fn(
+                    *mut c_void,
+                    u32,
+                    PWSTR,
+                    u32,
+                    *mut i32,
+                    *mut u32
+                ) -> HRESULT,
+                0,
+                buffer.as_mut_ptr(),
+                buffer.len() as u32,
+                &mut index,
+                &mut flags
+            );
+            assert_eq!(hr, S_FALSE, "ordinary item did not use Explorer fallback");
+            release(extract);
+            release(persist);
+        }
+        let _ = fs::remove_dir_all(directory);
+    }
+}
