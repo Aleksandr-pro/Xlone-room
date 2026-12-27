@@ -302,20 +302,20 @@ export function HomeScreen({
         }
       >
         <div className="muted small" style={{ marginBottom: 10 }}>
-          {mode === 'fallback'
+          {mode === 'guest'
             ? t(
-                'Тикток, хиты и Казахстан. Сейчас ищем в резервных открытых каталогах — подключите VK, Яндекс Музыку или Spotify в настройках.',
-                'TikTok, hits and Kazakhstan. Right now searching the fallback open catalogues — connect VK, Yandex Music or Spotify in settings.',
+                'Тикток, хиты и Казахстан — из Яндекс Музыки: она ищет без ключа. VK и Spotify подключаются в настройках.',
+                'TikTok, hits and Kazakhstan — from Yandex Music, which needs no key. VK and Spotify are connected in settings.',
               )
             : t(
                 'Тикток, хиты и Казахстан — из VK, Яндекс Музыки и Spotify. Нажмите имя, чтобы сменить подборку.',
                 'TikTok, hits and Kazakhstan — from VK, Yandex Music and Spotify. Tap a name to switch the selection.',
               )}
         </div>
-        {mode === 'fallback' ? (
+        {mode === 'guest' ? (
           <button className="trends-note trends-note--link" onClick={onGoSettings}>
             <Icon name="link" size={12} />
-            {t('Подключить VK / Яндекс / Spotify', 'Connect VK / Yandex / Spotify')}
+            {t('Подключить VK и Spotify', 'Connect VK and Spotify')}
           </button>
         ) : null}
 

@@ -8,7 +8,6 @@ import {
   networkCheck,
   openUrl,
   probeCatalogues,
-  searchMode,
   sourceHealth,
   toast,
   type ProbeResult,
@@ -34,7 +33,6 @@ export function CatalogPanel() {
 
   const connected = useMemo(() => connectedKeyedSources(), [keyForms, values]);
   const health = useMemo(() => sourceHealth(), [probe]);
-  const mode = searchMode();
 
   const toggleSource = (id: string, value: boolean) => {
     const next = value
@@ -99,6 +97,9 @@ export function CatalogPanel() {
                   <div className="switch__label">
                     {source.label}
                     {linked ? <span className="health health--ok">{t('подключено', 'connected')}</span> : null}
+                    {!linked && source.guest ? (
+                      <span className="health health--ok">{t('ищет без ключа', 'no key needed')}</span>
+                    ) : null}
                   </div>
                   <div className="switch__hint">{source.note}</div>
                 </div>
@@ -164,15 +165,10 @@ export function CatalogPanel() {
         <h2 className="h2">{t('Резервные каталоги', 'Fallback catalogues')}</h2>
       </div>
       <div className="muted small" style={{ marginBottom: 10 }}>
-        {mode === 'services'
-          ? t(
-              'Используются только если не подключён ни один сервис — или если включить их вручную.',
-              'Used only when no service is connected — or if you switch them on manually.',
-            )
-          : t(
-              'Пока ключей нет, поиск идёт по открытым каталогам. Полные треки — Audius и Archive, превью 30 c — Deezer и iTunes.',
-              'Without keys, search runs on open catalogues. Full tracks — Audius and Archive, 30s previews — Deezer and iTunes.',
-            )}
+        {t(
+          'Включаются сами, только если сервисы не ответили ни одного трека: так поиск не остаётся пустым, но сервисы не подменяются. Полные треки — Audius и Archive, превью 30 c — Deezer и iTunes.',
+          'They step in only when the services returned no tracks at all — so search never stays empty, but services are never replaced. Full tracks — Audius and Archive, 30s previews — Deezer and iTunes.',
+        )}
       </div>
       <div className="card">
         {SEARCH_SOURCES.filter((source) => !source.keyed).map((source) => {

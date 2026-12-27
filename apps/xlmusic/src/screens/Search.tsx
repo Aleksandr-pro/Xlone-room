@@ -211,18 +211,18 @@ export function SearchScreen({ initialQuery = '', onOpenSettings }: { initialQue
               'Searching through VK, Yandex Music and Spotify — the core tries Latin spelling, merges duplicates and explains results.',
             )
           : t(
-              'Сейчас ищем в резервных открытых каталогах (Audius, Deezer, iTunes, Archive). Подключите VK, Яндекс Музыку или Spotify — качество выдачи будет выше.',
-              'Searching the fallback open catalogues (Audius, Deezer, iTunes, Archive). Connect VK, Yandex Music or Spotify for better results.',
+              'Поиск идёт через Яндекс Музыку — гостевой доступ работает без ключа. Подключите VK и Spotify, чтобы искать по трём сервисам сразу.',
+              'Searching through Yandex Music — its guest mode needs no key. Connect VK and Spotify to search all three services.',
             )}
       </div>
 
-      {mode === 'fallback' && onOpenSettings ? (
+      {mode === 'guest' && onOpenSettings ? (
         <button className="connect-banner" onClick={onOpenSettings}>
           <Icon name="link" size={15} />
           <span>
-            {t('Подключить VK / Яндекс Музыку / Spotify', 'Connect VK / Yandex Music / Spotify')}
+            {t('Подключить VK и Spotify', 'Connect VK and Spotify')}
             <span className="connect-banner__hint">
-              {t('ключи хранятся на телефоне', 'keys stay on your phone')}
+              {t('Яндекс уже ищет без ключа · ключи хранятся на телефоне', 'Yandex already works without a key · keys stay on your phone')}
             </span>
           </span>
           <Icon name="arrowRight" size={15} />

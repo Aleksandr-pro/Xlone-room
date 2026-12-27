@@ -16,13 +16,15 @@ export interface KeyedSource {
   fields: Array<{ key: 'clientId' | 'clientSecret' | 'token'; label: string; hint: string; secret?: boolean }>;
   helpUrl: string;
   helpText: string;
+  /** Сервис отвечает и без ключа — гостевым запросом (сейчас это Яндекс Музыка). */
+  guest?: boolean;
 }
 
 export const KEYED_SOURCES: KeyedSource[] = [
   {
     id: 'spotify',
     label: 'Spotify',
-    note: 'поиск и превью 30 c по вашим ключам разработчика',
+    note: 'только по ключу: без него Spotify поиск не отдаёт',
     fields: [
       { key: 'clientId', label: 'Client ID', hint: 'из панели разработчика Spotify' },
       { key: 'clientSecret', label: 'Client Secret', hint: 'показывается один раз — храните на телефоне', secret: true },
@@ -33,15 +35,16 @@ export const KEYED_SOURCES: KeyedSource[] = [
   {
     id: 'yandex',
     label: 'Яндекс Музыка',
-    note: 'каталог и ссылка на трек в сервисе',
-    fields: [{ key: 'token', label: 'OAuth-токен', hint: 'из своей учётной записи Яндекса', secret: true }],
+    note: 'каталог; ищет и без ключа',
+    guest: true,
+    fields: [{ key: 'token', label: 'OAuth-токен', hint: 'необязательно — каталог доступен и так', secret: true }],
     helpUrl: 'https://music.yandex.ru/',
-    helpText: 'Токен выдаётся вашей учётной записи. XLMusic покажет каталог и откроет трек в Яндекс Музыке — прямого потока сервис не отдаёт.',
+    helpText: 'Гостевой поиск уже работает без ключа: XLMusic ходит в тот же публичный API, что и веб-плеер для неавторизованного слушателя. Токен не обязателен — он добавляет полноту каталога и превью. Трек открывается в Яндекс Музыке: прямого потока сервис не отдаёт.',
   },
   {
     id: 'vk',
     label: 'VK',
-    note: 'audio.search по вашему токену, с прямыми ссылками',
+    note: 'только по токену: без сессии VK отвечает ошибкой 28',
     fields: [{ key: 'token', label: 'Access token', hint: 'права audio, версия API 5.199', secret: true }],
     helpUrl: 'https://dev.vk.com/method/audio.search',
     helpText: 'Нужен токен с правом audio. VK отдаёт прямые ссылки на треки, поэтому они играют внутри XLMusic.',
@@ -165,6 +168,6 @@ export function keyedAvailableHere(): boolean {
 
 export function keyedHint(): string {
   return keyedAvailableHere()
-    ? 'Это основной поиск: подключите хотя бы один сервис — VK, Яндекс Музыку или Spotify. Ключи хранятся только на телефоне и уходят напрямую в сервис.'
-    : 'Сервисы работают в приложении на телефоне: в браузере они блокируют запросы (CORS). Пока ключей нет, XLMusic ищет в резервных открытых каталогах.';
+    ? 'Основной поиск идёт через сервисы. Яндекс Музыка уже ищет без ключа — гостевым запросом. VK и Spotify без ключа поиск не отдают: VK требует сессию (ошибка 28), Spotify закрыл анонимные токены (403/429), поэтому им нужен свой ключ. Ключи хранятся только на телефоне и уходят напрямую в сервис.'
+    : 'Сервисы работают в приложении на телефоне: в браузере они блокируют запросы (CORS). В APK Яндекс Музыка ищет без ключа, открытые каталоги включаются только если сервисы не ответили.';
 }

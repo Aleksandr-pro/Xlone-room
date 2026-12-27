@@ -469,7 +469,7 @@ object Net {
 
     /** Spotify Web API: нужен Client ID + Secret (client_credentials в интерфейсе). */
     private fun spotifySearch(query: String, token: String): List<JSONObject> {
-        if (token.isEmpty()) throw IllegalStateException("Spotify не подключён — добавьте ключ в настройках")
+        if (token.isEmpty()) throw IllegalStateException("Spotify: нужен Client ID и Secret — без ключа сервис поиск не отдаёт")
         val url = "https://api.spotify.com/v1/search?type=track&limit=25&market=KZ&q=" +
             URLEncoder.encode(query, "UTF-8")
         val payload = JSONObject(fetch(url, mapOf("Authorization" to "Bearer $token")))
@@ -513,12 +513,31 @@ object Net {
         return out
     }
 
-    /** Яндекс Музыка: нужен OAuth-токен. Отдаёт каталог, ссылка ведёт в сервис. */
+    /**
+     * Яндекс Музыка. Гостевой режим: без токена запрос уходит в тот же публичный
+     * API, который обслуживает веб-плеер неавторизованного слушателя — нужен
+     * только клиентский заголовок X-Yandex-Music-Client. Токен пользователя,
+     * если он введён, просто расширяет выдачу.
+     */
     private fun yandexSearch(query: String, token: String): List<JSONObject> {
-        if (token.isEmpty()) throw IllegalStateException("Яндекс Музыка не подключена — добавьте токен в настройках")
-        val url = "https://api.music.yandex.net/search?type=track&page=0&nocorrect=false&text=" +
+        val url = "https://api.music.yandex.net/search?type=track&page=0&nocorrect=false&playlist-in-best=true&text=" +
             URLEncoder.encode(query, "UTF-8")
-        val payload = JSONObject(fetch(url, mapOf("Authorization" to "OAuth $token")))
+        val headers = linkedMapOf(
+            "X-Yandex-Music-Client" to "YandexMusicAndroid/24023621",
+            "User-Agent" to "Yandex-Music-API",
+            "Accept-Language" to "ru",
+        )
+        if (token.isNotEmpty()) headers["Authorization"] = "OAuth $token"
+        val payload = try {
+            JSONObject(fetch(url, headers))
+        } catch (t: Throwable) {
+            val message = t.message ?: t.toString()
+            val denied = message.contains("HTTP 401") || message.contains("HTTP 403")
+            if (token.isEmpty() && denied) {
+                throw IllegalStateException("Яндекс Музыка: гостевая выдача закрыта ($message) — добавьте токен в настройках")
+            }
+            throw IllegalStateException("Яндекс Музыка: $message")
+        }
         val results = payload.optJSONObject("result")
             ?.optJSONObject("tracks")
             ?.optJSONArray("results") ?: return emptyList()
@@ -542,6 +561,13 @@ object Net {
             } else {
                 ""
             }
+            val realId = raw.optString("realId", id).ifEmpty { id }
+            val albumId = album?.optString("id", "") ?: ""
+            val external = if (albumId.isNotEmpty()) {
+                "https://music.yandex.ru/album/$albumId/track/$realId"
+            } else {
+                "https://music.yandex.ru/track/$realId"
+            }
             val track = JSONObject()
             track.put("id", "yandex:$id")
             track.put("source", "yandex")
@@ -552,7 +578,7 @@ object Net {
             track.put("durationMs", raw.optLong("durationMs", 0L))
             track.put("artworkUrl", artwork)
             track.put("streamUrl", "")
-            track.put("externalUrl", "https://music.yandex.ru/track/$id")
+            track.put("externalUrl", external)
             track.put("preview", false)
             track.put("year", 0)
             track.put("genre", "")
@@ -565,7 +591,7 @@ object Net {
 
     /** VK: audio.search с токеном пользователя; ссылка на аудио приходит в ответе. */
     private fun vkSearch(query: String, token: String): List<JSONObject> {
-        if (token.isEmpty()) throw IllegalStateException("VK не подключён — добавьте токен в настройках")
+        if (token.isEmpty()) throw IllegalStateException("VK: без токена сервис поиск не отдаёт (ошибка 28 без сессии) — добавьте токен в настройках")
         val url = "https://api.vk.com/method/audio.search?count=25&v=5.199&q=" +
             URLEncoder.encode(query, "UTF-8") + "&access_token=" + URLEncoder.encode(token, "UTF-8")
         val payload = JSONObject(fetch(url))

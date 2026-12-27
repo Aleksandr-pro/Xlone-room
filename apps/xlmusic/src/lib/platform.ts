@@ -295,12 +295,17 @@ export interface SearchSource {
   full: boolean;
   /** Источник включается только после подключения ключа пользователя. */
   keyed?: boolean;
+  /**
+   * Сервис отвечает и без ключа — гостевым запросом (тот же публичный API,
+   * что отдаёт веб-плеер неавторизованному слушателю). Ключ не обязателен.
+   */
+  guest?: boolean;
 }
 
 export const SEARCH_SOURCES: SearchSource[] = [
   // Основной поиск — музыкальные сервисы, к которым у пользователя есть доступ.
   { id: 'vk', label: 'VK', note: 'прямые ссылки на треки', full: true, keyed: true },
-  { id: 'yandex', label: 'Яндекс Музыка', note: 'каталог и ссылка в сервис', full: false, keyed: true },
+  { id: 'yandex', label: 'Яндекс Музыка', note: 'каталог; ищет и без ключа', full: false, keyed: true, guest: true },
   { id: 'spotify', label: 'Spotify', note: 'превью 30 c', full: false, keyed: true },
   // Резерв: открытые каталоги без ключей.
   { id: 'audius', label: 'Audius', note: 'открытая сеть', full: true },
@@ -311,6 +316,8 @@ export const SEARCH_SOURCES: SearchSource[] = [
 
 export const KEYLESS_SOURCES = SEARCH_SOURCES.filter((source) => !source.keyed).map((source) => source.id);
 export const KEYED_IDS = SEARCH_SOURCES.filter((source) => source.keyed).map((source) => source.id);
+/** Сервисы, доступные без ключа: сейчас это Яндекс Музыка (гостевой поиск). */
+export const GUEST_SOURCES = SEARCH_SOURCES.filter((source) => source.guest).map((source) => source.id);
 
 export function sourceMeta(id: string): SearchSource {
   return SEARCH_SOURCES.find((item) => item.id === id) ?? { id, label: id, note: '', full: false };
@@ -417,28 +424,37 @@ async function keyedSecretsFor(sources: string[]): Promise<Record<string, string
 /** Какие источники реально доступны сейчас: без ключа + подключённые по ключу. */
 export function availableSources(): string[] {
   const keyed = canUseKeyedSources() ? connectedKeyedSources() : [];
-  return [...keyed, ...KEYLESS_SOURCES];
+  // Гостевой поиск сервиса живёт в нативной оболочке: в браузере CORS его не пустит.
+  // Проверяем мост в момент вызова, а не на импорте модуля — иначе старая оболочка без
+  // callAsync залипнет в неверном режиме.
+  const nativeNow = typeof window !== 'undefined' && !!window.AndroidBridge;
+  const guest = nativeNow ? GUEST_SOURCES : [];
+  return [...keyed, ...guest.filter((id) => !keyed.includes(id)), ...KEYLESS_SOURCES];
 }
 
-export type SearchMode = 'services' | 'fallback';
+export type SearchMode = 'services' | 'guest';
 
 /**
  * Чем искать: если подключён хотя бы один музыкальный сервис — ищем только
- * через него (VK / Яндекс Музыка / Spotify). Открытые каталоги остаются
- * резервом для тех, у кого ключей нет.
+ * через него (VK / Яндекс Музыка / Spotify). Если ключей нет, Яндекс Музыка
+ * всё равно работает гостем — это тоже режим сервиса. Открытые каталоги
+ * подключаются только когда сервисы не ответили вообще.
  */
 export function searchSources(enabled: string[] = []): string[] {
+  const available = new Set(availableSources());
   const keyed = canUseKeyedSources() ? connectedKeyedSources() : [];
-  if (keyed.length) {
-    const chosen = enabled.filter((id) => keyed.includes(id));
-    return healthyFirst(chosen.length ? chosen : keyed);
+  const services = [...keyed, ...GUEST_SOURCES.filter((id) => !keyed.includes(id))]
+    .filter((id) => available.has(id));
+  if (services.length) {
+    const chosen = enabled.filter((id) => services.includes(id));
+    return healthyFirst(chosen.length ? chosen : services);
   }
-  const open = enabled.filter((id) => KEYLESS_SOURCES.includes(id));
-  return healthyFirst(open.length ? open : KEYLESS_SOURCES);
+  const open = enabled.filter((id) => KEYLESS_SOURCES.includes(id) && available.has(id));
+  return healthyFirst(open.length ? open : KEYLESS_SOURCES.filter((id) => available.has(id)));
 }
 
 export function searchMode(): SearchMode {
-  return canUseKeyedSources() && connectedKeyedSources().length ? 'services' : 'fallback';
+  return canUseKeyedSources() && connectedKeyedSources().length ? 'services' : 'guest';
 }
 
 const AUDIUS_HOSTS = ['https://discoveryprovider.audius.co', 'https://api.audius.co'];
@@ -623,20 +639,17 @@ function emptyStats(sources: string[], state: SourceStatus['state'] = 'idle'): S
   return sources.map((id) => ({ id, label: sourceMeta(id).label, state, count: 0 }));
 }
 
-/** Один запрос к выбранным источникам с живыми статусами. */
-export async function searchTracks(
-  query: string,
+/**
+ * Один проход по заданному списку источников (нативно или в браузере).
+ * Отдельная функция нужна для двухступенчатого поиска: сначала сервисы,
+ * открытые каталоги — только если сервисы не дали вообще ничего.
+ */
+async function runSearch(
+  trimmed: string,
+  active: string[],
   sources: string[],
   onSource?: (status: SourceStatus) => void,
 ): Promise<SearchStats> {
-  const trimmed = query.trim();
-  if (!trimmed) return { items: [], stats: emptyStats(sources) };
-
-  const allowed = new Set(availableSources());
-  const ordered = searchSources(sources.filter((source) => allowed.has(source)));
-  const active = ordered.length ? ordered : healthyFirst(sources.filter((source) => allowed.has(source)));
-  if (!active.length) return { items: [], stats: emptyStats(sources, 'error') };
-
   if (window.AndroidBridge) {
     onSource?.({ id: '*', label: 'catalogues', state: 'loading', count: 0 });
     try {
@@ -721,6 +734,42 @@ export async function searchTracks(
     count: entry.items.length,
   }));
   return { items, stats };
+}
+
+/**
+ * Поиск: сначала музыкальные сервисы (VK / Яндекс Музыка / Spotify —
+ * включая гостевой Яндекс без ключа), и только если они не дали ни одного
+ * трека, подключаются открытые каталоги. Так «фиговые» каталоги больше не
+ * подменяют сервисы, но поиск всё равно не остаётся пустым.
+ */
+export async function searchTracks(
+  query: string,
+  sources: string[],
+  onSource?: (status: SourceStatus) => void,
+): Promise<SearchStats> {
+  const trimmed = query.trim();
+  if (!trimmed) return { items: [], stats: emptyStats(sources) };
+
+  const allowed = new Set(availableSources());
+  const candidates = sources.filter((source) => allowed.has(source));
+  const ordered = searchSources(candidates);
+  const primary = ordered.length ? ordered : healthyFirst(candidates);
+  if (!primary.length) return { items: [], stats: emptyStats(sources, 'error') };
+
+  const first = await runSearch(trimmed, primary, sources, onSource);
+  if (first.items.length) return first;
+
+  const backup = healthyFirst(KEYLESS_SOURCES.filter((id) => allowed.has(id) && !primary.includes(id)));
+  if (!backup.length) return first;
+  onSource?.({ id: '*', label: 'open catalogues', state: 'loading', count: 0 });
+  const second = await runSearch(trimmed, backup, sources, onSource);
+  if (!second.items.length) return first;
+
+  const seen = new Set(first.stats.map((status) => status.id));
+  return {
+    items: second.items,
+    stats: [...first.stats, ...second.stats.filter((status) => !seen.has(status.id))],
+  };
 }
 
 // ------------------------------------------------------------ кэш и история
