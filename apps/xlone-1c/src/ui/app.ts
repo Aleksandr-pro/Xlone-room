@@ -846,7 +846,7 @@ function modalHtml(): string {
       <h3 class="sheet-title">${icon('package-check', 20)} Обновление ${esc(pendingUpdate.tag.replace('xlone1c-v', 'v'))}</h3>
       <div class="sheet-sub">${esc(pendingUpdate.name)}</div>
       ${notes ? `<div class="update-notes">${esc(notes)}</div>` : ''}
-      <div class="hint-text">${icon('shield-check', 14)} Все данные (товары, настройки, история) сохранятся: новый APK ставится поверх с той же подписью. На всякий случай можно сначала скачать резервную копию JSON.</div>
+      <div class="hint-text">${icon('shield-check', 14)} Все данные (товары, настройки, история) сохранятся: новый APK ставится поверх с той же подписью. На всякий случай можно сначала скачать резервную копию JSON. Android может один раз попросить разрешение на установку из этого приложения — включите его на экране настроек и вернитесь сюда: загрузка продолжится автоматически.</div>
       <div class="actions" style="flex-direction:column;align-items:stretch">
         <button class="btn primary" data-action="update-with-backup">${icon('database', 17)} Бэкап — и обновить</button>
         <button class="btn" data-action="update-direct">${icon('download', 17)} Обновить без бэкапа</button>
@@ -1100,7 +1100,7 @@ function startUpdateInstall(withBackup: boolean): void {
   if (!pendingUpdate) return;
   if (withBackup) doBackup();
   const ok = downloadUpdate(pendingUpdate.apkUrl);
-  if (ok) showToast('Обновление загружается… Android предложит установку после скачивания. Данные сохранятся.');
+  if (ok) showToast('Загружаю обновление… Если Android попросит разрешение на установку — включите его и вернитесь в приложение: всё продолжится само.');
   else showToast('Открыл страницу загрузки — скачайте APK и установите поверх: данные сохранятся.');
   render();
 }

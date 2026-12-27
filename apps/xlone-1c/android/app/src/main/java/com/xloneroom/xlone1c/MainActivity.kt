@@ -14,6 +14,7 @@ import android.os.Looper
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.provider.Settings
 import android.util.Base64
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -47,6 +48,11 @@ class MainActivity : Activity() {
     private lateinit var rootContainer: FrameLayout
     private lateinit var webView: WebView
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
+
+    // Состояние установки обновления: что продолжить после выдачи разрешения.
+    private var pendingUpdateUrl: String? = null
+    private var pendingInstallFile: File? = null
+    private var awaitingInstallPermission = false
 
     companion object {
         private const val HOST = "xlone1c.local"
@@ -237,6 +243,27 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (awaitingInstallPermission && canRequestInstalls()) {
+            awaitingInstallPermission = false
+            val file = pendingInstallFile
+            val url = pendingUpdateUrl
+            pendingInstallFile = null
+            pendingUpdateUrl = null
+            when {
+                file != null && file.exists() -> {
+                    Toast.makeText(this, "Разрешение получено — открываю установщик…", Toast.LENGTH_SHORT).show()
+                    launchInstaller(file)
+                }
+                url != null -> {
+                    Toast.makeText(this, "Разрешение получено, загружаю обновление…", Toast.LENGTH_SHORT).show()
+                    startUpdateDownload(url)
+                }
+            }
+        }
+    }
+
     override fun onDestroy() {
         webView.destroy()
         super.onDestroy()
@@ -327,31 +354,73 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun downloadUpdate(url: String) {
             runOnUiThread {
-                try {
-                    val dm = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
-                    val destFile = File(
-                        getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),
-                        "XLONE-1C-update.apk"
-                    )
-                    if (destFile.exists()) destFile.delete()
-                    val request = DownloadManager.Request(Uri.parse(url))
-                        .setTitle("Xlone 1C — обновление")
-                        .setDescription("XLONE-1C.apk")
-                        .setMimeType("application/vnd.android.package-archive")
-                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                        .setDestinationInExternalFilesDir(
-                            this@MainActivity,
-                            Environment.DIRECTORY_DOWNLOADS,
-                            "XLONE-1C-update.apk"
-                        )
-                    val downloadId = dm.enqueue(request)
-                    Toast.makeText(this@MainActivity, "Загружаем обновление…", Toast.LENGTH_SHORT).show()
-                    pollDownload(dm, downloadId, destFile, System.currentTimeMillis(), 300)
-                } catch (e: Exception) {
-                    Toast.makeText(this@MainActivity, "Не удалось начать загрузку: ${e.message}", Toast.LENGTH_LONG).show()
+                if (!canRequestInstalls()) {
+                    // Android 8+ сначала требует разрешение «установка из этого приложения».
+                    pendingUpdateUrl = url
+                    awaitingInstallPermission = true
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Android один раз просит разрешение на установку из этого приложения. Включите его на следующем экране и вернитесь сюда — загрузка и установка продолжатся сами.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    openInstallPermissionSettings()
+                    return@runOnUiThread
                 }
+                startUpdateDownload(url)
             }
         }
+    }
+
+    /** Загрузить APK обновления через DownloadManager и следить за готовностью. */
+    private fun startUpdateDownload(url: String) {
+        try {
+            val dm = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+            val destFile = File(
+                getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),
+                "XLONE-1C-update.apk"
+            )
+            if (destFile.exists()) destFile.delete()
+            val request = DownloadManager.Request(Uri.parse(url))
+                .setTitle("Xlone 1C — обновление")
+                .setDescription("XLONE-1C.apk")
+                .setMimeType("application/vnd.android.package-archive")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalFilesDir(
+                    this,
+                    Environment.DIRECTORY_DOWNLOADS,
+                    "XLONE-1C-update.apk"
+                )
+            val downloadId = dm.enqueue(request)
+            Toast.makeText(this, "Загружаю обновление…", Toast.LENGTH_SHORT).show()
+            pollDownload(dm, downloadId, destFile, System.currentTimeMillis(), 300)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Не удалось начать загрузку: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun canRequestInstalls(): Boolean {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()
+    }
+
+    private fun openInstallPermissionSettings() {
+        val attempts = listOf(
+            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")),
+            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
+        )
+        for (intent in attempts) {
+            try {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(intent)
+                return
+            } catch (e: Exception) {
+                // Пробуем следующий вариант.
+            }
+        }
+        Toast.makeText(
+            this,
+            "Откройте настройки Android → Приложения → Xlone 1C → «Установка неизвестных приложений» и разрешите установку, затем вернитесь сюда.",
+            Toast.LENGTH_LONG
+        ).show()
     }
 
     /** Опрос статуса загрузки: по готовности открываем установщик APK. */
@@ -366,6 +435,7 @@ class MainActivity : Activity() {
                         when (status) {
                             DownloadManager.STATUS_SUCCESSFUL -> {
                                 finished = true
+                                copyToPublicDownloads(apkFile)
                                 launchInstaller(apkFile)
                             }
                             DownloadManager.STATUS_FAILED -> {
@@ -391,13 +461,11 @@ class MainActivity : Activity() {
     /** Открыть системный установщик скачанного APK (FileProvider, без file://). */
     private fun launchInstaller(apkFile: File) {
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
-                val settingsIntent = Intent(
-                    android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:$packageName")
-                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                startActivity(settingsIntent)
-                Toast.makeText(this, "Разрешите установку из приложения Xlone 1C — обновление встанет поверх, данные сохранятся.", Toast.LENGTH_LONG).show()
+            if (!canRequestInstalls()) {
+                pendingInstallFile = apkFile
+                awaitingInstallPermission = true
+                Toast.makeText(this, "Скачано! Осталось разрешить установку из этого приложения на следующем экране — установщик откроется сам после возврата.", Toast.LENGTH_LONG).show()
+                openInstallPermissionSettings()
                 return
             }
             val uri = FileProvider.getUriForFile(this, "$packageName.provider", apkFile)
@@ -405,9 +473,35 @@ class MainActivity : Activity() {
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
+            Toast.makeText(this, "Скачано! Открываю установщик — нажмите «Установить». Данные сохранятся.", Toast.LENGTH_LONG).show()
             startActivity(installIntent)
         } catch (e: Exception) {
-            Toast.makeText(this, "Обновление скачано. Установите APK из папки Android/data/com.xloneroom.xlone1c/files/Download/XLONE-1C-update.apk", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Не удалось открыть установщик автоматически. Откройте файл XLONE-1C-update.apk в папке Загрузки/Xlone1C и нажмите «Установить».", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Копия APK обновления в публичные Загрузки/Xlone1C — запасной путь установки вручную. */
+    private fun copyToPublicDownloads(src: File) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, "XLONE-1C-update.apk")
+                    put(MediaStore.Downloads.MIME_TYPE, "application/vnd.android.package-archive")
+                    put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Xlone1C")
+                }
+                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return
+                contentResolver.openOutputStream(uri)?.use { out ->
+                    src.inputStream().use { input -> input.copyTo(out) }
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Xlone1C")
+                if (!dir.exists()) dir.mkdirs()
+                val dst = File(dir, "XLONE-1C-update.apk")
+                src.inputStream().use { input -> dst.outputStream().use { input.copyTo(it) } }
+            }
+        } catch (e: Exception) {
+            // Не критично: оригинал остаётся в files/Download.
         }
     }
 }
