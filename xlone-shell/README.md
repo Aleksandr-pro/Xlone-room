@@ -23,8 +23,9 @@ publish a release or register anything on a developer machine.
 The DLL exports `DllRegisterServer`, `DllUnregisterServer`,
 `DllGetClassObject`, `DllCanUnloadNow`, and `DllMain`. Registration writes only
 under `HKCU\Software\Classes`; it does not intentionally require a machine-wide
-registration. From an elevated or standard Windows command prompt, use the
-matching architecture's `regsvr32`:
+registration. A standard way to invoke those exports is the matching
+architecture's `regsvr32` (its own host/elevation checks can differ by Windows
+configuration):
 
 ```powershell
 regsvr32 /s .\target\release\xlone_shell.dll
@@ -36,7 +37,10 @@ To remove the per-user registration:
 regsvr32 /u /s .\target\release\xlone_shell.dll
 ```
 
-Restart Explorer after registration or unregistration if Explorer does not
+Windows CI also loads the release DLL and invokes `DllRegisterServer` and
+`DllUnregisterServer` directly, so the exported registration path is tested
+independently of the `regsvr32` host. Restart Explorer after registration or
+unregistration if Explorer does not
 pick up the new handlers immediately.
 
 ## Explorer commands

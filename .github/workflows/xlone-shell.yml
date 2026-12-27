@@ -58,7 +58,7 @@ jobs:
       - name: Build Windows shell-extension DLL
         run: cargo build --release
 
-      - name: Inspect DLL exports
+      - name: Inspect DLL artifact
         shell: pwsh
         run: |
           $dll = "./target/release/xlone_shell.dll"

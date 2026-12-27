@@ -30,7 +30,7 @@ impl Command {
             Self::AddToFolder => {
                 "Xlone Hub: Add selected items to managed folder".to_owned()
             }
-            Self::Arrange => "Xlone Hub: Arrange icons 4 × 4".to_owned(),
+            Self::Arrange => "Xlone Hub: Arrange icons 4 x 4".to_owned(),
             Self::Color(label) => {
                 format!("Xlone Hub: {} color", label.display_name())
             }

@@ -388,11 +388,11 @@ impl FolderManager {
             format!("{source_name}.lnk")
         };
         let destination = unique_destination(&folder.path, &desired_name);
-        if is_shortcut(source) {
-            fs::copy(source, &destination)?;
-        } else {
-            create(source, &destination)?;
-        }
+        // On Windows the native implementation creates a new link to an
+        // existing .lnk instead of copying its bytes. That preserves relative
+        // targets in the original link and leaves the original untouched.
+        // Other platforms use the supplied fallback copier for model tests.
+        create(source, &destination)?;
         FolderItem::from_path(destination)
     }
 
