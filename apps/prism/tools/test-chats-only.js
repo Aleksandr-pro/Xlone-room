@@ -307,6 +307,70 @@ const MAIN = async () => {
   hash.__prismChatsOnlyScan();
   check('Замок: архив возвращает на последний чат', hash.location.hash === '#/@durov');
 
+    // 12. Макет, снятый со скриншота пользователя (WhatsApp Web, русская сборка,
+  //     1.0.1): рельс разделов — обычный div без роли и без nav, кнопки в нём —
+  //     div[role="button"] с вложенным svg; «В архиве» — строка внутри списка;
+  //     справа — витрина без шапки чата. Именно этот случай проходил мимо всех
+  //     прежних правил, потому что они требовали nav/[role=tablist].
+  const shot = await run(`
+    <div class="app" data-rect="0,0,1195,755">
+      <div class="rail" data-rect="0,60,64,640">
+        <div data-rect="10,70,44,44"><div role="button" data-rect="10,70,44,44" aria-label="Чаты"><svg/></div></div>
+        <div data-rect="10,130,44,44"><div role="button" data-rect="10,130,44,44" aria-label="Звонки"><svg/></div></div>
+        <div data-rect="10,190,44,44"><div role="button" data-rect="10,190,44,44" aria-label="Обновления"><svg/></div></div>
+        <div data-rect="10,250,44,44"><div role="button" data-rect="10,250,44,44" aria-label="Сообщества"><svg/></div></div>
+        <div data-rect="10,310,44,44"><div role="button" data-rect="10,310,44,44" aria-label="Каналы"><svg/></div></div>
+        <div data-rect="10,370,44,44"><div role="button" data-rect="10,370,44,44" aria-label="Спросить Meta AI"><svg/></div></div>
+        <div data-rect="10,620,44,44"><div role="button" data-rect="10,620,44,44" aria-label="Настройки"><svg/></div></div>
+      </div>
+      <div id="side" data-rect="64,0,356,755">
+        <div id="pane-side" data-rect="64,0,356,755">
+          <div class="chat-list" role="grid" data-rect="64,60,356,690">
+            <div data-rect="64,60,356,52"><div role="button" data-rect="72,66,40,40" aria-label="Поиск или новый чат"><svg/></div></div>
+            <div class="list-item" data-rect="64,150,356,40">
+              <div role="button" data-rect="80,155,120,30">Все</div>
+              <div role="button" data-rect="210,155,140,30">Непрочитанное 1</div>
+              <div role="button" data-rect="360,155,90,30">Избранное</div>
+            </div>
+            <div class="list-item" data-rect="64,200,356,52">
+              <div role="button" data-rect="72,206,340,40" aria-label="В архиве"><svg data-icon="drawer"/>В архиве</div>
+            </div>
+            <div class="list-item" data-rect="64,260,356,72"><div role="button" data-rect="72,266,340,60">Программа. Айфон</div></div>
+            <div class="list-item" data-rect="64,332,356,72"><div role="button" data-rect="72,338,340,60">Юлия РАБОТА</div></div>
+            <div class="list-item" data-rect="64,404,356,72"><div role="button" data-rect="72,410,340,60">Архив важных</div></div>
+          </div>
+        </div>
+      </div>
+      <div id="main" data-rect="420,0,775,755">
+        <div class="promo" data-rect="520,60,580,420"><div role="button" data-rect="700,300,120,40">Создать мероприятие</div></div>
+        <div class="quick" data-rect="480,500,700,160">
+          <div role="button" data-rect="500,520,80,80">Отправить документ</div>
+          <div role="button" data-rect="620,520,80,80">Новый звонок</div>
+        </div>
+      </div>
+    </div>`);
+  check('Скриншот: рельс — звонки скрыты', hidden(shot, '[aria-label="Звонки"]'));
+  check('Скриншот: рельс — обновления скрыты', hidden(shot, '[aria-label="Обновления"]'));
+  check('Скриншот: рельс — сообщества скрыты', hidden(shot, '[aria-label="Сообщества"]'));
+  check('Скриншот: рельс — каналы скрыты', hidden(shot, '[aria-label="Каналы"]'));
+  check('Скриншот: рельс — Meta AI скрыт', hidden(shot, '[aria-label="Спросить Meta AI"]'));
+  check('Скриншот: рельс — настройки скрыты', hidden(shot, '[aria-label="Настройки"]'));
+  check('Скриншот: рельс — чаты живы', visible(shot, '[aria-label="Чаты"]'));
+  check('Скриншот: строка «В архиве» скрыта', hidden(shot, '[aria-label="В архиве"]'));
+  check('Скриншот: витрина справа скрыта', hidden(shot, '.promo'));
+  check('Скриншот: быстрые действия скрыты', hidden(shot, '.quick'));
+  check('Скриншот: чат «Программа. Айфон» жив', visible(shot, '.list-item:nth-child(4)'));
+  check('Скриншот: чат с именем «Архив важных» жив', visible(shot, '.list-item:nth-child(6)'));
+  check('Скриншот: фильтры списка живы', visible(shot, '.list-item:nth-child(2) [role="button"]:nth-child(2)'));
+  const shotReport = shot.__prismChatsOnlyReport();
+  check('Скриншот: отчёт видит скрытые разделы', shotReport.hidden >= 8 && shotReport.rails >= 1);
+
+  // 13. Тот же макет, но чат открыт: в #main появляется шапка — и правило
+  //     витрины обязано отключиться, иначе переписка исчезнет.
+  const opened = await run('<div id="side"><div id="pane-side"><div class="chat-list" role="grid"><div>чат</div></div></div></div><div id="main" data-rect="420,0,775,755"><header data-rect="420,0,775,64"><div role="button" data-rect="1000,12,40,40"><svg/></div></header><div role="log" data-rect="420,64,775,600">сообщение</div></div>');
+  check('Открытый чат: шапка жива', visible(opened, '#main header'));
+  check('Открытый чат: лента сообщений жива', visible(opened, '[role="log"]'));
+
     console.log(failed ? `\n${failed} провалов из ${ran}` : `\nвсе проверки прошли (${ran})`);
   process.exit(failed ? 1 : 0);
 };

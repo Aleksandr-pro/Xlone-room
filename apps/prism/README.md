@@ -27,8 +27,8 @@ webview и навсегда сохраняет сессии в профиле We
 Готовые установщики собираются CI для Windows x64 и лежат в prerelease
 [`prism-dev`](https://github.com/Aleksandr-pro/Xlone-room/releases/tag/prism-dev):
 
-- [Prism_1.0.1_x64-setup.exe](https://github.com/Aleksandr-pro/Xlone-room/releases/download/prism-dev/Prism_1.0.1_x64-setup.exe) — NSIS, ~1.9 МБ
-- [Prism_1.0.1_x64_en-US.msi](https://github.com/Aleksandr-pro/Xlone-room/releases/download/prism-dev/Prism_1.0.1_x64_en-US.msi) — MSI для развертывания, ~2.7 МБ
+- [Prism_1.0.2_x64-setup.exe](https://github.com/Aleksandr-pro/Xlone-room/releases/download/prism-dev/Prism_1.0.2_x64-setup.exe) — NSIS, ~1.9 МБ
+- [Prism_1.0.2_x64_en-US.msi](https://github.com/Aleksandr-pro/Xlone-room/releases/download/prism-dev/Prism_1.0.2_x64_en-US.msi) — MSI для развертывания, ~2.7 МБ
 
 Код не подписан сертификатом издателя, поэтому SmartScreen однажды скажет
 «Неизвестный издатель» — жмите «Выполнить в любом случае». Установщик тянет
@@ -111,7 +111,7 @@ cargo tauri build
 ```
 
 Готовые установщики появятся в `apps/prism/target/release/bundle/`
-(`Prism_1.0.1_x64_en-US.msi` и `.exe` для NSIS).
+(`Prism_1.0.2_x64_en-US.msi` и `.exe` для NSIS).
 
 ### Разработка
 

@@ -198,18 +198,34 @@ pub const CHATS_ONLY_JS: &str = r###"
 
   // Подпись ищем широко: у свёрнутой ленты WhatsApp в самой кнопке текста нет,
   // доступное имя лежит во вложенном span с aria-label.
-  const label = (node) => {
-    if (!node || node.nodeType !== 1) return '';
+  // Подписей у одной кнопки обычно несколько (aria-label, title, текст внутри,
+    // data-tab), и правила проверяют каждую отдельно: склеенная строка вида
+    // «Chats chats» не проходит проверку с якорями ^...$, а именно так и
+    // выглядела вкладка чатов в реальной разметке WhatsApp.
+  const partsOf = (node) => {
+    if (!node || node.nodeType !== 1) return [];
     // data-tab участвует в подписи: его значения («chats», «updates») не
     // переводятся, поэтому правило узнаёт вкладку чатов даже при русском
     // интерфейсе и наоборот.
-    const parts = [node.getAttribute('aria-label'), node.getAttribute('title'), node.getAttribute('data-tab')];
-    for (const child of node.querySelectorAll('[aria-label], [title]')) {
-      parts.push(child.getAttribute('aria-label'), child.getAttribute('title'));
+    const parts = new Set();
+    const add = (value) => {
+      const text = String(value || '').replace(/\s+/g, ' ').trim();
+      if (text) parts.add(text);
+    };
+    add(node.getAttribute('aria-label'));
+    add(node.getAttribute('title'));
+    add(node.getAttribute('data-tab'));
+    for (const child of node.querySelectorAll('[aria-label], [title], [data-tab]')) {
+      add(child.getAttribute('aria-label'));
+      add(child.getAttribute('title'));
+      add(child.getAttribute('data-tab'));
     }
-    parts.push(node.textContent);
-    return parts.filter(Boolean).join(' ').replace(/\s+/g, ' ').trim().slice(0, 140);
+    add(node.textContent);
+    return Array.from(parts);
   };
+
+  const label = (node) => partsOf(node).join(' ').slice(0, 140);
+  const anyPart = (node, re) => partsOf(node).some((value) => re.test(value));
 
   const iconHit = (node) => {
     for (const icon of node.querySelectorAll('[data-icon]')) {
@@ -440,25 +456,58 @@ pub const CHATS_ONLY_JS: &str = r###"
     }
   };
 
-  const rails = [];
-  const stripRule = () => {
-    let count = 0;
-    for (const node of collect('nav, [role="navigation"], [role="tablist"], [class*="sidebar" i], [class*="drawer" i], [class*="rail" i]')) {
+  // Кандидаты в полосы переключателя разделов. Требовать от контейнера тег
+  // `nav` или роль `tablist` нельзя: рельс WhatsApp — это обычный div с
+  // вложенными div[role="button"], и проверка по типу контейнера его не видела.
+  // Поэтому контейнеры собираем снизу вверх — от самих кнопок — и решаем
+  // геометрия.
+  const BUTTONS = '[role="button"], [role="tab"], button, a';
+  const railCandidates = (buttons) => {
+    const seen = new Set();
+    const out = [];
+    for (const node of buttons) {
       if (inChatArea(node)) continue;
-      let bad = false;
-      try {
-        bad = !!node.closest(NOT_NAV);
-      } catch (e) {
-        bad = false;
+      // Полоса разделов прижата к левому краю: за его пределами — не кандидат.
+      // Размер самой кнопки не проверяем: у скрытого или ещё не разложенного
+      // элемента он нулевой, а решение принимает геометрия контейнера.
+      if (sizeOf(node).left > 96) continue;
+      // Полоса может быть отделена от кнопки своей обёрткой (в WhatsApp у
+      // каждой кнопки — div 44x44), поэтому поднимаемся на два уровня.
+      let parent = node.parentElement;
+      for (let level = 0; level < 2 && parent; level += 1) {
+        if (!seen.has(parent)) {
+          seen.add(parent);
+          out.push(parent);
+        }
+        parent = parent.parentElement;
       }
-      if (bad) continue;
-      const items = stripItems(node);
-      if (items.length < 2) continue;
+    }
+    return out;
+  };
+
+  const rails = [];
+  const stripRule = (buttons) => {
+    let count = 0;
+    for (const node of railCandidates(buttons)) {
+      if (inChatArea(node)) continue;
+      try {
+        if (node.closest(NOT_NAV)) continue;
+      } catch (e) {
+        continue;
+      }
+      const items = Array.from(node.children).filter((child) => {
+        if (child.nodeType !== 1) return false;
+        const box = sizeOf(child);
+        return box.width > 0 && box.height > 0 && box.height <= 96 && box.width <= 96;
+      });
+      if (items.length < 2 || items.length > 9) continue;
       const box = sizeOf(node);
-      if (!isStrip(box, items)) continue;
-      const rows = items.map((item) => ({ item, row: rowOf(item), text: label(rowOf(item)) }));
-      const chats = rows.filter((entry) => CHATS_RE.test(entry.text));
-      // Есть подпись чатов — оставляем её. Нет — оставляем первую кнопку: и в
+      const vertical = box.width <= 110 && box.height >= 160;
+      const horizontal = box.height <= 88 && box.width >= 160 && box.top <= 160;
+      if (!vertical && !horizontal) continue;
+      const rows = items.map((item) => ({ row: rowOf(item), text: label(item), isChats: anyPart(item, CHATS_RE) || anyPart(rowOf(item), CHATS_RE) }));
+      const chats = rows.filter((entry) => entry.isChats);
+      // Есть подпись чатов — оставляем её; нет — оставляем первую кнопку: и в
       // рельсе WhatsApp, и в строке вкладок Telegram переписки стоят первыми.
       const keep = new Set((chats.length > 0 ? chats : [rows[0]]).map((entry) => entry.row));
       for (const entry of rows) {
@@ -467,7 +516,64 @@ pub const CHATS_ONLY_JS: &str = r###"
         rails.push(entry.text || '·');
         count += 1;
       }
-      if (count > 0) count += 0;
+    }
+    return count;
+  };
+
+  // Правая панель без открытой переписки — это витрина: «Делитесь
+  // мероприятиями», «Спросить Meta AI», «Новый звонок». Признак витрины
+  // структурный и не зависит ни от классов, ни от подписей: у настоящего
+  // чата в панели есть шапка. Нет шапки — показывать там нечего.
+  const emptyRule = () => {
+    let main = null;
+    for (const scope of roots()) {
+      try {
+        const found = scope.querySelector('#main');
+        if (found) {
+          main = found;
+          break;
+        }
+      } catch (e) {
+        /* корень без #main */
+      }
+    }
+    if (!main) return 0;
+    try {
+      // Признаки живой переписки. Пустой шапки недостаточно: в момент перехода
+      // между чатами она могла ещё не смонтироваться, а лента уже есть — и если
+      // ориентироваться только на неё, панель на кадр опустела бы.
+      const LIVE = 'header, [role="log"], [contenteditable="true"], [role="textbox"], [class*="copyable-text" i], [class*="chat-list" i]';
+      if (main.querySelector(LIVE)) return 0;
+    } catch (e) {
+      return 0;
+    }
+    let count = 0;
+    for (const child of Array.from(main.children)) {
+      if (child.nodeType !== 1) continue;
+      hide(child);
+      count += 1;
+    }
+    return count;
+  };
+
+  // Строка «В архиве» живёт внутри списка чатов, то есть в запретной зоне, и
+  // общим правилом не убирается намеренно. Здесь исключение: строка ищется по
+  // точной подписи, а не по подстроке, — чат с названием «Архив» мог бы
+  // пострадать, а «В архиве» — это всегда ссылка на раздел.
+  const ARCHIVE_RE = /^(в архиве|archived|archive|архив)$/i;
+  const archiveRule = (buttons) => {
+    let count = 0;
+    for (const node of buttons) {
+      // Дешёвые проверки — до дорогих: список чатов содержит сотни кнопок, и
+      // собирать подписи каждой было бы расточительством на каждый кадр.
+      const box = sizeOf(node);
+      if (box.left > 420 || box.top > 800 || box.height > 56) continue;
+      if (node.children.length > 6) continue;
+      const text = node.textContent || '';
+      if (text.length > 24) continue;
+      if (!partsOf(node).some((value) => value.length <= 24 && ARCHIVE_RE.test(value))) continue;
+      hide(rowOf(node));
+      count += 1;
     }
     return count;
   };
@@ -511,25 +617,28 @@ pub const CHATS_ONLY_JS: &str = r###"
     }
 
     lockHash();
-    stripRule();
+    const buttons = collect(BUTTONS);
+    stripRule(buttons);
+    emptyRule();
+    archiveRule(buttons);
 
     for (const items of collectGroups()) {
       const named = items.map((item) => {
         const row = rowOf(item);
-        return { item, row, text: label(row) };
+        return { item, row, text: label(row), isChats: anyPart(row, CHATS_RE) };
       });
-      const chats = named.filter((entry) => CHATS_RE.test(entry.text));
+      const chats = named.filter((entry) => entry.isChats);
 
       // Инверсия: если в группе есть вкладка чатов, оставляем только её — любое
       // новое отделение (каналы, статусы, AI, что придумают дальше) исчезнет
       // само, без ожидания обновления правил.
       if (chats.length > 0) {
         for (const entry of named) {
-          if (!CHATS_RE.test(entry.text)) { hide(entry.row); seenGroups.push(entry.text || '·'); }
+          if (!entry.isChats) { hide(entry.row); seenGroups.push(entry.text || '·'); }
         }
       } else {
         for (const entry of named) {
-          if (BLOCK_RE.test(entry.text) || iconHit(entry.row)) {
+          if (anyPart(entry.row, BLOCK_RE) || iconHit(entry.row)) {
             hide(entry.row);
             seenGroups.push(entry.text || '·');
           }
