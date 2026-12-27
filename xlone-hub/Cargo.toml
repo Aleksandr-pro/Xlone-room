@@ -3,7 +3,7 @@ name = "xlone-desktop"
 version = "0.3.0"
 edition = "2021"
 rust-version = "1.75"
-description = "Xlone Desktop — installable modal desktop areas for Windows"
+description = "Xlone Island — floating desktop folders and app launcher for Windows"
 publish = false
 resolver = "2"
 

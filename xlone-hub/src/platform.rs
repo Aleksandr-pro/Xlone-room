@@ -452,8 +452,12 @@ mod windows {
 
     #[cfg(test)]
     mod tests {
-        use super::command;
-        use std::path::Path;
+        use super::{command, create_shortcut};
+        use std::{
+            fs,
+            path::Path,
+            time::{SystemTime, UNIX_EPOCH},
+        };
 
         #[test]
         fn command_quotes_the_executable_path() {
@@ -461,6 +465,26 @@ mod windows {
                 command(Path::new("C:\\Program Files\\Xlone\\xlone-desktop.exe"), "--create-area"),
                 "\"C:\\Program Files\\Xlone\\xlone-desktop.exe\" --create-area"
             );
+        }
+
+        #[test]
+        fn creates_a_real_windows_shortcut() {
+            let nonce = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let root = std::env::temp_dir().join(format!(
+                "xlone-shortcut-{}-{nonce}",
+                std::process::id()
+            ));
+            fs::create_dir_all(&root).unwrap();
+            let target = root.join("target.exe");
+            let destination = root.join("program.lnk");
+            fs::write(&target, b"test").unwrap();
+
+            create_shortcut(&target, &destination).unwrap();
+            assert!(destination.is_file());
+            fs::remove_dir_all(root).unwrap();
         }
     }
 }

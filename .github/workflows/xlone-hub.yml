@@ -45,7 +45,7 @@ jobs:
       - name: Upload Windows executable
         uses: actions/upload-artifact@v4
         with:
-          name: Xlone-Desktop-Installer
+          name: Xlone-Desktop-Island
           path: xlone-hub/target/release/xlone-desktop.exe
 
       - name: Publish Windows release
@@ -53,4 +53,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: >-
-          gh release create "xlone-desktop-v0.4.0" "${{ github.workspace }}/xlone-hub/target/release/xlone-desktop.exe" --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Xlone Desktop v0.4.0" --notes "One-click Windows installer for ordinary desktop areas and beautiful modal windows. Install, then right-click the desktop. No DLL, PowerShell, or command-line workflow. Click outside a modal window to close it."
+          gh release create "xlone-desktop-v0.5.0" "${{ github.workspace }}/xlone-hub/target/release/xlone-desktop.exe" --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Xlone Island v0.5.0" --notes "A floating desktop island for shared folders and app launching. Areas open inside the island, with no modal dialogs. Right-click the desktop to create an area. No DLL, PowerShell, or command-line workflow."
