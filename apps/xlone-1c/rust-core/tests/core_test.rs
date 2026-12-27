@@ -233,7 +233,7 @@ fn csv_quotes_and_semicolons_in_values() {
 fn json_backup_roundtrip() {
     let (inv, item) = sample();
     let text = to_json(&inv);
-    let restored = from_json(&text).expect("roundtrip");
+    let mut restored = from_json(&text).expect("roundtrip");
     assert_eq!(restored.items.len(), 1);
     assert_eq!(restored.categories.len(), inv.categories.len());
     assert_eq!(restored.fields.len(), inv.fields.len());
@@ -251,9 +251,12 @@ fn json_backup_roundtrip() {
         .id
         .clone();
     assert_eq!(r.fields.get(&dn_id), Some(&FieldValue::Number(20.0)));
-    // После импорта новые товары не сталкиваются по id.
-    let mut restored = restored;
-    assert_ne!(restored.add_category("Новая", "📦", "#000000").id, r.id);
+    let restored_item_id = r.id.clone();
+    // После импорта новые категории не сталкиваются по id с товарами.
+    assert_ne!(
+        restored.add_category("Новая", "📦", "#000000").id,
+        restored_item_id
+    );
 }
 
 #[test]
