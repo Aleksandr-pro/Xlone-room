@@ -68,7 +68,7 @@ pub fn apply_style(ctx: &egui::Context) {
     visuals.widgets.hovered.bg_fill = Color32::from_rgb(48, 53, 76);
     visuals.widgets.active.bg_fill = Color32::from_rgb(62, 65, 92);
     visuals.selection.bg_fill = accent();
-    visuals.selection.stroke = Stroke::new(1.0, accent());
+    visuals.selection.stroke = Stroke::new(1.0_f32, accent());
     style.spacing.item_spacing = egui::vec2(10.0, 10.0);
     style.spacing.button_padding = egui::vec2(12.0, 8.0);
     ctx.set_style(style);

@@ -149,7 +149,7 @@ impl HubApp {
         ui.painter()
             .rect_filled(rect, 18.0, theme::panel_fill());
         ui.painter()
-            .rect_stroke(rect, 18.0, Stroke::new(1.5, color));
+            .rect_stroke(rect, 18.0, Stroke::new(1.5_f32, color));
 
         let mut content = ui.child_ui(
             rect.shrink(14.0),
@@ -203,7 +203,7 @@ impl HubApp {
         ui.painter().rect_stroke(
             rect,
             18.0,
-            Stroke::new(1.0, theme::border_color()),
+            Stroke::new(1.0_f32, theme::border_color()),
         );
 
         let center = rect.center();
@@ -231,7 +231,7 @@ impl HubApp {
     fn render_no_results(&self, ui: &mut egui::Ui) {
         egui::Frame::none()
             .fill(theme::panel_fill())
-            .stroke(Stroke::new(1.0, theme::border_color()))
+            .stroke(Stroke::new(1.0_f32, theme::border_color()))
             .rounding(18.0)
             .inner_margin(28.0)
             .show(ui, |ui| {
@@ -347,7 +347,7 @@ impl HubApp {
         let color = theme::label_color(card.label);
         egui::Frame::none()
             .fill(theme::panel_fill())
-            .stroke(Stroke::new(1.0, theme::border_color()))
+            .stroke(Stroke::new(1.0_f32, theme::border_color()))
             .rounding(14.0)
             .inner_margin(10.0)
             .show(ui, |ui| {
@@ -389,7 +389,7 @@ impl HubApp {
     fn render_empty_item_slot(&mut self, ui: &mut egui::Ui) {
         egui::Frame::none()
             .fill(Color32::from_rgba_unmultiplied(19, 23, 35, 180))
-            .stroke(Stroke::new(1.0, theme::border_color()))
+            .stroke(Stroke::new(1.0_f32, theme::border_color()))
             .rounding(14.0)
             .inner_margin(10.0)
             .show(ui, |ui| {
@@ -420,11 +420,11 @@ impl HubApp {
         };
 
         egui::Area::new(egui::Id::new("widget_notice"))
-            .anchor(egui::Align2::BOTTOM_RIGHT, [-12.0, -12.0])
+            .anchor(egui::Align2::RIGHT_BOTTOM, [-12.0_f32, -12.0_f32])
             .show(ctx, |ui| {
                 egui::Frame::none()
                     .fill(theme::panel_fill())
-                    .stroke(Stroke::new(1.0, theme::border_color()))
+                    .stroke(Stroke::new(1.0_f32, theme::border_color()))
                     .rounding(10.0)
                     .inner_margin(8.0)
                     .show(ui, |ui| {
