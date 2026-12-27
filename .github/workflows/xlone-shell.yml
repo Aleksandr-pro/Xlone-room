@@ -64,8 +64,14 @@ jobs:
         shell: pwsh
         run: |
           $dll = (Resolve-Path "./target/release/xlone_shell.dll").Path
-          & regsvr32.exe /s $dll
-          if ($LASTEXITCODE -ne 0) { throw "DllRegisterServer failed with $LASTEXITCODE" }
+          $output = & regsvr32.exe $dll 2>&1
+          $exitCode = $LASTEXITCODE
+          $output | ForEach-Object { Write-Host $_ }
+          if ($exitCode -ne 0) {
+            $message = ($output -join " | ") -replace "`r?`n", " "
+            Write-Host "::error::$message"
+            throw "DllRegisterServer failed with $exitCode"
+          }
           Write-Host "Per-user registration succeeded"
 
       - name: Unregister per-user shell extension smoke test
