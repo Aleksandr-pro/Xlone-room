@@ -20,6 +20,150 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Playback audit (temporary)
+        run: |
+          python3 - <<'PY'
+          import json, re, urllib.request, urllib.parse, urllib.error, gzip
+          from collections import Counter
+
+          UA_MOB = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+          UA_DESK = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+          def say(tag, text):
+              t = json.dumps(text, ensure_ascii=False).replace("%", "%25").replace("\n", " ").replace("\r", " ")
+              print("::warning title=" + tag + "::" + t[:3800])
+
+          def http(url, ua=UA_MOB, extra=None, rng=None, limit=4096):
+              h = {"User-Agent": ua, "Accept": "*/*", "Accept-Encoding": "gzip"}
+              if extra:
+                  h.update(extra)
+              if rng:
+                  h["Range"] = rng
+              req = urllib.request.Request(url, headers=h)
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as r:
+                      body = r.read(limit)
+                      if "gzip" in (r.headers.get("Content-Encoding") or "").lower():
+                          try:
+                              body = gzip.decompress(body)
+                          except Exception:
+                              pass
+                      return r.status, dict(r.headers), body
+              except urllib.error.HTTPError as e:
+                  return e.code, dict(e.headers), b""
+              except Exception as e:
+                  return -1, {"err": str(e)}, b""
+
+          # 1. client_id
+          client = ""
+          st, hd, body = http("https://soundcloud.com/", UA_DESK, {"Accept": "text/html"})
+          html = body.decode("utf-8", "replace")
+          say("audit-root", {"status": st, "len": len(html)})
+          for asset in re.findall(r'src="(https://a-v2\.sndcdn\.com/assets/[^"]+\.js)"', html)[-8:]:
+              s2, _, js = http(asset, UA_DESK, limit=3_000_000)
+              m = re.search(r'client_id[:=]\s*"([A-Za-z0-9]{32})"', js.decode("utf-8", "replace"))
+              if m:
+                  client = m.group(1)
+                  break
+          if not client:
+              m = re.search(r'client_id=([A-Za-z0-9]{32})', html)
+              client = m.group(1) if m else ""
+          say("audit-client", {"client_len": len(client)})
+
+          QUERIES = ["миша марвин", "мэддисон", "инстасамка", "tiktok", "phonk", "каспийский груз"]
+          seen = set()
+          tracks = []
+          for q in QUERIES:
+              url = ("https://api-v2.soundcloud.com/search/tracks?q=" + urllib.parse.quote(q) +
+                     "&limit=8&client_id=" + client)
+              st, _, body = http(url, UA_MOB, {"Accept": "application/json"}, limit=2_000_000)
+              if st != 200:
+                  say("audit-search-" + q, {"status": st})
+                  continue
+              try:
+                  coll = json.loads(body.decode("utf-8", "replace")).get("collection", [])
+              except Exception as e:
+                  say("audit-search-json-" + q, {"err": str(e)})
+                  continue
+              for w in coll:
+                  t = w.get("track") or w
+                  tid = str(t.get("id", ""))
+                  if tid and tid not in seen:
+                      seen.add(tid)
+                      tracks.append(t)
+          say("audit-tracks", {"found": len(tracks)})
+
+          presets = Counter(); pol = Counter(); snipped = Counter(); stats = Counter(); samples = []
+          for t in tracks[:18]:
+              tid = str(t.get("id"))
+              pol[str(t.get("policy"))] += 1
+              st, _, body = http("https://api-v2.soundcloud.com/tracks/%s?client_id=%s" % (tid, client),
+                                 UA_MOB, {"Accept": "application/json"}, limit=2_000_000)
+              if st != 200:
+                  stats["track_json_%s" % st] += 1
+                  continue
+              try:
+                  full = json.loads(body.decode("utf-8", "replace"))
+              except Exception:
+                  stats["track_json_parse"] += 1
+                  continue
+              trs = ((full.get("media") or {}).get("transcodings") or [])
+              if not trs:
+                  stats["no_transcodings"] += 1
+                  continue
+              for tr in trs:
+                  presets["%s/%s" % ((tr.get("format") or {}).get("protocol"), tr.get("preset"))] += 1
+                  snipped[str(tr.get("snipped"))] += 1
+              # выбор как в приложении: первый progressive, иначе первый hls
+              prog = [x for x in trs if (x.get("format") or {}).get("protocol") == "progressive"]
+              hls = [x for x in trs if (x.get("format") or {}).get("protocol") == "hls"]
+              pick = (prog or hls)[0]
+              kind = "progressive" if prog else "hls"
+              st, _, body = http(pick["url"] + "?client_id=" + client, UA_MOB, {"Accept": "application/json"}, limit=200_000)
+              if st != 200:
+                  stats["resolve_%s_%s" % (kind, st)] += 1
+                  samples.append({"id": tid, "kind": kind, "step": "resolve", "status": st})
+                  continue
+              try:
+                  real = json.loads(body.decode("utf-8", "replace")).get("url", "")
+              except Exception:
+                  stats["resolve_json"] += 1
+                  continue
+              if not real:
+                  stats["resolve_empty"] += 1
+                  continue
+              st2, h2, b2 = http(real, UA_MOB, rng="bytes=0-1023", limit=4096)
+              ctype = (h2.get("Content-Type") or "").lower()
+              clen = h2.get("Content-Length") or h2.get("content-length") or "?"
+              if st2 in (200, 206):
+                  if b2.startswith(b"#EXTM3U"):
+                      stats["ok_hls_playlist"] += 1
+                      result = "playlist"
+                  elif "audio" in ctype or "octet-stream" in ctype or "mpeg" in ctype:
+                      stats["ok_audio"] += 1
+                      result = "audio"
+                  else:
+                      stats["ok_other_" + (ctype.split(";")[0] or "none")] += 1
+                      result = "other"
+              else:
+                  stats["stream_%s" % st2] += 1
+                  result = "fail"
+              if len(samples) < 14:
+                  samples.append({"id": tid, "kind": kind, "st": st2, "ct": ctype[:24], "len": str(clen)[:12], "res": result})
+
+          say("audit-presets", dict(presets))
+          say("audit-policy", dict(pol))
+          say("audit-snipped", dict(snipped))
+          say("audit-stats", dict(stats))
+          say("audit-samples", samples)
+
+          # sefon
+          st, h, b = http("https://sefon.pro/search/?q=" + urllib.parse.quote("миша марвин"), UA_MOB,
+                          {"Accept-Language": "ru-RU,ru;q=0.9", "Referer": "https://sefon.pro/"})
+          say("audit-sefon", {"status": st, "server": h.get("Server"), "len": len(b)})
+
+          PY
+
       - name: Setup Rust (stable)
         uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
