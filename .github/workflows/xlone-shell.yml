@@ -66,27 +66,17 @@ jobs:
           $bytes = [System.IO.File]::ReadAllBytes($dll)
           Write-Host "Shell extension DLL size: $($bytes.Length) bytes"
 
-      - name: Register per-user shell extension smoke test
+      - name: Load actual shell-extension DLL smoke test
         shell: pwsh
-        run: |
-          $dll = (Resolve-Path "./target/release/xlone_shell.dll").Path
-          $output = & regsvr32.exe $dll 2>&1
-          $exitCode = $LASTEXITCODE
-          $output | ForEach-Object { Write-Host $_ }
-          if ($exitCode -ne 0) {
-            $message = ($output -join " | ") -replace "`r?`n", " "
-            Write-Host "::error::$message"
-            throw "DllRegisterServer failed with $exitCode"
-          }
-          Write-Host "Per-user registration succeeded"
+        run: python ./scripts/dll_smoke.py load ./target/release/xlone_shell.dll
 
-      - name: Unregister per-user shell extension smoke test
+      - name: Register actual shell-extension DLL smoke test
         shell: pwsh
-        run: |
-          $dll = (Resolve-Path "./target/release/xlone_shell.dll").Path
-          & regsvr32.exe /u /s $dll
-          if ($LASTEXITCODE -ne 0) { throw "DllUnregisterServer failed with $LASTEXITCODE" }
-          Write-Host "Per-user unregistration succeeded"
+        run: python ./scripts/dll_smoke.py register ./target/release/xlone_shell.dll
+
+      - name: Unregister actual shell-extension DLL smoke test
+        shell: pwsh
+        run: python ./scripts/dll_smoke.py unregister ./target/release/xlone_shell.dll
 
       - name: Upload Windows shell-extension DLL
         uses: actions/upload-artifact@v4
