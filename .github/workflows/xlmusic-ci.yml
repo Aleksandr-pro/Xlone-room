@@ -214,6 +214,13 @@ jobs:
           say("sc-transcodings", [{"protocol": (t.get("format") or {}).get("protocol"),
                                    "mime": (t.get("format") or {}).get("mime_type"),
                                    "preset": t.get("preset")} for t in trans])
+          for i, t in enumerate(trans):
+              try:
+                  code, body, _ = get(t["url"] + "/stream/progressive?client_id=" + cid)
+                  val = json.loads(body)
+                  say("sc-prog-" + str(i), {"code": code, "url": (val.get("url") or "")[:90]})
+              except Exception as e:
+                  say("sc-prog-" + str(i), {"err": repr(e)[:160]})
           prog = [t for t in trans if (t.get("format") or {}).get("protocol") == "progressive"] or trans
           if not prog:
               raise SystemExit(0)
@@ -226,8 +233,7 @@ jobs:
               try:
                   code, chunk, headers = get(url, {"Range": "bytes=0-2047"}, raw=True)
                   say("sc-media", {"code": code, "type": headers.get("Content-Type"),
-                                   "range": headers.get("Content-Range"), "bytes": len(chunk),
-                                   "head": chunk[:4].hex()})
+                                   "bytes": len(chunk), "head": chunk[:300].decode("utf-8", "replace")})
               except Exception as e:
                   say("sc-media-err", {"err": repr(e)[:200]})
           PY
