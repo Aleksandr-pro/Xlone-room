@@ -753,26 +753,42 @@ private fun xmlTag(xml: String, tag: String): String {
      * mp3/m4a — что отдаётся звук и файл не обрезан.
      */
     private fun verifyStream(url: String, headers: Map<String, String> = emptyMap(), depth: Int = 0): Boolean {
+        // Одна повторная попытка: мигающий мобильный интернет не должен
+        // превращать годный трек в «не играет».
+        if (verifyOnce(url, headers, depth)) return true
+        try {
+            Thread.sleep(250L)
+        } catch (t: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
+        return verifyOnce(url, headers, depth)
+    }
+
+    private fun verifyOnce(url: String, headers: Map<String, String>, depth: Int): Boolean {
         val connection = try {
             URL(url).openConnection() as HttpURLConnection
         } catch (t: Throwable) {
             return false
         }
-        connection.connectTimeout = 6_000
-        connection.readTimeout = 8_000
+        connection.connectTimeout = 7_000
+        connection.readTimeout = 9_000
         connection.instanceFollowRedirects = true
         connection.setRequestProperty("User-Agent", BROWSER_UA)
         connection.setRequestProperty("Accept", "*/*")
+        // Без gzip: тело читаем частично, а распаковка обрезанного архива врёт.
+        connection.setRequestProperty("Accept-Encoding", "identity")
         headers.forEach { (key, value) -> connection.setRequestProperty(key, value) }
-        connection.setRequestProperty("Range", "bytes=0-4095")
+        connection.setRequestProperty("Range", "bytes=0-65535")
         try {
             if (connection.responseCode !in 200..299) return false
             val type = (connection.contentType ?: "").lowercase()
-            val head = connection.inputStream.use { readHead(it, 4096) }
+            val head = connection.inputStream.use { readHead(it, 65_536) }
             val text = String(head, Charsets.UTF_8)
-            if (text.startsWith("#EXTM3U")) {
-                if (text.contains("#EXTINF")) return true
-                // Мастер-плейлист: проверяем первую дорожку.
+            val playlist = text.contains("#EXTM3U") || type.contains("mpegurl")
+            if (playlist) {
+                // Плейлист годится, если в нём есть описания сегментов или
+                // варианты качества; пустой список — не поток.
+                if (text.contains("#EXTINF") || text.contains("#EXT-X-TARGETDURATION")) return true
                 if (depth > 0) return false
                 val variant = Regex("#EXT-X-STREAM-INF[^\\n]*\\n\\s*([^\\n#]+)").find(text)
                     ?.groupValues?.get(1)?.trim() ?: return false
@@ -781,9 +797,8 @@ private fun xmlTag(xml: String, tag: String): String {
                 } catch (t: Throwable) {
                     return false
                 }
-                return verifyStream(next, headers, depth + 1)
+                return verifyOnce(next, headers, depth + 1)
             }
-            if (type.contains("mpegurl")) return text.contains("#EXTINF")
             val audioish = type.isEmpty() || type.contains("audio") || type.contains("octet-stream") ||
                 type.contains("mpeg") || type.contains("mp4") || type.contains("flac") ||
                 type.contains("ogg") || type.contains("opus")
