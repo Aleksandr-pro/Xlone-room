@@ -3,6 +3,11 @@ name: Build XL3D APK
 on:
   push:
     branches: [main, 'arena/**']
+    paths:
+      - 'apps/xl3d/**'
+      - '!apps/xl3d/**/*.md'
+      - '.github/workflows/xl3d-ci.yml'
+      - 'package-lock.json'
   workflow_dispatch:
 
 permissions:
@@ -85,5 +90,17 @@ jobs:
           gh release create "$TAG" XL3D.apk \
             --target "${{ github.sha }}" \
             --title "XL3D v1.5.${{ github.run_number }} (Cloud Auth + Google OAuth + Workspaces Library + Authenticated MCP)" \
+            --latest \
             --notes "Нативный Android APK XL3D (${SIZE_H}) — v1.5.0: регистрация по Email и Google OAuth прямо на Cloudflare Workers (SQLite Durable Objects), долгоживущие токены (не слетают после закрытия приложения), библиотека личных 3D рабочих пространств, просмотр результатов работы ИИ-агента в любую секунду и авторизованный MCP/OpenAPI сервер." \
             --latest
+
+      - name: Update stable release link (xl3d-latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! gh release view xl3d-latest >/dev/null 2>&1; then
+            gh release create xl3d-latest --title "XL3D — последняя сборка" \
+              --notes "Постоянная ссылка на самый свежий APK XL3D: https://github.com/Aleksandr-pro/Xlone-room/releases/download/xl3d-latest/XL3D.apk" \
+              --target "${{ github.sha }}"
+          fi
+          gh release upload xl3d-latest XL3D.apk --clobber

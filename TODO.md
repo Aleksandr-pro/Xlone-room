@@ -2,11 +2,11 @@
 
 ## Актуальные релизы (обновляется при каждой сборке)
 
-| Приложение | Версия | APK | Тег |
+| Приложение | Версия | APK | Постоянная ссылка |
 | :--- | :---: | :---: | :--- |
-| XL3D | `1.5.83` | 103 KB | `xl3d-v1.5.83` |
-| StudioEffect(SU) | `1.3.95` | 82 KB | `studioeffect-v1.3.95` |
-| XLMusic | `1.0.29` | 3.3 MB | `xlmusic-v1.0.29` |
+| XL3D | `1.5.x` | 103 KB | [xl3d-latest/XL3D.apk](https://github.com/Aleksandr-pro/Xlone-room/releases/download/xl3d-latest/XL3D.apk) |
+| StudioEffect(SU) | `1.3.x` | 82 KB | [studioeffect-latest/StudioEffect-SU.apk](https://github.com/Aleksandr-pro/Xlone-room/releases/download/studioeffect-latest/StudioEffect-SU.apk) |
+| XLMusic | `1.0.x` | 3.3 MB | [xlmusic-latest/XLMusic.apk](https://github.com/Aleksandr-pro/Xlone-room/releases/download/xlmusic-latest/XLMusic.apk) |
 
 Ссылки, команды сборки и состав — [`apps/README.md`](./apps/README.md). Версия XLMusic берётся из номера сборки CI и вшивается в APK (`versionName`/`versionCode`), поэтому обновления ставятся поверх предыдущих.
 

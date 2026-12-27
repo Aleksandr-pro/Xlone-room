@@ -10,12 +10,12 @@
 
 | Приложение | Клон чего | Размер оригинала (Windows) | Размер клона (Android APK) | Версия | Скачать APK | Что внутри |
 | :--- | :--- | :---: | :---: | :---: | :--- | :--- |
-| **XL3D** | Blender 5.x (5.0–5.3) | ~1.2 GB | **103 KB** | `1.5.83` | [XL3D.apk](https://github.com/Aleksandr-pro/Xlone-room/releases/download/xl3d-v1.5.83/XL3D.apk) | моделирование, скульптинг, ноды, рендер, VSE, AI MCP-мост |
-| **StudioEffect(SU)** | Adobe After Effects | ~4.5 GB | **82 KB** | `1.3.95` | [StudioEffect-SU.apk](https://github.com/Aleksandr-pro/Xlone-room/releases/download/studioeffect-v1.3.95/StudioEffect-SU.apk) | слои, кейфреймы, Безье, 11 эффектов, экспорт видео |
-| **XLMusic** | Spotify / Яндекс Музыка | ~200 MB | **3.3 MB** | `1.0.29` | [XLMusic.apk](https://github.com/Aleksandr-pro/Xlone-room/releases/download/xlmusic-v1.0.29/XLMusic.apk) | Rust-ядро, открытый поиск, тренды СНГ, Spotify/Яндекс/VK по ключам |
+| **XL3D** | Blender 5.x (5.0–5.3) | ~1.2 GB | **103 KB** | `1.5.x` | [XL3D.apk](https://github.com/Aleksandr-pro/Xlone-room/releases/download/xl3d-latest/XL3D.apk) | моделирование, скульптинг, ноды, рендер, VSE, AI MCP-мост |
+| **StudioEffect(SU)** | Adobe After Effects | ~4.5 GB | **82 KB** | `1.3.x` | [StudioEffect-SU.apk](https://github.com/Aleksandr-pro/Xlone-room/releases/download/studioeffect-latest/StudioEffect-SU.apk) | слои, кейфреймы, Безье, 11 эффектов, экспорт видео |
+| **XLMusic** | Spotify / Яндекс Музыка | ~200 MB | **3.3 MB** | `1.0.x` | [XLMusic.apk](https://github.com/Aleksandr-pro/Xlone-room/releases/download/xlmusic-latest/XLMusic.apk) | Rust-ядро, открытый поиск, тренды СНГ, Spotify/Яндекс/VK по ключам |
 | **xl3d-mcp** | — (сервер) | — | — | `main` | — | Cloudflare Worker: MCP/WebSocket-мост для ИИ-агентов |
 
-Ссылки закреплены за конкретными тегами, поэтому не ломаются, когда «Latest» становится другой проект. Все сборки и старые версии — в [разделe релизов](https://github.com/Aleksandr-pro/Xlone-room/releases). Состав и команды сборки по каждому приложению: [`apps/README.md`](./apps/README.md).
+Ссылки постоянные: `releases/download/<app>-latest/<App>.apk` — CI перезаписывает APK в этом релизе при каждой сборке, так что ссылка всегда ведёт на самую свежую версию и не ломается, когда «Latest» становится другой проект. Все версии и история — в [разделе релизов](https://github.com/Aleksandr-pro/Xlone-room/releases). Состав и команды сборки по каждому приложению: [`apps/README.md`](./apps/README.md).
 
 ---
 

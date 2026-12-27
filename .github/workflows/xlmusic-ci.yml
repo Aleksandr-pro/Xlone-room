@@ -179,4 +179,15 @@ jobs:
           gh release create "$TAG" XLMusic.apk \
             --target "${{ github.sha }}" \
             --title "XLMusic v1.0.${{ github.run_number }} (Rust-ядро + OpenUI + виджеты)" \
-            --notes "Нативный Android APK XLMusic (${SIZE_H}): плеер уровня Spotify/Яндекс Музыки. Ядро на Rust (библиотека, умные миксы, очередь, нечёткий матчинг треков с транслитерацией RU↔LAT), интерфейс на OpenUI, виджеты «Сейчас играет» и «Плейлисты» на главном экране, открытый поиск (Audius, Internet Archive, iTunes), перенос плейлистов из Spotify/Apple Music/Яндекс Музыки/VK/Deezer (ссылка, CSV Exportify, JSON, M3U, текст), система плейлистов с сортировкой, умной дедупликацией, экспортом в M3U/CSV/TXT. Всё хранится на телефоне." 
+            --notes "Нативный Android APK XLMusic (${SIZE_H}) — плеер уровня Spotify / Яндекс Музыки. Ядро на Rust (JNI, только std): библиотека, умные миксы, очередь, нечёткий матчинг треков с транслитерацией RU↔LAT, разбор ссылок и выгрузок Spotify/Apple/Яндекс/VK/Deezer. Интерфейс в стиле liquid glass (чёрный + жёлтый, свой набор штриховых иконок). Открытый поиск как система: Audius, Internet Archive, iTunes и Deezer параллельно, разворот запроса в транслит и ключевое слово, склейка дубликатов, объяснение причин попадания в выдачу, фильтр «только полные», история и кэш. Тренды СНГ (тикток, хиты, рэп, казахстанская сцена). Страница исполнителя с каталогом. Свои каталоги по ключам: Spotify, Яндекс Музыка, VK. Диагностика каталогов с текстом ошибок. Виджеты «Сейчас играет» и «Плейлисты», MediaSession, foreground-сервис. Всё хранится на телефоне."
+
+      - name: Update stable release link (xlmusic-latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! gh release view xlmusic-latest >/dev/null 2>&1; then
+            gh release create xlmusic-latest --title "XLMusic — последняя сборка" \
+              --notes "Постоянная ссылка на самый свежий APK XLMusic: https://github.com/Aleksandr-pro/Xlone-room/releases/download/xlmusic-latest/XLMusic.apk" \
+              --target "${{ github.sha }}"
+          fi
+          gh release upload xlmusic-latest XLMusic.apk --clobber
