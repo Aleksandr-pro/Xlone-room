@@ -41,11 +41,6 @@ jobs:
         working-directory: apps/prism
         run: cargo fmt -- --check
 
-      # Tauri CLI ставим из npm: пакет тянет готовый бинарник, сборка cargo
-      # из исходников съедает 6-8 минут на каждый прогон.
-      - name: Tauri CLI
-        run: npm install --no-save @tauri-apps/cli@^2
-
       # Правила «только чаты» — эвристики по чужому DOM, и проверить их без
       # браузера можно только на синтетической разметке. Но ровно так же ловится
       # падение скрипта на первом же проходе: сборка 1.0.0 ничего не прятала
@@ -63,6 +58,13 @@ jobs:
           # статус в конце (шаг "Fail if rules test failed").
           tail -n 25 ../chats-test.log
           exit 0
+
+      # Tauri CLI ставим из npm: пакет тянет готовый бинарник, сборка cargo
+      # из исходников съедает 6-8 минут на каждый прогон. Ставим последним из
+      # npm-шагов — `npm install` в workspaces пересобирает root/node_modules и
+      # выбрасывает пакеты, поставленные без записи в lockfile (--no-save).
+      - name: Tauri CLI
+        run: npm install --no-save @tauri-apps/cli@^2
 
       - name: Build installers
         id: build
