@@ -18,6 +18,10 @@ serde_json = "1.0"
 # image-png  — разрешает tauri::image::Image::from_bytes для иконки трея.
 tauri = { version = "2.0.0", features = ["unstable", "tray-icon", "image-png"] }
 tauri-plugin-global-shortcut = { version = "2.0.0", features = [] }
+# Уведомления о сообщениях в сервисе, который сейчас не на экране. Нужны,
+# потому что WhatsApp/Telegram Web внутри WebView2 не имеют права показывать
+# собственные системные уведомления.
+tauri-plugin-notification = { version = "2.0.0", features = [] }
 
 [profile.release]
 codegen-units = 1

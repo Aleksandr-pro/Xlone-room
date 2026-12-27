@@ -22,6 +22,7 @@ mod services;
 mod settings;
 mod tray;
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::str::FromStr;
 use std::sync::{Arc, Mutex};
@@ -39,6 +40,8 @@ use tauri::{
     Window, WindowBuilder, WindowEvent,
 };
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+#[cfg(desktop)]
+use tauri_plugin_notification::NotificationExt;
 
 /// Заголовок окна — виден в предпросмотре Alt+Tab.
 const WINDOW_TITLE: &str = "Prism — WhatsApp и Telegram в одном окне";
@@ -51,6 +54,9 @@ fn main() {
         // Глобальные горячие клавиши: фокус живёт внутри дочернего webview,
         // поэтому подкладывать клавиши приходится на уровне ОС.
         .plugin(global_shortcuts())
+        // Системные уведомления: страницы мессенджеров внутри WebView2 не могут
+        // показывать их сами, а сообщения в фоне терять нельзя.
+        .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
             commands::get_state,
             commands::welcome_done,
@@ -80,7 +86,7 @@ fn main() {
 
             let window = build_main_window(&handle, &settings)?;
             create_ui_webview(&window, &data_dir)?;
-            create_service_webviews(&window, &data_dir);
+            create_service_webviews(&window, &data_dir, &handle);
             setup_window_events(&handle, &window);
 
             if settings.welcome_seen {
@@ -295,7 +301,11 @@ fn create_ui_webview(window: &Window, data_dir: &Path) -> Result<(), String> {
 /// Оба webview живут в одном окне и переключаются простым show/hide, поэтому
 /// страница не перезагружается при смене мессенджера: черновики, история
 /// прокрутки и сессия остаются на месте.
-fn create_service_webviews(window: &Window, data_dir: &Path) {
+fn create_service_webviews(window: &Window, data_dir: &Path, app: &AppHandle) {
+    // Счётчики непрочитанного по сервисам: нужны, чтобы отличить «сообщения
+    // пришли» от «страница просто перерисовала заголовок».
+    let unread_counts: UnreadCounts = Default::default();
+
     for service in SERVICES {
         let allowed_hosts: Vec<String> = service
             .allowed_hosts
@@ -307,6 +317,8 @@ fn create_service_webviews(window: &Window, data_dir: &Path) {
         let load_service = service.id.to_string();
         let title_window = window.clone();
         let title_service = service.id.to_string();
+        let title_app = app.clone();
+        let title_counts = unread_counts.clone();
         let nav_hosts = allowed_hosts.clone();
 
         let builder = WebviewBuilder::new(
@@ -339,6 +351,7 @@ fn create_service_webviews(window: &Window, data_dir: &Path) {
                     unread,
                 },
             );
+            handle_unread(&title_app, &title_counts, &title_service, unread);
         })
         .on_navigation(move |url| host_allowed(url.host_str().unwrap_or(""), &nav_hosts))
         // Ссылки из чатов открываются в обычном браузере: приложение
@@ -358,6 +371,67 @@ fn create_service_webviews(window: &Window, data_dir: &Path) {
                 service.id
             );
         }
+    }
+}
+
+/// Непрочитанное по сервисам: `label -> счётчик из заголовка вкладки`.
+type UnreadCounts = Arc<Mutex<HashMap<String, u32>>>;
+
+/// Реакция на изменившийся счётчик непрочитанного.
+///
+/// Две задачи:
+///
+/// 1. Заголовок окна показывает суммарное непрочитанное — его видно в Alt+Tab и
+///    в предпросмотре панели задач, когда Prism убран под другие окна.
+/// 2. О сообщениях во **втором**, не активном сейчас мессенджере идёт системное
+///    уведомление: у страниц внутри WebView2 нет права показывать свои, поэтому
+///    без этого закрытое в трей окно означало бы потерянные сообщения.
+///
+/// Условие `unread > previous` отсекает ситуации, когда страница просто
+/// перерисовала заголовок: уведомления не дублируются.
+fn handle_unread(app: &AppHandle, counts: &UnreadCounts, service_id: &str, unread: u32) {
+    let active_service = app.state::<AppState>().read().active_service;
+    let (previous, total) = {
+        let mut store = counts.lock().unwrap();
+        let previous = store.insert(service_id.to_string(), unread).unwrap_or(0);
+        (previous, store.values().copied().sum::<u32>())
+    };
+
+    let caption = if total == 0 {
+        WINDOW_TITLE.to_string()
+    } else {
+        format!("Prism · {total} {}", plural_new(total))
+    };
+    if let Some(window) = app.get_window(commands::MAIN_WINDOW) {
+        let _ = window.set_title(&caption);
+    }
+
+    if unread <= previous || service_id == active_service {
+        return;
+    }
+
+    #[cfg(desktop)]
+    {
+        let name = services::by_id(service_id)
+            .map(|service| service.name)
+            .unwrap_or("Prism");
+        let body = format!("{unread} {}", plural_new(unread));
+        // Ошибка не фатальна: на некоторых конфигурациях Windows toast-сервер
+        // недоступен, но бейдж и заголовок окна работают в любом случае.
+        if let Err(error) = app.notification().builder().title(name).body(body).show() {
+            eprintln!("[prism] уведомление не показано: {error}");
+        }
+    }
+}
+
+/// Согласование числительного: 1 «новое сообщение», 3 «новых сообщения»,
+/// 5 и 11 «новых сообщений».
+fn plural_new(count: u32) -> &'static str {
+    match (count % 100, count % 10) {
+        (11..=19, _) => "новых сообщений",
+        (_, 1) => "новое сообщение",
+        (_, 2..=4) => "новых сообщения",
+        _ => "новых сообщений",
     }
 }
 
