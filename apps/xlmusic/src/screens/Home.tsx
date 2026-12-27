@@ -2,11 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { useT } from '../lib/i18n';
 import {
   cisTrends,
+  listeningStats,
   searchMode,
   searchTracks,
   storageRead,
   storageWrite,
   trendCandidates,
+  type ListeningStats,
   type TrendSeed,
 } from '../lib/platform';
 import {
@@ -18,7 +20,7 @@ import {
   smartMixIds,
   useApp,
 } from '../lib/store';
-import { formatLongDuration, trackCountLabel } from '../lib/format';
+import { formatListened, formatLongDuration, trackCountLabel } from '../lib/format';
 import type { Track } from '../lib/types';
 import { Cover, Empty, Icon, Section } from '../ui/kit';
 
@@ -71,12 +73,14 @@ export function HomeScreen({
   onGoImport,
   onGoMix,
   onGoSettings,
+  onGoStats,
   onGoSearch,
 }: {
   onOpenPlaylist: (id: string) => void;
   onGoImport: () => void;
   onGoMix: () => void;
   onGoSettings: () => void;
+  onGoStats: () => void;
   onGoSearch: (query?: string) => void;
 }) {
   const t = useT();
@@ -94,6 +98,18 @@ export function HomeScreen({
   const mode = searchMode();
   const [loadingTrends, setLoadingTrends] = useState(false);
   const [trendAttempt, setTrendAttempt] = useState(0);
+  // Живые итоги: карточка на главной показывает реальные секунды, а не оценки.
+  const [recap, setRecap] = useState<ListeningStats | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void listeningStats().then((snapshot) => {
+      if (alive) setRecap(snapshot);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const mixIds = useMemo(() => (tracks.length >= 3 ? smartMixIds({ count: 25 }) : []), [tracks.length, app.library.history.length, app.library.liked.length]);
   const mixTracks = mixIds.map((id) => app.library.tracks[id]).filter(Boolean) as Track[];
@@ -173,6 +189,31 @@ export function HomeScreen({
           ? `${trackCountLabel(tracks.length)} · ${formatLongDuration(totalMs)} ${t('в библиотеке', 'in library')}`
           : t('Библиотека пока пустая — начните с поиска или импорта', 'Library is empty — start with search or import')}
       </div>
+
+      {recap && (recap.today > 0 || recap.week.seconds > 0) ? (
+        <button className="recap-teaser" onClick={onGoStats}>
+          <span className="recap-teaser__glow" aria-hidden />
+          <span className="recap-teaser__body">
+            <span className="recap-teaser__label">{t('Твои итоги', 'Your recap')}</span>
+            <span className="recap-teaser__value">{formatListened(recap.today)}</span>
+            <span className="recap-teaser__sub">
+              {t('сегодня · за неделю', 'today · this week')} {formatListened(recap.week.seconds)}
+            </span>
+          </span>
+          {recap.week.tracks[0] ? (
+            <span className="recap-teaser__top">
+              <Cover
+                url={recap.week.tracks[0].art}
+                label={recap.week.tracks[0].artist || recap.week.tracks[0].title}
+                size={52}
+                radius={16}
+              />
+              <span className="recap-teaser__top-name">{recap.week.tracks[0].title}</span>
+            </span>
+          ) : null}
+          <Icon name="next" size={16} />
+        </button>
+      ) : null}
 
       <div className="hero">
         <div className="hero__title">{t('Быстрый микс', 'Quick mix')}</div>

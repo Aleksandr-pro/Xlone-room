@@ -74,3 +74,34 @@ export function sourceLabel(source: string): string {
       return source || 'Каталог';
   }
 }
+
+/**
+ * Реально прослушанное время. Секунды показываем только на коротких
+ * отрезках — так видно, что счёт идёт «секунда в секунду».
+ */
+export function formatListened(seconds: number, locale: 'ru' | 'en' = 'ru'): string {
+  const total = Math.max(0, Math.round(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const rest = total % 60;
+  if (hours > 0) {
+    return locale === 'ru'
+      ? `${hours} ч ${minutes} мин`
+      : `${hours} h ${minutes} min`;
+  }
+  if (minutes > 0) {
+    return locale === 'ru' ? `${minutes} мин ${rest} с` : `${minutes} min ${rest} s`;
+  }
+  return locale === 'ru' ? `${rest} с` : `${rest} s`;
+}
+
+/** Короткая метка дня для графика активности: «27», «пн». */
+export function dayLabel(iso: string, locale: 'ru' | 'en' = 'ru'): string {
+  const parts = iso.split('-');
+  if (parts.length < 3) return iso;
+  const date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+  if (Number.isNaN(date.getTime())) return iso;
+  return locale === 'ru'
+    ? ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'][date.getDay()]
+    : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][date.getDay()];
+}

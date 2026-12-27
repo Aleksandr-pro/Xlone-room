@@ -384,6 +384,15 @@ class MainActivity : Activity() {
                                 request.optInt("limit", 12),
                             )
                         }
+                        "stats" -> {
+                            Stats.attach(this@MainActivity)
+                            Stats.snapshot()
+                        }
+                        "statsReset" -> {
+                            Stats.attach(this@MainActivity)
+                            Stats.reset()
+                            JSONObject().put("ok", true).toString()
+                        }
                         "verify" -> {
                             val request = JSONObject(payload)
                             Net.verifyBatch(request.optJSONArray("tracks")?.toString() ?: "[]", request.optInt("limit", 14))

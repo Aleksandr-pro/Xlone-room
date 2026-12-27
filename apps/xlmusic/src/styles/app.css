@@ -980,9 +980,10 @@ select {
   justify-content: center;
   gap: 4px;
   border-radius: 17px;
-  font-size: 9.5px;
+  font-size: 8.8px;
   font-weight: 650;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
   color: var(--muted-2);
   transition: color 0.2s ease, background 0.2s ease;
 }
@@ -2380,4 +2381,436 @@ select {
   line-height: 1.45;
   color: var(--gold-bright, #ffe680);
   opacity: 0.85;
+}
+
+/* --------------------------------------------------------------- итоги */
+
+.recap {
+  padding-bottom: 24px;
+}
+
+.recap__top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.recap__top > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.recap__eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255, 236, 170, 0.62);
+}
+
+.recap__h1 {
+  font-size: 26px;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  margin: 2px 0 0;
+}
+
+.recap__hero {
+  position: relative;
+  overflow: hidden;
+  padding: 22px 20px 18px;
+  border-radius: 26px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background:
+    radial-gradient(120% 120% at 8% 0%, rgba(255, 214, 10, 0.29), transparent 58%),
+    radial-gradient(100% 120% at 100% 100%, rgba(120, 78, 0, 0.5), transparent 62%),
+    linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02));
+  box-shadow: 0 26px 60px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.recap__hero-glow {
+  position: absolute;
+  inset: -40% -10% auto -10%;
+  height: 70%;
+  background: radial-gradient(60% 100% at 30% 0%, rgba(255, 245, 205, 0.25), transparent 70%);
+  pointer-events: none;
+}
+
+.recap__hero-label {
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(255, 246, 220, 0.68);
+}
+
+.recap__hero-value {
+  font-size: 44px;
+  line-height: 1.02;
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  margin: 6px 0 6px;
+  background: linear-gradient(180deg, #fffdf4, #ffd968 78%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 6px 18px rgba(255, 196, 0, 0.24));
+}
+
+.recap__hero-sub {
+  font-size: 12.5px;
+  color: rgba(255, 250, 236, 0.62);
+  max-width: 30ch;
+}
+
+.recap__hero-row {
+  display: flex;
+  gap: 22px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.recap__hero-row > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.recap__mini-value {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.recap__mini-label {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.recap__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.recap-card {
+  position: relative;
+  overflow: hidden;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 13px 13px 12px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #fdf8ea;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.01));
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.recap-card:active {
+  transform: scale(0.985);
+}
+
+.recap-card--gold {
+  background:
+    radial-gradient(110% 110% at 12% 0%, rgba(255, 224, 110, 0.32), transparent 62%),
+    linear-gradient(160deg, #241a03, #52390a 62%, #7a5305);
+}
+
+.recap-card--amber {
+  background:
+    radial-gradient(110% 110% at 100% 0%, rgba(255, 196, 60, 0.3), transparent 60%),
+    linear-gradient(160deg, #171208, #3d2c08 60%, #6b4a06);
+}
+
+.recap-card--graphite {
+  background:
+    radial-gradient(110% 110% at 20% 10%, rgba(190, 208, 214, 0.2), transparent 62%),
+    linear-gradient(160deg, #0d1012, #20292e 62%, #33454b);
+}
+
+.recap-card--deep {
+  background:
+    radial-gradient(110% 110% at 80% 0%, rgba(255, 168, 46, 0.26), transparent 60%),
+    linear-gradient(160deg, #140c04, #3a1d09 58%, #6a3208);
+}
+
+.recap-card__label {
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(255, 248, 228, 0.66);
+  margin-bottom: 8px;
+}
+
+.recap-card__art {
+  margin-bottom: 9px;
+  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.5));
+}
+
+.recap-card__title {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recap-card__artist {
+  font-size: 12px;
+  color: rgba(255, 250, 236, 0.62);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recap-card__time {
+  margin-top: 8px;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: #ffd968;
+}
+
+.recap-card__empty {
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.42);
+  padding: 12px 0 8px;
+}
+
+.recap__artists {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 12px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.015));
+}
+
+.recap-artist {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 7px 0;
+}
+
+.recap-artist__rank {
+  width: 15px;
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.36);
+  text-align: center;
+}
+
+.recap-artist__text {
+  min-width: 0;
+  flex: 1;
+}
+
+.recap-artist__name {
+  font-size: 13.5px;
+  font-weight: 620;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recap-artist__time {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.46);
+}
+
+.rank-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 8px 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  text-align: left;
+}
+
+.rank-row + .rank-row {
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.rank-row__index {
+  width: 17px;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.34);
+}
+
+.rank-row__index--top {
+  color: #ffd968;
+}
+
+.rank-row__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rank-row__title {
+  font-size: 13.5px;
+  font-weight: 620;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rank-row__artist {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.46);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rank-row__time {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-size: 12px;
+  font-weight: 650;
+  color: #ffd968;
+}
+
+.rank-row__plays {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.recap__bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+  height: 104px;
+  padding: 12px 12px 8px;
+}
+
+.recap-bar {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+}
+
+.recap-bar__fill {
+  width: 100%;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #ffd968, rgba(255, 214, 10, 0.28));
+  box-shadow: 0 0 14px rgba(255, 200, 0, 0.25);
+  min-height: 3px;
+}
+
+.recap-bar__label {
+  font-size: 9.5px;
+  color: rgba(255, 255, 255, 0.38);
+}
+
+.recap__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+/* Карточка итогов на главной */
+.recap-teaser {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 15px 16px;
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #fdf8ea;
+  text-align: left;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 130% at 4% 0%, rgba(255, 214, 10, 0.34), transparent 58%),
+    radial-gradient(100% 130% at 100% 100%, rgba(94, 60, 0, 0.55), transparent 60%),
+    linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02));
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  transition: transform 0.16s ease;
+}
+
+.recap-teaser:active {
+  transform: scale(0.987);
+}
+
+.recap-teaser__glow {
+  position: absolute;
+  inset: -50% auto auto -10%;
+  width: 70%;
+  height: 160%;
+  background: radial-gradient(50% 50% at 50% 50%, rgba(255, 245, 205, 0.22), transparent 70%);
+  pointer-events: none;
+}
+
+.recap-teaser__body {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.recap-teaser__label {
+  font-size: 10.5px;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: rgba(255, 246, 220, 0.66);
+}
+
+.recap-teaser__value {
+  font-size: 25px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+  background: linear-gradient(180deg, #fffdf4, #ffd968 82%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.recap-teaser__sub {
+  font-size: 11.5px;
+  color: rgba(255, 250, 236, 0.58);
+}
+
+.recap-teaser__top {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  max-width: 84px;
+}
+
+.recap-teaser__top-name {
+  font-size: 9.5px;
+  color: rgba(255, 250, 236, 0.6);
+  max-width: 84px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

@@ -91,6 +91,8 @@ class PlaybackService : Service() {
 
     private val ticker = object : Runnable {
         override fun run() {
+            // Реальные секунды прослушивания: считаем только когда звук идёт.
+            if (playing && !buffering) Stats.noteListening(currentTrack()?.toString())
             broadcastState()
             if (playing) handler.postDelayed(this, 1000)
         }
@@ -109,6 +111,7 @@ class PlaybackService : Service() {
     override fun onCreate() {
         super.onCreate()
         Net.attach(this)
+        Stats.attach(this)
         audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
         createChannel()
         setupSession()
@@ -272,6 +275,7 @@ class PlaybackService : Service() {
                 requestAudioFocus()
                 engine.play()
                 playing = true
+                Stats.noteStart(track.toString())
                 handler.removeCallbacks(ticker)
                 handler.post(ticker)
             }
@@ -444,6 +448,7 @@ class PlaybackService : Service() {
     }
 
     private fun pauseInternal() {
+        Stats.save()
         try {
             if (player?.isPlaying == true) player?.pause()
         } catch (t: Throwable) {
@@ -796,6 +801,7 @@ class PlaybackService : Service() {
     }
 
     override fun onDestroy() {
+        Stats.save()
         handler.removeCallbacks(ticker)
         prefetchExecutor.shutdownNow()
         releasePlayer()

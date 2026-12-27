@@ -783,6 +783,104 @@ export interface ProbeResult {
   error?: string;
 }
 
+/** ------------------------------- реальная статистика прослушивания */
+
+export interface StatsEntry {
+  id: string;
+  title: string;
+  artist: string;
+  art: string;
+  /** Реально проигранные секунды (не длительность трека). */
+  seconds: number;
+  plays: number;
+  durationMs: number;
+}
+
+export interface StatsArtist {
+  name: string;
+  art?: string;
+  seconds: number;
+}
+
+export interface StatsPeriod {
+  seconds: number;
+  tracks: StatsEntry[];
+  artists: StatsArtist[];
+}
+
+export interface ListeningStats {
+  totalSeconds: number;
+  trackCount: number;
+  today: number;
+  day: StatsPeriod;
+  week: StatsPeriod;
+  month: StatsPeriod;
+  year: StatsPeriod;
+  days: { d: string; s: number }[];
+}
+
+function toStatsEntry(raw: any): StatsEntry {
+  return {
+    id: String(raw?.id ?? ''),
+    title: String(raw?.title ?? ''),
+    artist: String(raw?.artist ?? ''),
+    art: String(raw?.art ?? ''),
+    seconds: Number(raw?.seconds ?? 0),
+    plays: Number(raw?.plays ?? 0),
+    durationMs: Number(raw?.durationMs ?? 0),
+  };
+}
+
+function toStatsPeriod(raw: any): StatsPeriod {
+  return {
+    seconds: Number(raw?.seconds ?? 0),
+    tracks: Array.isArray(raw?.tracks) ? raw.tracks.map(toStatsEntry) : [],
+    artists: Array.isArray(raw?.artists)
+      ? raw.artists.map((item: any) => ({
+          name: String(item?.name ?? ''),
+          art: item?.art ? String(item.art) : undefined,
+          seconds: Number(item?.seconds ?? 0),
+        }))
+      : [],
+  };
+}
+
+/**
+ * Срез статистики из нативного слоя: секунды считает сам плеер, по одной в
+ * секунду, пока звук идёт. В браузере считать нечего — вернётся null.
+ */
+export async function listeningStats(): Promise<ListeningStats | null> {
+  if (!window.AndroidBridge || !hasAsyncBridge()) return null;
+  try {
+    const raw = await nativeAsync('stats', '{}', 15_000);
+    const payload = JSON.parse(raw) as any;
+    if (!payload?.ok) return null;
+    return {
+      totalSeconds: Number(payload.totalSeconds ?? 0),
+      trackCount: Number(payload.trackCount ?? 0),
+      today: Number(payload.today ?? 0),
+      day: toStatsPeriod(payload.day),
+      week: toStatsPeriod(payload.week),
+      month: toStatsPeriod(payload.month),
+      year: toStatsPeriod(payload.year),
+      days: Array.isArray(payload.days)
+        ? payload.days.map((item: any) => ({ d: String(item?.d ?? ''), s: Number(item?.s ?? 0) }))
+        : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function resetListeningStats(): Promise<void> {
+  if (!window.AndroidBridge || !hasAsyncBridge()) return;
+  try {
+    await nativeAsync('statsReset', '{}', 10_000);
+  } catch {
+    /* сброс не критичен */
+  }
+}
+
 export interface PlaybackAuditRow {
   id: string;
   source: string;

@@ -10,11 +10,12 @@ import { SearchScreen } from './screens/Search';
 import { LibraryScreen } from './screens/Library';
 import { ImportScreen } from './screens/Import';
 import { MixScreen } from './screens/Mix';
+import { StatsScreen } from './screens/Stats';
 import { SettingsScreen } from './screens/Settings';
 import { PlaylistScreen } from './screens/PlaylistScreen';
 import { ArtistScreen } from './screens/Artist';
 
-type Tab = 'home' | 'search' | 'library' | 'import' | 'mix';
+type Tab = 'home' | 'search' | 'library' | 'import' | 'mix' | 'stats';
 
 export function App() {
   const app = useApp();
@@ -138,6 +139,10 @@ export function App() {
             onGoImport={() => setTab('import')}
             onGoMix={() => setTab('mix')}
             onGoSettings={() => setSettingsOpen(true)}
+            onGoStats={() => {
+              setTab('stats');
+              scrollToTop();
+            }}
             onGoSearch={(query) => {
               setSearchSeed(query ?? '');
               setTab('search');
@@ -150,6 +155,8 @@ export function App() {
           <LibraryScreen onOpenPlaylist={openPlaylist} />
         ) : tab === 'import' ? (
           <ImportScreen onOpenPlaylist={openPlaylist} />
+        ) : tab === 'stats' ? (
+          <StatsScreen onBack={() => setTab('home')} />
         ) : (
           <MixScreen onOpenPlaylist={openPlaylist} />
         )}
@@ -212,7 +219,8 @@ export function App() {
             ['library', 'library', t('Библиотека', 'Library')],
             ['import', 'import', t('Импорт', 'Import')],
             ['mix', 'sparkles', t('Микс', 'Mix')],
-          ] as Array<[Tab, 'home' | 'search' | 'library' | 'import' | 'sparkles', string]>
+            ['stats', 'signal', t('Итоги', 'Recap')],
+          ] as Array<[Tab, 'home' | 'search' | 'library' | 'import' | 'sparkles' | 'signal', string]>
         ).map(([id, icon, label]) => (
           <button
             key={id}

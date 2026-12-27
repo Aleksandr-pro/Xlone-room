@@ -549,3 +549,18 @@ describe('обложки', () => {
     expect(themes.size).toBeGreaterThan(1);
   });
 });
+
+describe('реальные секунды в итогах', () => {
+  it('время показывается секундами, минутами и часами', async () => {
+    const { formatListened, dayLabel } = await import('../src/lib/format');
+    expect(formatListened(7)).toBe('7 с');
+    expect(formatListened(59)).toBe('59 с');
+    expect(formatListened(60)).toBe('1 мин 0 с');
+    expect(formatListened(432)).toBe('7 мин 12 с');
+    expect(formatListened(3600)).toBe('1 ч 0 мин');
+    expect(formatListened(3725)).toBe('1 ч 2 мин');
+    expect(formatListened(0)).toBe('0 с');
+    expect(dayLabel('2026-12-27')).toBe('вс');
+    expect(dayLabel('2026-12-28')).toBe('пн');
+  });
+});
