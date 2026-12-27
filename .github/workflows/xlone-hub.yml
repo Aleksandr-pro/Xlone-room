@@ -45,7 +45,7 @@ jobs:
       - name: Upload Windows executable
         uses: actions/upload-artifact@v4
         with:
-          name: Xlone-Desktop-Widget
+          name: Xlone-Desktop-Installer
           path: xlone-hub/target/release/xlone-desktop.exe
 
       - name: Publish Windows release
@@ -53,4 +53,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: >-
-          gh release create "xlone-desktop-v0.3.0" "${{ github.workspace }}/xlone-hub/target/release/xlone-desktop.exe" --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Xlone Desktop Widget v0.3.0" --notes "A borderless transparent desktop widget for Windows: phone-style square folders directly on the desktop, a 4x4 grid with up to 16 app/file shortcuts, folder names, color labels, and Explorer integration. Originals stay in place. Drag the header to move the widget; use the x button to close it."
+          gh release create "xlone-desktop-v0.4.0" "${{ github.workspace }}/xlone-hub/target/release/xlone-desktop.exe" --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Xlone Desktop v0.4.0" --notes "One-click Windows installer for ordinary desktop areas and beautiful modal windows. Install, then right-click the desktop. No DLL, PowerShell, or command-line workflow. Click outside a modal window to close it."
