@@ -1,0 +1,16 @@
+[package]
+name = "xlone-shell"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Per-user Windows Explorer shell extension for Xlone Hub managed folders"
+publish = false
+
+[lib]
+name = "xlone_shell"
+crate-type = ["rlib", "cdylib"]
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

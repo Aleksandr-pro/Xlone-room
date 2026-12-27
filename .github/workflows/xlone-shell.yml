@@ -1,0 +1,49 @@
+name: Build Xlone Explorer shell extension
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [main, 'arena/**']
+    paths:
+      - 'xlone-shell/**'
+      - '.github/workflows/xlone-shell.yml'
+  pull_request:
+    paths:
+      - 'xlone-shell/**'
+      - '.github/workflows/xlone-shell.yml'
+  workflow_dispatch:
+
+jobs:
+  test-and-build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: xlone-shell
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run unit tests
+        run: cargo test
+
+      - name: Build Windows shell-extension DLL
+        run: cargo build --release
+
+      - name: Inspect DLL exports
+        shell: pwsh
+        run: |
+          $dll = "./target/release/xlone_shell.dll"
+          if (-not (Test-Path $dll)) { throw "Missing $dll" }
+          $bytes = [System.IO.File]::ReadAllBytes($dll)
+          Write-Host "Shell extension DLL size: $($bytes.Length) bytes"
+
+      - name: Upload Windows shell-extension DLL
+        uses: actions/upload-artifact@v4
+        with:
+          name: Xlone-Explorer-Shell-Extension
+          path: xlone-shell/target/release/xlone_shell.dll
