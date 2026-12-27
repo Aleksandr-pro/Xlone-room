@@ -6,7 +6,6 @@ import {
   clearRecentSearches,
   cisTrends,
   core,
-  probeCatalogues,
   pushRecentSearch,
   recentSearches,
   searchMode,
@@ -59,15 +58,14 @@ export function SearchScreen({ initialQuery = '', onOpenSettings }: { initialQue
   const mode = searchMode();
   const [sources, setSources] = useState<string[]>(() => searchSources(app.library.settings.providers ?? []));
   const activeIds = useMemo(() => searchSources(app.library.settings.providers ?? []), [app.library.settings.providers, mode]);
-  const [probeRows, setProbeRows] = useState<ProbeResult[] | null>(null);
-  const [probing, setProbing] = useState(false);
   const [items, setItems] = useState<Track[]>([]);
   const [stats, setStats] = useState<SourceStatus[]>([]);
   const [variants, setVariants] = useState<SearchVariant[]>([]);
   const [used, setUsed] = useState<SearchVariant[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [fullOnly, setFullOnly] = useState(false);
+  // Превью в приложении нет: ищем и играем только полные версии.
+  const [fullOnly] = useState(true);
   const [sort, setSort] = useState<SortKey>('relevance');
   const [recent, setRecent] = useState<string[]>(() => recentSearches());
   const [sheetTrack, setSheetTrack] = useState<Track | null>(null);
@@ -192,9 +190,6 @@ export function SearchScreen({ initialQuery = '', onOpenSettings }: { initialQue
     return copy;
   }, [items, sort]);
 
-  const failedSources = stats.filter((status) => status.state === 'error');
-  const totalCount = stats.reduce((sum, status) => sum + status.count, 0);
-  const activeCount = stats.filter((status) => status.state === 'ok' && status.count > 0).length;
 
   const saveAll = () => {
     addTracks(items);
@@ -250,8 +245,8 @@ export function SearchScreen({ initialQuery = '', onOpenSettings }: { initialQue
               >
                 <span className="src-dot" />
                 {source.label}
-                {on && status && status.state !== 'idle' ? (
-                  <span className="src-count">{failed ? '!' : status.count}</span>
+                {on && status && status.state !== 'idle' && status.count > 0 ? (
+                  <span className="src-count">{status.count}</span>
                 ) : null}
               </button>
             );
@@ -275,81 +270,16 @@ export function SearchScreen({ initialQuery = '', onOpenSettings }: { initialQue
         ) : null}
       </div>
 
-      {failedSources.length ? (
-        <div className="panel" style={{ marginBottom: 14 }}>
-          <div className="panel__head">
-            <Icon name="alert" size={13} /> {t('Часть каталогов не ответила', 'Some catalogues did not respond')}
-          </div>
-          <div className="stack" style={{ gap: 6 }}>
-            {failedSources.map((status) => (
-              <div className="probe-row" key={status.id}>
-                <span className="probe-dot probe-dot--bad" />
-                <div className="probe-text">
-                  <div className="probe-title">{sourceLabel(status.id)}</div>
-                  <div className="probe-hint">{status.error || t('нет ответа', 'no response')}</div>
-                </div>
-              </div>
-            ))}
-            {probeRows
-              ?.filter((row) => !failedSources.some((status) => status.id === row.id))
-              .map((row) => (
-              <div className="probe-row" key={`probe-${row.id}`}>
-                <span className={`probe-dot ${row.ok && row.count > 0 ? 'probe-dot--ok' : 'probe-dot--bad'}`} />
-                <div className="probe-text">
-                  <div className="probe-title">
-                    {sourceLabel(row.id)}
-                    <span className="muted small">
-                      {row.ok ? ` · ${row.count} · ${row.ms} ms` : ` · ${row.error ?? ''}`}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-          {onOpenSettings ? (
-            <button className="btn btn--ghost" style={{ marginTop: 10, marginLeft: 8 }} onClick={onOpenSettings}>
-              <Icon name="settings" size={14} /> {t('Настройки каталогов', 'Catalogue settings')}
-            </button>
-          ) : null}
-          <button
-            className="btn btn--ghost"
-            style={{ marginTop: 10 }}
-            disabled={probing}
-            onClick={async () => {
-              setProbing(true);
-              try {
-                const rows = await probeCatalogues(sources);
-                setProbeRows(rows);
-                const live = rows.filter((row) => row.ok && row.count > 0).length;
-                toast(live ? `${t('Ответили', 'Responding')}: ${live}/${rows.length}` : t('Ни один каталог не ответил', 'No catalogue responded'));
-              } finally {
-                setProbing(false);
-              }
-            }}
-          >
-            <Icon name="signal" size={14} /> {probing ? t('Проверяю…', 'Checking…') : t('Проверить каталоги', 'Test catalogues')}
-          </button>
-        </div>
-      ) : null}
-
       {query.trim().length >= 2 ? (
         <div className="search-meta">
           <div className="small muted">
             {loading && !items.length
               ? t('Слушаем каталоги…', 'Listening to catalogues…')
               : items.length
-                ? `${t('Найдено', 'Found')} ${items.length} · ${t('источников', 'sources')} ${activeCount || stats.length} · ${totalCount} ${t('сырых', 'raw')}`
+                ? `${t('Найдено', 'Found')} ${items.length}`
                 : t('Пока пусто', 'Nothing yet')}
           </div>
           <div className="row" style={{ gap: 8 }}>
-            <button
-              className={`chip ${fullOnly ? 'chip--active' : ''}`}
-              onClick={() => setFullOnly((value) => !value)}
-              title={t('Скрыть 30-секундные превью', 'Hide 30-second previews')}
-            >
-              <Icon name={fullOnly ? 'checkCircle' : 'filter'} size={13} />
-              {t('Только полные', 'Full only')}
-            </button>
             <button className="chip" onClick={saveAll} disabled={!items.length}>
               <Icon name="download" size={13} />
               {t('Сохранить', 'Save')}

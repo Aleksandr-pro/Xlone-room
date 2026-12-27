@@ -353,13 +353,15 @@ describe('каталоги по ключу и диагностика', () => {
     localStorage.clear();
   });
 
-  it('открытые каталоги полных треков остаются доступными', () => {
+  it('в приложении ровно два источника и никаких «резервных»', () => {
     localStorage.clear();
     delete (window as any).AndroidBridge;
-    const available = availableSources();
-    expect(available).toContain('audius');
-    expect(available).toContain('archive');
-    expect(available).not.toContain('itunes');
+    // Audius и Archive убраны вместе с остальными: в поиске только эти два
+    expect([...availableSources()].sort()).toEqual(['sefon', 'soundcloud']);
+    for (const id of ['audius', 'archive', 'itunes', 'deezer']) {
+      expect(availableSources()).not.toContain(id);
+      expect(SEARCH_SOURCES.find((source) => source.id === id)).toBeUndefined();
+    }
     localStorage.clear();
   });
 

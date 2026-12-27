@@ -113,7 +113,7 @@ private const val USER_AGENT = "XLMusic/1.0 (Android; Rust core)"
             .ifEmpty { listOf("soundcloud", "sefon") }
         // Яндекс Музыка, VK, Spotify, а также превью-каталоги (iTunes, Deezer)
         // удалены из приложения: играют только полные треки.
-        val known = listOf("soundcloud", "sefon", "audius", "archive")
+        val known = listOf("soundcloud", "sefon")
         val sources = requested.filter { known.contains(it) }.ifEmpty { listOf("soundcloud", "sefon") }
 
         val executor = Executors.newFixedThreadPool(sources.size.coerceAtLeast(1))
@@ -409,8 +409,6 @@ private fun xmlTag(xml: String, tag: String): String {
     /** Один источник: без ключей или с ключом пользователя из payload. */
     private fun runSource(id: String, query: String, secrets: JSONObject): List<JSONObject> {
         return when (id) {
-            "audius" -> audiusSearch(query)
-            "archive" -> archiveSearch(query)
             "soundcloud" -> soundcloudSearch(query)
             "sefon" -> sefonSearch(query)
             else -> emptyList()
@@ -431,8 +429,8 @@ private fun xmlTag(xml: String, tag: String): String {
         val requested = sourcesRaw.split(',')
             .map { it.trim().lowercase() }
             .filter { it.isNotEmpty() }
-            .ifEmpty { listOf("soundcloud", "sefon", "audius", "archive") }
-        val known = listOf("soundcloud", "sefon", "audius", "archive")
+            .ifEmpty { listOf("soundcloud", "sefon") }
+        val known = listOf("soundcloud", "sefon")
         val sources = requested.filter { known.contains(it) }.ifEmpty { known }
 
         val executor = Executors.newFixedThreadPool(sources.size.coerceAtLeast(1))

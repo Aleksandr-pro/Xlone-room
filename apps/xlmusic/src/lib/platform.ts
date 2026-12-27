@@ -318,8 +318,6 @@ export interface SearchSource {
 export const SEARCH_SOURCES: SearchSource[] = [
   { id: 'soundcloud', label: 'SoundCloud', note: 'полные треки', full: true },
   { id: 'sefon', label: 'SeFon', note: 'mp3 до 320, полные', full: true },
-  { id: 'audius', label: 'Audius', note: 'открытая сеть, полные', full: true },
-  { id: 'archive', label: 'Archive', note: 'публичное аудио, полные', full: true },
 ];
 
 /** Все источники активны: ключей в приложении больше нет. */
@@ -721,20 +719,7 @@ export async function searchTracks(
   const primary = ordered.length ? ordered : healthyFirst(candidates);
   if (!primary.length) return { items: [], stats: emptyStats(sources, 'error') };
 
-  const first = await runSearch(trimmed, primary, sources, onSource);
-  if (first.items.length) return first;
-
-  const backup = healthyFirst(KEYLESS_SOURCES.filter((id) => allowed.has(id) && !primary.includes(id)));
-  if (!backup.length) return first;
-  onSource?.({ id: '*', label: 'open catalogues', state: 'loading', count: 0 });
-  const second = await runSearch(trimmed, backup, sources, onSource);
-  if (!second.items.length) return first;
-
-  const seen = new Set(first.stats.map((status) => status.id));
-  return {
-    items: second.items,
-    stats: [...first.stats, ...second.stats.filter((status) => !seen.has(status.id))],
-  };
+  return runSearch(trimmed, primary, sources, onSource);
 }
 
 // ------------------------------------------------------------ кэш и история
