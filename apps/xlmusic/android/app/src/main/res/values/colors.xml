@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="xl_bg">#07070B</color>
+    <color name="xl_surface">#14141C</color>
+    <color name="xl_accent">#7C5CFF</color>
+    <color name="xl_accent2">#FF5C9D</color>
+    <color name="xl_text">#F6F6FA</color>
+    <color name="xl_muted">#9A9AAB</color>
+</resources>

@@ -1,0 +1,22 @@
+[package]
+name = "xlmusic-core"
+version = "1.0.0"
+edition = "2021"
+description = "XLMusic core — Rust-ядро музыкального приложения: библиотека, умные плейлисты, перенос из Spotify/Apple Music/Яндекс Музыки, нечёткий матчинг треков (включая транслитерацию RU<->LAT), открытый поиск по каталогам, генератор миксов и очередь воспроизведения."
+license = "MIT"
+keywords = ["music", "playlist", "android", "rust", "spotify"]
+categories = ["multimedia"]
+
+[lib]
+name = "xlmusic_core"
+crate-type = ["cdylib", "rlib"]
+path = "src/lib.rs"
+
+[dependencies]
+jni = { version = "0.21", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

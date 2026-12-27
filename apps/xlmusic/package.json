@@ -1,0 +1,30 @@
+{
+  "name": "xlmusic",
+  "version": "1.0.0",
+  "private": true,
+  "description": "XLMusic — нативный Android-плеер уровня Spotify / Яндекс Музыки: Rust-ядро, интерфейс на OpenUI, виджеты на главный экран, перенос плейлистов с других платформ и открытый поиск треков.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5176",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4176",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@openuidev/react-components": "0.0.9",
+    "@openuidev/react-ui": "0.20.8",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16.1.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "jsdom": "^25.0.1",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.3",
+    "vitest": "^2.1.8"
+  }
+}

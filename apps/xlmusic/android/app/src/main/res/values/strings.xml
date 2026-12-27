@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">XLMusic</string>
+    <string name="widget_player_name">XLMusic · Сейчас играет</string>
+    <string name="widget_player_desc">Обложка, трек и кнопки управления прямо на главном экране</string>
+    <string name="widget_playlists_name">XLMusic · Плейлисты</string>
+    <string name="widget_playlists_desc">Ваши плейлисты и быстрый микс в один тап</string>
+    <string name="notification_channel">Воспроизведение</string>
+    <string name="notification_channel_desc">Управление музыкой и экран блокировки</string>
+    <string name="widget_empty">Нет треков</string>
+    <string name="widget_pick">Плейлисты не найдены</string>
+    <string name="widget_mix">Микс</string>
+</resources>

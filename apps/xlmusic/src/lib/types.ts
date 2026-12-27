@@ -1,0 +1,132 @@
+export type SourceId = 'audius' | 'archive' | 'itunes' | 'deezer' | 'local';
+
+export interface Track {
+  id: string;
+  source: SourceId | string;
+  sourceId: string;
+  title: string;
+  artist: string;
+  album: string;
+  durationMs: number;
+  artworkUrl: string;
+  streamUrl: string;
+  preview: boolean;
+  year: number;
+  genre: string;
+  addedAt: number;
+  playCount: number;
+  score?: number;
+}
+
+export type PlaylistKind = 'manual' | 'favorites' | 'imported' | 'smart';
+
+export interface Playlist {
+  id: string;
+  name: string;
+  description: string;
+  cover: string;
+  kind: PlaylistKind | string;
+  source: string;
+  trackIds: string[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface HistoryEntry {
+  trackId: string;
+  at: number;
+}
+
+export interface Settings {
+  locale: 'ru' | 'en';
+  accent: string;
+  providers: string[];
+  crossfade: boolean;
+  dataSaver: boolean;
+  showWidgetHint: boolean;
+}
+
+export interface LibraryState {
+  version: number;
+  tracks: Record<string, Track>;
+  playlists: Playlist[];
+  liked: string[];
+  history: HistoryEntry[];
+  settings: Settings;
+}
+
+export interface PlayerState {
+  playing: boolean;
+  buffering: boolean;
+  index: number;
+  positionMs: number;
+  durationMs: number;
+  queueLength: number;
+  repeat: 'off' | 'one' | 'all';
+  shuffle: boolean;
+  track: Track | null;
+  error?: string;
+}
+
+export interface ImportedTrack {
+  artist: string;
+  title: string;
+  album: string;
+  durationMs: number;
+}
+
+export interface ParsedImport {
+  mode: string;
+  source: string;
+  sourceId: string;
+  name: string;
+  tracks: ImportedTrack[];
+  notes: string[];
+}
+
+export interface MatchRow {
+  imported: ImportedTrack;
+  candidates: Track[];
+  best: number;
+  score: number;
+  status: 'exact' | 'likely' | 'none';
+}
+
+export interface QueueEntry {
+  ids: string[];
+  index: number;
+}
+
+export const EMPTY_PLAYER: PlayerState = {
+  playing: false,
+  buffering: false,
+  index: -1,
+  positionMs: 0,
+  durationMs: 0,
+  queueLength: 0,
+  repeat: 'off',
+  shuffle: false,
+  track: null,
+};
+
+export function defaultSettings(): Settings {
+  return {
+    locale: 'ru',
+    accent: 'violet',
+    providers: ['audius', 'archive', 'itunes'],
+    crossfade: true,
+    dataSaver: false,
+    showWidgetHint: true,
+  };
+}
+
+export function emptyLibrary(): LibraryState {
+  return {
+    version: 1,
+    tracks: {},
+    playlists: [],
+    liked: [],
+    history: [],
+    settings: defaultSettings(),
+  };
+}

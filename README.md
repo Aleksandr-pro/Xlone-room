@@ -12,6 +12,7 @@
 | :--- | :--- | :---: | :---: | :---: | :--- |
 | **XL3D** | Blender 5.x (5.0–5.3) | ~1.2 GB | **< 120 KB** | Готов (v1.4) | [Скачать XL3D.apk](https://github.com/Aleksandr-pro/Xlone-room/releases/latest/download/XL3D.apk) |
 | **StudioEffect(SU)** | Adobe After Effects | ~4.5 GB | **< 100 KB** | Готов (v1.3.1) | [Скачать StudioEffect-SU.apk](https://github.com/Aleksandr-pro/Xlone-room/releases/download/studioeffect-v1.3.11/StudioEffect-SU.apk) |
+| **XLMusic** | Spotify / Яндекс Музыка | ~200 MB | **~2 MB** | Готов (v1.0) | [Скачать XLMusic.apk](https://github.com/Aleksandr-pro/Xlone-room/releases?q=xlmusic) |
 
 ---
 
@@ -39,14 +40,31 @@
 
 ---
 
+## XLMusic — карманный Spotify / Яндекс Музыка на Rust
+
+**XLMusic** — нативное Android-приложение (`.apk`) для музыки: библиотека, плейлисты, открытый поиск треков, умные миксы и перенос музыки с других платформ.
+
+- **Ядро на Rust** (`libxlmusic_core.so`, JNI, только std + `jni`): нечёткий матчинг треков с транслитерацией RU↔LAT, разбор ссылок и выгрузок Spotify/Apple/Яндекс/VK/Deezer, CSV/JSON/M3U/текст, сортировка и умная дедупликация плейлистов, генератор миксов и очередь воспроизведения. Всё покрыто `cargo test`.
+- **Интерфейс на OpenUI**: генеративный экран микса собран из компонентов `@openuidev/react-ui` и дизайн-токенов OpenUI (тёмная тема через `ThemeProvider`).
+- **Нативная оболочка**: Kotlin + `MediaSession` (экран блокировки, наушники), foreground-сервис, уведомление с обложкой.
+- **Виджеты на главный экран**: «Сейчас играет» (⏮ ⏯ ⏭) и «Плейлисты» (три плейлиста + микс).
+- **Открытый поиск без ключей**: Audius (полные треки), Internet Archive, iTunes (превью 30 c) — результаты склеиваются и ранжируются ядром.
+- **Всё на телефоне**: без аккаунтов и подписок, бэкап библиотеки в JSON, экспорт плейлистов в M3U8/CSV/TXT.
+
+Подробности: [`apps/xlmusic/README.md`](./apps/xlmusic/README.md)
+
+---
+
 ## Разработка
 
 ```bash
 npm install
 npm run dev        # Предпросмотр XL3D в браузере
+npm run dev:music  # Предпросмотр XLMusic в браузере
 npm run dev:su     # Предпросмотр StudioEffect(SU) в браузере
 npm test           # Юнит-тесты всех рабочих пространств
 npm run build      # Сборка всех приложений для Android APK
+npm run test:music # Тесты интерфейса XLMusic (vitest)
 ```
 
 Нативные Android-проекты находятся в `apps/xl3d/android` и `apps/studio-effect-su/android`.

@@ -1,0 +1,123 @@
+name: Build XLMusic APK
+
+on:
+  push:
+    branches: [main, 'arena/**']
+    paths:
+      - 'apps/xlmusic/**'
+      - '.github/workflows/xlmusic-ci.yml'
+      - 'package-lock.json'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-xlmusic-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust (stable)
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+
+      - name: Test Rust core
+        run: cargo test --manifest-path apps/xlmusic/rust-core/Cargo.toml
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install JS dependencies, typecheck, test & build
+        run: |
+          npm ci
+          npm --workspace=apps/xlmusic run typecheck
+          npm --workspace=apps/xlmusic run test
+          npm --workspace=apps/xlmusic run build
+
+      - name: Prepare Android web assets
+        run: |
+          mkdir -p apps/xlmusic/android/app/src/main/assets/public
+          cp -r apps/xlmusic/dist/* apps/xlmusic/android/app/src/main/assets/public/
+          ls -la apps/xlmusic/android/app/src/main/assets/public | head -20
+
+      - name: Add Android Rust targets & cargo-ndk
+        run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          cargo install cargo-ndk --locked
+
+      - name: Configure Android NDK
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          NDK_PATH="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}"
+          if [ -z "$NDK_PATH" ] || [ ! -d "$NDK_PATH" ]; then
+            NDK_PATH=$(ls -d "$SDK_ROOT"/ndk/* 2>/dev/null | sort -V | tail -1)
+          fi
+          echo "ANDROID_NDK_HOME=$NDK_PATH" >> "$GITHUB_ENV"
+          echo "Используем NDK: $NDK_PATH"
+
+      - name: Build Rust core for Android ABIs
+        working-directory: apps/xlmusic
+        run: |
+          cargo ndk -p 24 -t arm64-v8a -t armeabi-v7a -t x86_64 \
+            -o android/app/src/main/jniLibs \
+            build --release --manifest-path rust-core/Cargo.toml
+          find android/app/src/main/jniLibs -name '*.so' -exec ls -lh {} \;
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+
+      - name: Generate signing keystore & build XLMusic APK
+        working-directory: apps/xlmusic/android
+        env:
+          KEYSTORE_PATH: /tmp/xlmusic-release.jks
+          KEYSTORE_PASS: xloneroom2026
+          KEY_ALIAS: xlmusic
+          KEY_PASS: xloneroom2026
+        run: |
+          keytool -genkeypair -v \
+            -keystore "$KEYSTORE_PATH" \
+            -storepass "$KEYSTORE_PASS" \
+            -alias "$KEY_ALIAS" \
+            -keypass "$KEY_PASS" \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=XLMusic, O=Xlone-room, C=KZ"
+          gradle assembleRelease --no-daemon
+
+      - name: Package & verify APK
+        run: |
+          APK_SRC="apps/xlmusic/android/app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK_SRC"
+          cp "$APK_SRC" XLMusic.apk
+          ls -lh XLMusic.apk
+          echo "APK size: $(du -h XLMusic.apk | cut -f1)"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: XLMusic-apk
+          path: XLMusic.apk
+
+      - name: Publish GitHub Release with direct APK link
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="xlmusic-v1.0.${{ github.run_number }}"
+          SIZE_H=$(du -sh XLMusic.apk | cut -f1)
+          gh release create "$TAG" XLMusic.apk \
+            --target "${{ github.sha }}" \
+            --title "XLMusic v1.0.${{ github.run_number }} (Rust-ядро + OpenUI + виджеты)" \
+            --notes "Нативный Android APK XLMusic (${SIZE_H}): плеер уровня Spotify/Яндекс Музыки. Ядро на Rust (библиотека, умные миксы, очередь, нечёткий матчинг треков с транслитерацией RU↔LAT), интерфейс на OpenUI, виджеты «Сейчас играет» и «Плейлисты» на главном экране, открытый поиск (Audius, Internet Archive, iTunes), перенос плейлистов из Spotify/Apple Music/Яндекс Музыки/VK/Deezer (ссылка, CSV Exportify, JSON, M3U, текст), система плейлистов с сортировкой, умной дедупликацией, экспортом в M3U/CSV/TXT. Всё хранится на телефоне." 

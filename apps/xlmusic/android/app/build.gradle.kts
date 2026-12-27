@@ -1,0 +1,71 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+android {
+    namespace = "com.xloneroom.xlmusic"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.xloneroom.xlmusic"
+        minSdk = 24
+        targetSdk = 35
+        versionCode = 1
+        versionName = "1.0.0"
+        resourceConfigurations += listOf("ru", "en")
+    }
+
+    signingConfigs {
+        create("release") {
+            val ksPath = System.getenv("KEYSTORE_PATH")
+            if (!ksPath.isNullOrBlank()) {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("KEYSTORE_PASS") ?: "xloneroom"
+                keyAlias = System.getenv("KEY_ALIAS") ?: "xlmusic"
+                keyPassword = System.getenv("KEY_PASS") ?: "xloneroom"
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // R8 держим выключенным: JNI-мост и JavascriptInterface ломаются
+            // от обфускации, а размер APK и без неё небольшой.
+            isMinifyEnabled = false
+            isShrinkResources = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            val ksPath = System.getenv("KEYSTORE_PATH")
+            signingConfig = if (!ksPath.isNullOrBlank()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    packaging {
+        resources {
+            excludes += setOf("META-INF/*.kotlin_module")
+        }
+    }
+}
+
+dependencies {
+    // Только то, что реально нужно: системный MediaPlayer + MediaSessionCompat.
+    // Никаких Compose/Room/ExoPlayer — ядро логики живёт в Rust.
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.media:media:1.7.0")
+}

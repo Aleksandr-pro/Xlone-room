@@ -16,6 +16,9 @@
     "test": "npm --workspaces run test",
     "test:su": "npm --workspace=apps/studio-effect-su run test",
     "test:xl3d": "npm --workspace=apps/xl3d run test",
-    "typecheck": "npm --workspaces run typecheck"
+    "typecheck": "npm --workspaces run typecheck",
+    "dev:music": "npm --workspace=apps/xlmusic run dev",
+    "build:music": "npm --workspace=apps/xlmusic run build",
+    "test:music": "npm --workspace=apps/xlmusic run test"
   }
 }
