@@ -185,6 +185,9 @@ object Net {
         throw lastError ?: IllegalStateException("empty attempt")
     }
 
+    /** Прямой поток: ссылка + признак «это только 30 секунд превью». */
+    private data class ResolvedStream(val url: String, val preview: Boolean)
+
     private class SourceResult(
         val id: String,
         val items: List<JSONObject>,
