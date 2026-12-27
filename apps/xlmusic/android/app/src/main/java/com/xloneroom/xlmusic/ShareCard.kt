@@ -9,6 +9,7 @@ import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
@@ -31,12 +32,13 @@ import java.util.Locale
 import java.util.Random
 
 /**
- * Карточки для соцсетей: рисуются нативно в 1080×1920 (сторис), поэтому
- * обложка не зависит от CORS и картинка получается ровной на любом экране.
+ * Карточки для соцсетей: 1080×1920 рисуются нативно, поэтому обложка не
+ * зависит от CORS, а картинка получается стабильно резкой на любом экране.
  *
- * В PNG идут: тёплый градиент, свечение, зерно, обложка с тенью, крупный
- * заголовок, реально прослушанное время и подпись XLMusic. Файл кладётся в
- * кэш и отдаётся в системное «Поделиться», плюс копия в Галерею.
+ * Композиция: фон — та же обложка, растянутая и размытая, поверх тёмный скрим;
+ * сверху бренд и период; в середине крупная обложка с тенью; внизу плотный блок
+ * «название → исполнитель → линия → время → подпись». Ничего не наезжает:
+ * все строки эллипсируются, а блок прижат к низу, чтобы не было пустоты.
  */
 object ShareCard {
 
@@ -114,63 +116,94 @@ object ShareCard {
     private fun render(context: Context, kind: String, payload: JSONObject): Bitmap {
         val bitmap = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        paintBackground(canvas)
-
         val label = payload.optString("label", "MUSIC").uppercase(Locale.ROOT)
-        val title = payload.optString("title", "")
-        val artist = payload.optString("artist", "")
         val seconds = payload.optLong("seconds", 0L)
-        val plays = payload.optInt("plays", 0)
-        val coverUrl = payload.optString("art", "")
-
-        // Шапка
-        drawBrand(canvas, label)
 
         when (kind) {
-            "artists" -> drawArtistsCard(canvas, context, payload, seconds)
-            "totals" -> drawTotalsCard(canvas, payload, seconds)
-            else -> drawTrackCard(canvas, context, coverUrl, title, artist, seconds, plays)
+            "artists" -> {
+                val artists = payload.optJSONArray("artists") ?: JSONArray()
+                val covers = ArrayList<Bitmap?>()
+                for (i in 0 until minOf(artists.length(), 3)) {
+                    covers.add(download(artists.optJSONObject(i)?.optString("art", "") ?: ""))
+                }
+                drawBackdrop(canvas, covers.firstOrNull(), artists.optJSONObject(0)?.optString("name", "") ?: "XL")
+                drawBrand(canvas, label)
+                drawArtistsCard(canvas, artists, covers, seconds)
+            }
+            "totals" -> {
+                drawBackdrop(canvas, null, payload.optString("title", "Итоги"))
+                drawBrand(canvas, label)
+                drawTotalsCard(canvas, payload, seconds)
+            }
+            else -> {
+                val cover = download(payload.optString("art", ""))
+                drawBackdrop(canvas, cover, payload.optString("title", "XL"))
+                drawBrand(canvas, label)
+                drawTrackCard(canvas, cover, payload)
+            }
         }
 
+        drawSheen(canvas)
+        drawFrame(canvas)
         drawFooter(canvas)
         return bitmap
     }
 
-    private fun paintBackground(canvas: Canvas) {
-        val base = Paint(Paint.ANTI_ALIAS_FLAG)
-        base.shader = LinearGradient(
-            0f, 0f, W.toFloat(), H.toFloat(),
-            intArrayOf(Color.parseColor("#07060A"), Color.parseColor("#171006"), Color.parseColor("#2B1C06")),
-            floatArrayOf(0f, 0.55f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawRect(0f, 0f, W.toFloat(), H.toFloat(), base)
+    /** Фон: обложка, растянутая и «размытая» апскейлом с крошечного размера. */
+    private fun drawBackdrop(canvas: Canvas, cover: Bitmap?, seed: String) {
+        if (cover != null) {
+            try {
+                val tiny = Bitmap.createScaledBitmap(cover, 64, 64, true)
+                val paint = Paint().apply {
+                    isFilterBitmap = true
+                    isAntiAlias = true
+                }
+                canvas.drawBitmap(tiny, null, RectF(0f, 0f, W.toFloat(), H.toFloat()), paint)
+            } catch (t: Throwable) {
+                // остаётся градиентная подложка
+            }
+            val scrim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, 0f, 0f, H.toFloat(),
+                    intArrayOf(
+                        Color.parseColor("#D60A0806"),
+                        Color.parseColor("#E6100B05"),
+                        Color.parseColor("#F5070609"),
+                    ),
+                    floatArrayOf(0f, 0.5f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+            }
+            canvas.drawRect(0f, 0f, W.toFloat(), H.toFloat(), scrim)
+        } else {
+            val base = Paint(Paint.ANTI_ALIAS_FLAG)
+            val theme = themeFor(seed)
+            base.shader = LinearGradient(
+                0f, 0f, W.toFloat(), H.toFloat(),
+                intArrayOf(Color.parseColor("#07060A"), theme.first, theme.second),
+                floatArrayOf(0f, 0.62f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            canvas.drawRect(0f, 0f, W.toFloat(), H.toFloat(), base)
+            val dim = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#A6080604") }
+            canvas.drawRect(0f, 0f, W.toFloat(), H.toFloat(), dim)
+        }
 
-        // Тёплое свечение сверху
+        // Тёплое свечение сверху — фирменный акцент
         val glow = Paint(Paint.ANTI_ALIAS_FLAG)
         glow.shader = RadialGradient(
-            W * 0.22f, H * 0.06f, W * 0.85f,
-            intArrayOf(Color.parseColor("#66FFD968"), Color.parseColor("#1AFFC061"), Color.TRANSPARENT),
+            W * 0.24f, H * 0.05f, W * 0.9f,
+            intArrayOf(Color.parseColor("#59FFD968"), Color.parseColor("#14FFC061"), Color.TRANSPARENT),
             floatArrayOf(0f, 0.45f, 1f),
             Shader.TileMode.CLAMP,
         )
         canvas.drawRect(0f, 0f, W.toFloat(), H.toFloat(), glow)
 
-        // Тёмный низ — чтобы подписи читались
-        val bottom = Paint(Paint.ANTI_ALIAS_FLAG)
-        bottom.shader = LinearGradient(
-            0f, H * 0.55f, 0f, H.toFloat(),
-            intArrayOf(Color.TRANSPARENT, Color.parseColor("#99000000")),
-            floatArrayOf(0f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawRect(0f, H * 0.55f, W.toFloat(), H.toFloat(), bottom)
-
         // Зерно
         val noise = Paint(Paint.ANTI_ALIAS_FLAG)
         val random = Random(42)
         noise.color = Color.WHITE
-        for (i in 0 until 2600) {
+        for (i in 0 until 2400) {
             noise.alpha = 4 + random.nextInt(9)
             canvas.drawCircle(
                 random.nextFloat() * W,
@@ -181,23 +214,44 @@ object ShareCard {
         }
     }
 
-    private fun drawBrand(canvas: Canvas, label: String) {
-        val brand = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = INK
-            textSize = 44f
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            letterSpacing = 0.02f
+    /** Мягкий блик сверху — стеклянная глубина кадра без резких краёв. */
+    private fun drawSheen(canvas: Canvas) {
+        val sheen = Paint(Paint.ANTI_ALIAS_FLAG)
+        sheen.shader = LinearGradient(
+            0f, 0f, W * 0.72f, H * 0.58f,
+            intArrayOf(Color.parseColor("#12FFFFFF"), Color.parseColor("#05FFFFFF"), Color.TRANSPARENT),
+            floatArrayOf(0f, 0.4f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawRect(0f, 0f, W.toFloat(), H.toFloat(), sheen)
+    }
+
+    /** Тонкая золотая рамка по краю — карточка сразу читается как «фирменная». */
+    private fun drawFrame(canvas: Canvas) {
+        val inset = 42f
+        val rect = RectF(inset, inset, W - inset, H - inset)
+        val frame = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2f
         }
+        frame.shader = LinearGradient(
+            0f, inset, 0f, H - inset,
+            intArrayOf(Color.parseColor("#3DFFD968"), Color.parseColor("#14FFFFFF"), Color.parseColor("#0AFFD968")),
+            floatArrayOf(0f, 0.5f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawRoundRect(rect, 46f, 46f, frame)
+    }
+
+    private fun drawBrand(canvas: Canvas, label: String) {
+        val brand = textPaint(44f, INK, bold = true)
         canvas.drawText("XLMusic", PAD, PAD + 30f, brand)
 
         val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = GOLD }
         val width = brand.measureText("XLMusic")
         canvas.drawCircle(PAD + width + 14f, PAD + 16f, 7f, dot)
 
-        val tag = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = GOLD
-            textSize = 30f
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        val tag = textPaint(30f, GOLD, bold = true).apply {
             letterSpacing = 0.14f
             textAlign = Paint.Align.RIGHT
         }
@@ -211,194 +265,195 @@ object ShareCard {
         }
         canvas.drawLine(PAD, H - 200f, W - PAD, H - 200f, line)
 
-        val caption = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = MUTED
-            textSize = 32f
-            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-        }
+        val caption = textPaint(32f, MUTED)
         canvas.drawText("Слушаю в XLMusic", PAD, H - 132f, caption)
 
-        val date = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = MUTED
-            textSize = 32f
-            textAlign = Paint.Align.RIGHT
-        }
         val stamp = SimpleDateFormat("d MMMM yyyy", Locale("ru")).format(Date())
+        val date = textPaint(32f, MUTED).apply { textAlign = Paint.Align.RIGHT }
         canvas.drawText(stamp, W - PAD, H - 132f, date)
 
         val gold = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = GOLD }
         canvas.drawCircle(PAD + 7f, H - 84f, 6f, gold)
-        val hint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#8A8271")
-            textSize = 27f
-        }
+        val hint = textPaint(27f, Color.parseColor("#8A8271"))
         canvas.drawText("реальные секунды прослушивания", PAD + 24f, H - 73f, hint)
     }
 
-    private fun drawTrackCard(
-        canvas: Canvas,
-        context: Context,
-        coverUrl: String,
-        title: String,
-        artist: String,
-        seconds: Long,
-        plays: Int,
-    ) {
-        val size = 620f
-        val left = (W - size) / 2f
-        val top = 300f
-        val rect = RectF(left, top, left + size, top + size)
-        drawCover(canvas, context, coverUrl, rect, title.ifBlank { artist }, 44f)
+    private fun drawTrackCard(canvas: Canvas, cover: Bitmap?, payload: JSONObject) {
+        val title = payload.optString("title", "").ifBlank { "Без названия" }
+        val artist = payload.optString("artist", "")
+        val seconds = payload.optLong("seconds", 0L)
+        val plays = payload.optInt("plays", 0)
+        val seed = title
 
-        var cursor = top + size + 130f
-        cursor = drawWrapped(
-            canvas, title.ifBlank { "Без названия" }, PAD, cursor, W - PAD * 2,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = INK
-                textSize = 82f
-                typeface = Typeface.create("sans-serif", Typeface.BOLD)
-                letterSpacing = -0.02f
-            },
-            2,
-            96f,
-        )
-        if (artist.isNotBlank()) {
-            val artistPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#D9C79A")
-                textSize = 46f
-                typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-            }
-            cursor += 22f
-            canvas.drawText(ellipsize(artist, artistPaint, W - PAD * 2), PAD, cursor, artistPaint)
+        val titlePaint = textPaint(84f, INK, bold = true).apply { letterSpacing = -0.02f }
+        val artistPaint = textPaint(46f, Color.parseColor("#D9C79A"))
+        val lines = wrapText(title, titlePaint, W - PAD * 2, 2)
+
+        // Нижний блок прижат к низу: название → исполнитель → линия → время → подпись.
+        val lh = 98f
+        val titleH = lines.size * lh
+        val artistBlock = if (artist.isNotBlank()) 58f else 0f
+        val used = titleH + 26f + artistBlock + 22f + 132f + 62f + 16f
+        var cursor = H - 250f - used
+
+        for (line in lines) {
+            cursor += lh * 0.72f
+            canvas.drawText(line, PAD, cursor, titlePaint)
+            cursor += lh * 0.28f
         }
 
-        // Главная цифра — реально прослушанное время
-        cursor += 40f
+        cursor += 26f
+        if (artist.isNotBlank()) {
+            cursor += 38f
+            canvas.drawText(ellipsize(artist, artistPaint, W - PAD * 2), PAD, cursor, artistPaint)
+            cursor += 20f
+        }
+
+        // Линия-разделитель с золотым акцентом
+        cursor += 22f
+        val divider = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 1.6f }
+        divider.shader = LinearGradient(
+            PAD, 0f, W - PAD, 0f,
+            intArrayOf(Color.parseColor("#66FFD968"), Color.parseColor("#1AFFFFFF"), Color.parseColor("#0DFFFFFF")),
+            floatArrayOf(0f, 0.4f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawLine(PAD, cursor, W - PAD, cursor, divider)
+
+        // Главная цифра — реально прослушанное время; кегль подгоняется под ширину
+        cursor += 132f
+        val timeText = humanSeconds(seconds)
         val big = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 132f
+            textSize = 140f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            letterSpacing = -0.035f
+        }
+        var timeSize = 140f
+        while (timeSize > 86f && big.measureText(timeText) > W - PAD * 2) {
+            timeSize -= 4f
+            big.textSize = timeSize
+        }
+        big.shader = LinearGradient(
+            0f, cursor - timeSize * 0.84f, 0f, cursor + 14f,
+            Color.parseColor("#FFFDF4"), GOLD,
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawText(timeText, PAD, cursor, big)
+
+        // Подпись-пилюля под временем
+        cursor += 62f
+        val captionText = if (plays > 0) "прослушано · $plays ${plural(plays)}" else "прослушано"
+        val captionPaint = textPaint(31f, Color.parseColor("#E8DCC0")).apply { letterSpacing = 0.02f }
+        val textWidth = captionPaint.measureText(captionText)
+        val pill = RectF(PAD, cursor - 40f, PAD + textWidth + 60f, cursor + 16f)
+        val pillFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#1FFFFFFF")
+            style = Paint.Style.FILL
+        }
+        canvas.drawRoundRect(pill, pill.height() / 2f, pill.height() / 2f, pillFill)
+        val pillStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#3DFFD968")
+            style = Paint.Style.STROKE
+            strokeWidth = 1.6f
+        }
+        canvas.drawRoundRect(pill, pill.height() / 2f, pill.height() / 2f, pillStroke)
+        val pillDot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = GOLD }
+        canvas.drawCircle(pill.left + 28f, pill.centerY(), 6f, pillDot)
+        canvas.drawText(captionText, pill.left + 44f, pill.centerY() + 11f, captionPaint)
+
+        // Обложка занимает всё свободное место между шапкой и блоком текста
+        val areaTop = 250f
+        val areaBottom = (H - 250f - used) - 120f
+        val areaHeight = (areaBottom - areaTop).coerceAtLeast(440f)
+        val size = minOf(720f, areaHeight)
+        val coverTop = areaTop + (areaHeight - size) / 2f
+        val coverLeft = (W - size) / 2f
+        val coverRect = RectF(coverLeft, coverTop, coverLeft + size, coverTop + size)
+        drawCover(canvas, cover, coverRect, 36f, seed, artist)
+    }
+
+    private fun drawArtistsCard(canvas: Canvas, artists: JSONArray, covers: List<Bitmap?>, seconds: Long) {
+        val heading = textPaint(76f, INK, bold = true).apply { letterSpacing = -0.02f }
+        canvas.drawText("Топ артистов", PAD, 352f, heading)
+
+        val sub = textPaint(34f, MUTED)
+        canvas.drawText(humanSeconds(seconds), PAD, 412f, sub)
+
+        var top = 500f
+        for (i in 0 until minOf(artists.length(), 3)) {
+            val item = artists.optJSONObject(i) ?: continue
+            val name = item.optString("name", "—")
+            val rect = RectF(PAD, top, PAD + 220f, top + 220f)
+            drawCover(canvas, covers.getOrNull(i), rect, 28f, name, "")
+
+            val rankPaint = textPaint(38f, Color.parseColor("#80FFFFFF"), bold = true)
+            canvas.drawText("0${i + 1}", PAD + 6f, top - 20f, rankPaint)
+
+            val namePaint = textPaint(52f, INK, bold = true)
+            canvas.drawText(ellipsize(name, namePaint, W - PAD * 2 - 270f), PAD + 262f, top + 104f, namePaint)
+
+            val timePaint = textPaint(38f, GOLD, bold = true)
+            canvas.drawText(humanSeconds(item.optLong("seconds", 0L)), PAD + 262f, top + 162f, timePaint)
+
+            val plays = item.optInt("plays", 0)
+            if (plays > 0) {
+                val playsPaint = textPaint(28f, MUTED)
+                canvas.drawText("$plays ${plural(plays)}", PAD + 262f, top + 204f, playsPaint)
+            }
+
+            if (i < minOf(artists.length(), 3) - 1) {
+                val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.parseColor("#1FFFFFFF")
+                    strokeWidth = 1.4f
+                }
+                canvas.drawLine(PAD, top + 256f, W - PAD, top + 256f, line)
+            }
+            top += 292f
+        }
+
+        // Итог периода — крупной цифрой под списком
+        val totalLabel = textPaint(32f, MUTED).apply { letterSpacing = 0.12f }
+        canvas.drawText("ВСЕГО ЗА ПЕРИОД", PAD, top + 40f, totalLabel)
+        val total = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 116f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             letterSpacing = -0.03f
             shader = LinearGradient(
-                0f, cursor - 100f, 0f, cursor + 20f,
+                0f, top + 60f, 0f, top + 190f,
                 Color.parseColor("#FFFDF4"), GOLD,
                 Shader.TileMode.CLAMP,
             )
         }
-        canvas.drawText(humanSeconds(seconds), PAD, cursor + 60f, big)
-
-        val note = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = MUTED
-            textSize = 34f
-        }
-        canvas.drawText(
-            if (plays > 0) "прослушано · $plays ${plural(plays)}" else "прослушано",
-            PAD,
-            cursor + 118f,
-            note,
-        )
-    }
-
-    private fun drawArtistsCard(canvas: Canvas, context: Context, payload: JSONObject, seconds: Long) {
-        val heading = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = INK
-            textSize = 76f
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            letterSpacing = -0.02f
-        }
-        canvas.drawText("Топ артистов", PAD, 360f, heading)
-
-        val sub = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = MUTED
-            textSize = 34f
-        }
-        canvas.drawText(humanSeconds(seconds), PAD, 418f, sub)
-
-        val artists = payload.optJSONArray("artists") ?: JSONArray()
-        var top = 480f
-        for (i in 0 until minOf(artists.length(), 3)) {
-            val item = artists.optJSONObject(i) ?: continue
-            val rect = RectF(PAD, top, PAD + 220f, top + 220f)
-            drawCover(
-                canvas,
-                context,
-                item.optString("art", ""),
-                rect,
-                item.optString("name", "—"),
-                28f,
-            )
-            val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = INK
-                textSize = 52f
-                typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            }
-            val secondsPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = GOLD
-                textSize = 40f
-            }
-            val rankPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#66FFFFFF")
-                textSize = 40f
-                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            }
-            canvas.drawText("${i + 1}", PAD + 24f, top - 24f, rankPaint)
-            canvas.drawText(
-                ellipsize(item.optString("name", "—"), namePaint, W - PAD * 2 - 250f),
-                PAD + 260f,
-                top + 110f,
-                namePaint,
-            )
-            canvas.drawText(
-                humanSeconds(item.optLong("seconds", 0L)),
-                PAD + 260f,
-                top + 168f,
-                secondsPaint,
-            )
-            top += 280f
-        }
+        canvas.drawText(humanSeconds(seconds), PAD, top + 170f, total)
     }
 
     private fun drawTotalsCard(canvas: Canvas, payload: JSONObject, seconds: Long) {
-        val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = MUTED
-            textSize = 36f
-            letterSpacing = 0.1f
-        }
-        canvas.drawText("ПРОСЛУШАНО ВСЕГО", PAD, 380f, label)
+        val label = textPaint(34f, MUTED).apply { letterSpacing = 0.14f }
+        canvas.drawText("ПРОСЛУШАНО ВСЕГО", PAD, 372f, label)
 
         val big = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 168f
+            textSize = 164f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             letterSpacing = -0.04f
             shader = LinearGradient(
-                0f, 420f, 0f, 620f,
+                0f, 410f, 0f, 590f,
                 Color.parseColor("#FFFDF4"), GOLD,
                 Shader.TileMode.CLAMP,
             )
         }
-        canvas.drawText(humanSeconds(seconds), PAD, 560f, big)
+        canvas.drawText(humanSeconds(seconds), PAD, 552f, big)
 
-        val note = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = MUTED
-            textSize = 34f
-        }
-        canvas.drawText("реального звука, не сумма длительностей", PAD, 616f, note)
+        val note = textPaint(33f, MUTED)
+        canvas.drawText("реального звука, не сумма длительностей", PAD, 606f, note)
 
         val rows = listOf(
             "сегодня" to payload.optLong("today", 0L),
             "за неделю" to payload.optLong("week", 0L),
             "за месяц" to payload.optLong("month", 0L),
         )
-        var top = 760f
-        val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = INK
-            textSize = 58f
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            textAlign = Paint.Align.RIGHT
-        }
-        val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#C6BAA0")
-            textSize = 42f
-        }
+        var top = 800f
+        val keyPaint = textPaint(40f, Color.parseColor("#C6BAA0"))
+        val valuePaint = textPaint(56f, INK, bold = true).apply { textAlign = Paint.Align.RIGHT }
         val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#22FFFFFF")
             strokeWidth = 1.5f
@@ -406,49 +461,74 @@ object ShareCard {
         for ((key, value) in rows) {
             canvas.drawText(key, PAD, top, keyPaint)
             canvas.drawText(humanSeconds(value), W - PAD, top, valuePaint)
-            canvas.drawLine(PAD, top + 42f, W - PAD, top + 42f, line)
-            top += 130f
+            canvas.drawLine(PAD, top + 46f, W - PAD, top + 46f, line)
+            top += 140f
         }
 
-        val count = payload.optInt("tracks", 0)
-        if (count > 0) {
-            val countPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = GOLD
-                textSize = 44f
-                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        // Три показателя столбиками — чтобы карточка не была пустой
+        val trackCount = payload.optInt("tracks", 0)
+        val stats = listOf(
+            "треков" to trackCount.toString(),
+            "за день" to humanSeconds(payload.optLong("today", 0L)),
+            "за месяц" to humanSeconds(payload.optLong("month", 0L)),
+        )
+        val cardTop = top + 40f
+        val cardWidth = (W - PAD * 2 - 36f) / 3f
+        for ((index, stat) in stats.withIndex()) {
+            val left = PAD + index * (cardWidth + 18f)
+            val rect = RectF(left, cardTop, left + cardWidth, cardTop + 210f)
+            val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+                color = Color.parseColor("#14FFFFFF")
             }
-            canvas.drawText("$count ${pluralTracks(count)} в статистике", PAD, top + 60f, countPaint)
+            canvas.drawRoundRect(rect, 26f, 26f, fill)
+            val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 1.4f
+                color = Color.parseColor("#24FFFFFF")
+            }
+            canvas.drawRoundRect(rect, 26f, 26f, stroke)
+
+            val value = textPaint(44f, INK, bold = true)
+            canvas.drawText(stat.second, left + 24f, cardTop + 106f, value)
+            val key = textPaint(26f, MUTED)
+            canvas.drawText(stat.first, left + 24f, cardTop + 156f, key)
         }
+
+        val gold = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = GOLD }
+        canvas.drawCircle(PAD + 7f, cardTop + 268f, 6f, gold)
+        val hint = textPaint(29f, Color.parseColor("#B9AE95"))
+        canvas.drawText("секунды считает плеер на телефоне", PAD + 24f, cardTop + 278f, hint)
     }
 
     // ------------------------------------------------------------------ детали
 
-    private fun drawCover(canvas: Canvas, context: Context?, url: String, rect: RectF, seed: String, radius: Float) {
+    private fun drawCover(canvas: Canvas, bitmap: Bitmap?, rect: RectF, radius: Float, seed: String, artist: String) {
         val path = Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) }
 
         val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#66000000")
-            setShadowLayer(60f, 0f, 28f, Color.parseColor("#99000000"))
+            setShadowLayer(64f, 0f, 30f, Color.parseColor("#A6000000"))
         }
         canvas.drawPath(path, shadow)
 
-        val bitmap = if (url.isNotEmpty()) download(url) else null
+        canvas.save()
+        canvas.clipPath(path)
+
         if (bitmap != null) {
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-            }
-            // Масштабируем шейдер под размер рамки (кроп по центру)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true }
+            paint.shader = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
             val scale = maxOf(rect.width() / bitmap.width, rect.height() / bitmap.height)
             val dx = rect.left - (bitmap.width * scale - rect.width()) / 2f
             val dy = rect.top - (bitmap.height * scale - rect.height()) / 2f
-            val matrix = android.graphics.Matrix().apply {
+            val matrix = Matrix().apply {
                 setScale(scale, scale)
                 postTranslate(dx, dy)
             }
-            paint.shader.setLocalMatrix(matrix)
+            paint.shader?.setLocalMatrix(matrix)
             canvas.drawPath(path, paint)
         } else {
-            // Нарисованная обложка: тот же дуотон, что в приложении.
+            // Нарисованная обложка: тот же дуотон, свет, винильные дорожки и монограмма.
             val theme = themeFor(seed)
             val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = LinearGradient(
@@ -461,7 +541,7 @@ object ShareCard {
 
             val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = RadialGradient(
-                    rect.left + rect.width() * 0.24f, rect.top + rect.height() * 0.12f, rect.width() * 0.8f,
+                    rect.left + rect.width() * 0.24f, rect.top + rect.height() * 0.12f, rect.width() * 0.85f,
                     intArrayOf(Color.parseColor("#8CFFF2C4"), Color.TRANSPARENT),
                     floatArrayOf(0f, 1f),
                     Shader.TileMode.CLAMP,
@@ -474,26 +554,32 @@ object ShareCard {
                 strokeWidth = 1.6f
                 color = Color.parseColor("#26FFFFFF")
             }
-            val step = rect.width() / 17f
-            for (i in 1..16) {
+            val step = rect.width() / 19f
+            for (i in 1..18) {
                 canvas.drawCircle(rect.centerX(), rect.centerY(), step * i, rings)
             }
 
-            val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#F2FFF8E8")
-                textSize = rect.width() * 0.26f
-                typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            val mark = textPaint(rect.width() * 0.24f, Color.parseColor("#F2FFF8E8"), bold = true).apply {
                 textAlign = Paint.Align.CENTER
-                setShadowLayer(18f, 0f, 8f, Color.parseColor("#66000000"))
+                letterSpacing = 0.04f
+                setShadowLayer(20f, 0f, 8f, Color.parseColor("#66000000"))
             }
-            canvas.drawText(monogram(seed), rect.centerX(), rect.centerY() + mark.textSize * 0.35f, mark)
+            canvas.drawText(monogram(seed, artist), rect.centerX(), rect.centerY() + mark.textSize * 0.34f, mark)
         }
+
+        canvas.restore()
+
+        // Тонкая светлая обводка — стеклянный край
+        val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2f
+            color = Color.parseColor("#38FFFFFF")
+        }
+        canvas.drawPath(path, edge)
     }
 
     private fun themeFor(seed: String): Pair<Int, Int> {
-        var hash = 0
-        for (char in seed) hash = (hash * 31 + char.code) % 99731
-        return when (hash % 6) {
+        return when (seedHash(seed) % 6) {
             0 -> Color.parseColor("#0E0A02") to Color.parseColor("#F5C73C")
             1 -> Color.parseColor("#080808") to Color.parseColor("#C9A227")
             2 -> Color.parseColor("#140D05") to Color.parseColor("#FFD968")
@@ -503,13 +589,23 @@ object ShareCard {
         }
     }
 
-    private fun monogram(seed: String): String {
+    private fun seedHash(seed: String): Int {
+        var hash = 0
+        for (char in seed) hash = (hash * 31 + char.code) % 99731
+        return hash
+    }
+
+    private fun monogram(seed: String, artist: String): String {
         val words = seed.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         val letters = words.take(2).mapNotNull { it.firstOrNull()?.uppercaseChar() }
-        return if (letters.isEmpty()) "XL" else letters.joinToString("")
+        if (letters.size >= 2) return letters.joinToString("")
+        val first = letters.firstOrNull() ?: 'X'
+        val second = artist.trim().firstOrNull()?.uppercaseChar() ?: 'L'
+        return "$first$second"
     }
 
     private fun download(url: String): Bitmap? {
+        if (url.isEmpty()) return null
         return try {
             val connection = (URL(url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 8_000
@@ -531,20 +627,18 @@ object ShareCard {
         }
     }
 
-    private fun drawWrapped(
-        canvas: Canvas,
-        text: String,
-        x: Float,
-        y: Float,
-        maxWidth: Float,
-        paint: Paint,
-        maxLines: Int,
-        lineHeight: Float,
-    ): Float {
+    private fun textPaint(size: Float, color: Int, bold: Boolean = false): Paint {
+        return Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = size
+            this.color = color
+            typeface = Typeface.create("sans-serif", if (bold) Typeface.BOLD else Typeface.NORMAL)
+        }
+    }
+
+    private fun wrapText(text: String, paint: Paint, maxWidth: Float, maxLines: Int): List<String> {
         val words = text.split(" ")
+        val lines = ArrayList<String>()
         var line = ""
-        var cursor = y
-        var lines = 0
         for (word in words) {
             val candidate = if (line.isEmpty()) word else "$line $word"
             if (paint.measureText(candidate) <= maxWidth) {
@@ -552,21 +646,16 @@ object ShareCard {
                 continue
             }
             if (line.isNotEmpty()) {
-                canvas.drawText(line, x, cursor, paint)
-                lines += 1
-                cursor += lineHeight
-                if (lines >= maxLines) {
-                    canvas.drawText(ellipsize(word, paint, maxWidth), x, cursor, paint)
-                    return cursor
+                lines.add(line)
+                if (lines.size == maxLines) {
+                    lines[maxLines - 1] = ellipsize("${lines[maxLines - 1]} $word", paint, maxWidth)
+                    return lines
                 }
             }
             line = word
         }
-        if (line.isNotEmpty()) {
-            canvas.drawText(ellipsize(line, paint, maxWidth), x, cursor, paint)
-            cursor += lineHeight
-        }
-        return cursor
+        if (line.isNotEmpty()) lines.add(ellipsize(line, paint, maxWidth))
+        return if (lines.isEmpty()) listOf("Без названия") else lines
     }
 
     private fun ellipsize(text: String, paint: Paint, maxWidth: Float): String {
@@ -591,12 +680,7 @@ object ShareCard {
     private fun plural(count: Int): String {
         val mod100 = count % 100
         val mod10 = count % 10
-        return when {
-            mod100 in 11..14 -> "раз"
-            mod10 == 1 -> "раз"
-            mod10 in 2..4 -> "раза"
-            else -> "раз"
-        }
+        return if (mod100 in 11..14 || mod10 == 1) "раз" else if (mod10 in 2..4) "раза" else "раз"
     }
 
     private fun pluralTracks(count: Int): String {
