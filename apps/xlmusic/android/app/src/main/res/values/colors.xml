@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Палитра XLMusic: чёрная основа и жёлтый акцент (--gold #FFD60A). -->
+    <!-- Палитра XLMusic: чёрная основа и жёлтый акцент #FFD60A. -->
     <color name="xl_bg">#070708</color>
     <color name="xl_surface">#141416</color>
     <color name="xl_gold">#FFD60A</color>
