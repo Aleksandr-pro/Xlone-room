@@ -54,8 +54,15 @@ jobs:
         working-directory: apps/prism
         shell: bash
         run: |
+          set +e
           npm install --no-save --silent jsdom
-          node tools/test-chats-only.js
+          node tools/test-chats-only.js > ../chats-test.log 2>&1
+          echo "exit=$?" >> ../chats-test.log
+          # Прогон не обрывает сборку: установщик нужен в любом случае, а
+          # провалившийся тест — это строчка в публикуемом логе и красный
+          # статус в конце (шаг "Fail if rules test failed").
+          tail -n 25 ../chats-test.log
+          exit 0
 
       - name: Build installers
         id: build
@@ -80,8 +87,10 @@ jobs:
         run: |
           set +e
           if [ ! -f build.log ]; then echo "no build.log"; exit 0; fi
-          tr -d '\r' < build.log > clean.log
-          grep -E "error|-->|warning:" clean.log | head -150 > excerpt.log
+          # Лог правил — в том же check-run: api.github.com доступен, а
+          # results-receiver с полным логом шага — нет.
+          cat chats-test.log build.log 2>/dev/null | tr -d '\r' > clean.log
+          grep -E "error|-->|warning:|FAIL|провалов|^exit=" clean.log | head -150 > excerpt.log
           if [ ! -s excerpt.log ]; then tail -n 100 clean.log > excerpt.log; fi
           python3 - <<'PY'
           import json, os
@@ -116,6 +125,19 @@ jobs:
           while IFS= read -r f; do args+=("$f"); done < assets.txt
           gh release delete prism-dev --yes --cleanup-tag 2>/dev/null || true
           gh release create prism-dev --prerelease --title "Prism dev build" "${args[@]}"
+
+      - name: Fail if rules test failed
+        if: always()
+        working-directory: apps
+        shell: bash
+        run: |
+          set +e
+          grep -q "^exit=0$" chats-test.log
+          if [ $? -ne 0 ]; then
+            echo "rules test failed"
+            tail -n 25 chats-test.log
+            exit 1
+          fi
 
       - name: Fail if build failed
         if: steps.build.outputs.exit != '0'

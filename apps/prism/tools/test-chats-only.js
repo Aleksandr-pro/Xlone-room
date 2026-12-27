@@ -24,7 +24,12 @@ try {
 
 // Скрипт вытаскивается из строки Rust, а не из копии: тест всегда проверяет
 // ровно тот код, который уходит в webview.
-const rust = fs.readFileSync(path.join(__dirname, '..', 'src', 'services.rs'), 'utf8');
+// Windows-раннер Actions выкладывает рабочее дерево с CRLF (autocrlf по
+// умолчанию), поэтому концы строк нормализуются до разбора — иначе поиск строки
+// не срабатывает, и тест падает только на CI.
+const rust = fs
+  .readFileSync(path.join(__dirname, '..', 'src', 'services.rs'), 'utf8')
+  .replace(/\r\n/g, '\n');
 const match = rust.match(/pub const CHATS_ONLY_JS: &str = r###"\n([\s\S]*?)\n"###;/);
 if (!match) {
   console.error('не нашёл CHATS_ONLY_JS в services.rs');
