@@ -230,7 +230,16 @@ private const val USER_AGENT = "XLMusic/1.0 (Android; Rust core)"
                 // SoundCloud: полный трек, отдаётся HLS-плейлистом.
                 "soundcloud" -> ResolvedStream(soundcloudStream(sourceId), false)
                 // SeFon: прямой mp3 320, ссылка спрятана в карточке трека.
-                "sefon" -> ResolvedStream(sefonResolve(sourceId), false)
+                // Сбой SeFon не должен ломать воспроизведение — уступаем
+                // подбору полной версии в другом каталоге.
+                "sefon" -> ResolvedStream(
+                    try {
+                        sefonResolve(sourceId)
+                    } catch (t: Throwable) {
+                        ""
+                    },
+                    false
+                )
                 else -> ResolvedStream("", false)
             }
             // Каталог не отдал поток — пробуем найти тот же трек в другом
@@ -671,6 +680,15 @@ private fun xmlTag(xml: String, tag: String): String {
                 return fetch(url, sefonHeaders(query))
             } catch (t: Throwable) {
                 lastError = t
+                // Первый отказ часто значит «сессии ещё нет»: заходим на главную,
+                // получаем куки и повторяем тот же запрос.
+                if (attempt == 0) {
+                    try {
+                        fetch("https://sefon.pro/", sefonHeaders(""))
+                    } catch (ignored: Throwable) {
+                        // главная тоже недоступна — идём на повтор
+                    }
+                }
                 if (attempt < 2) {
                     try {
                         Thread.sleep(400L + attempt * 500L)
