@@ -429,3 +429,102 @@ mod tests {
         assert_eq!(rank("", &items).len(), 2);
     }
 }
+
+/// Совпадает ли исполнитель трека с запрошенным именем — с учётом транслита
+/// (Кино / Kino), порядка слов и частичного вхождения.
+pub fn artist_matches(name: &str, artist: &str) -> bool {
+    let wanted = normalize(name);
+    let have = normalize(artist);
+    if wanted.is_empty() || have.is_empty() {
+        return false;
+    }
+    if wanted == have {
+        return true;
+    }
+    let wanted_latin = normalize(&transliterate(&wanted));
+    let have_latin = normalize(&transliterate(&have));
+    if wanted_latin == have_latin {
+        return true;
+    }
+    let shorter = wanted.len().min(have.len());
+    if shorter >= 3 && (have.contains(&wanted) || wanted.contains(&have)) {
+        return true;
+    }
+    let shorter_latin = wanted_latin.len().min(have_latin.len());
+    if shorter_latin >= 3 && (have_latin.contains(&wanted_latin) || wanted_latin.contains(&have_latin)) {
+        return true;
+    }
+    // «Кино» и «Виктор Цой» — не одно и то же, но «Miyagi» и «Miyagi & Andy Panda» — да:
+    // сравниваем токены имени с токенами исполнителя.
+    let have_tokens: Vec<&str> = have.split_whitespace().collect();
+    let wanted_tokens: Vec<String> = wanted.split_whitespace().map(|t| t.to_string()).collect();
+    !wanted_tokens.is_empty()
+        && wanted_tokens.iter().all(|token| {
+            token.len() >= 3 && have_tokens.iter().any(|part| part.contains(token.as_str()))
+        })
+}
+
+/// Треки конкретного исполнителя из общего пула выдачи, отсортированные по весу.
+pub fn artist_tracks(name: &str, items: &[Track], limit: usize) -> (Vec<(Track, f64)>, Vec<String>) {
+    let mut aliases: Vec<String> = Vec::new();
+    let mut wanted = name.trim().to_string();
+    if !wanted.is_empty() && !aliases.contains(&wanted) {
+        aliases.push(wanted.clone());
+    }
+    let latin = transliterate(&wanted);
+    if !latin.is_empty() && normalize(&latin) != normalize(&wanted) && !aliases.contains(&latin) {
+        aliases.push(latin.clone());
+    }
+
+    let mut scored: Vec<(Track, f64)> = items
+        .iter()
+        .filter(|track| artist_matches(&wanted, &track.artist) || artist_matches(&latin, &track.artist))
+        .map(|track| (track.clone(), score_track(&wanted, track)))
+        .collect();
+    scored.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    scored.truncate(limit);
+    (scored, aliases)
+}
+
+#[cfg(test)]
+mod artist_tests {
+    use super::*;
+    use crate::model::Track;
+
+    fn track(artist: &str, title: &str) -> Track {
+        let mut item = Track::default();
+        item.id = format!("{}-{}", artist, title);
+        item.artist = artist.to_string();
+        item.title = title.to_string();
+        item.source = "deezer".into();
+        item
+    }
+
+    #[test]
+    fn matches_transliterated_artist() {
+        assert!(artist_matches("Кино", "Kino"));
+        assert!(artist_matches("Kino", "Кино"));
+        assert!(artist_matches("Скриптонит", "Skriptonit"));
+        assert!(!artist_matches("Кино", "Сплин"));
+    }
+
+    #[test]
+    fn matches_partial_and_token_names() {
+        assert!(artist_matches("Miyagi", "Miyagi & Andy Panda"));
+        assert!(artist_matches("мэддисон", "Мэддисон"));
+        assert!(!artist_matches("a", "Мэддисон"));
+    }
+
+    #[test]
+    fn artist_tracks_filters_and_orders() {
+        let items = vec![
+            track("Мэддисон", "Плачу"),
+            track("Инстасамка", "За деньги да"),
+            track("Maddison", "Плачу (remix)"),
+        ];
+        let (found, aliases) = artist_tracks("Мэддисон", &items, 10);
+        assert_eq!(found.len(), 2);
+        assert!(aliases.iter().any(|alias| alias == "Мэддисон"));
+        assert!(found.iter().all(|(item, _)| item.artist != "Инстасамка"));
+    }
+}

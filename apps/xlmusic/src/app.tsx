@@ -12,6 +12,7 @@ import { ImportScreen } from './screens/Import';
 import { MixScreen } from './screens/Mix';
 import { SettingsScreen } from './screens/Settings';
 import { PlaylistScreen } from './screens/PlaylistScreen';
+import { ArtistScreen } from './screens/Artist';
 
 type Tab = 'home' | 'search' | 'library' | 'import' | 'mix';
 
@@ -25,12 +26,17 @@ export function App() {
   const [queueOpen, setQueueOpen] = useState(false);
   const [addSheet, setAddSheet] = useState(false);
   const [searchSeed, setSearchSeed] = useState('');
+  const [artistName, setArtistName] = useState<string | null>(null);
 
   const player = app.player;
   const current = player.track;
 
   // Аппаратная кнопка «Назад» и диплинки из виджетов приходят из Kotlin.
   const closeTopLayer = useCallback((): boolean => {
+    if (artistName) {
+      setArtistName(null);
+      return true;
+    }
     if (queueOpen) {
       setQueueOpen(false);
       return true;
@@ -52,7 +58,7 @@ export function App() {
       return true;
     }
     return false;
-  }, [queueOpen, addSheet, nowPlaying, settingsOpen, playlistId]);
+  }, [artistName, queueOpen, addSheet, nowPlaying, settingsOpen, playlistId]);
 
   useEffect(() => {
     (window as unknown as { __xlBack?: () => boolean }).__xlBack = closeTopLayer;
@@ -60,6 +66,17 @@ export function App() {
       delete (window as unknown as { __xlBack?: () => boolean }).__xlBack;
     };
   }, [closeTopLayer]);
+
+  // Любая строка трека может открыть каталог исполнителя — событие вместо
+  // протаскивания пропсов через полэкрана.
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const name = (event as CustomEvent<string>).detail;
+      if (typeof name === 'string' && name.trim()) setArtistName(name.trim());
+    };
+    window.addEventListener('xl:artist', handler);
+    return () => window.removeEventListener('xl:artist', handler);
+  }, []);
 
   useEffect(() => {
     const offBack = onNativeEvent('back', () => {
@@ -102,6 +119,17 @@ export function App() {
             </button>
             <SettingsScreen />
           </>
+        ) : artistName ? (
+          <ArtistScreen
+            artist={artistName}
+            onBack={() => setArtistName(null)}
+            onSearch={(query) => {
+              setArtistName(null);
+              setSearchSeed(query);
+              setTab('search');
+              scrollToTop();
+            }}
+          />
         ) : playlistId ? (
           <PlaylistScreen playlistId={playlistId} onBack={() => setPlaylistId(null)} />
         ) : tab === 'home' ? (
@@ -192,6 +220,7 @@ export function App() {
             onClick={() => {
               setTab(id);
               setPlaylistId(null);
+              setArtistName(null);
               setSettingsOpen(false);
               scrollToTop();
             }}
@@ -224,10 +253,17 @@ export function App() {
             <div className="row row--between" style={{ gap: 12 }}>
               <div style={{ minWidth: 0 }}>
                 <div className="np__title">{current.title}</div>
-                <div className="np__artist">
+                <button
+                  className="np__artist np__artist--link"
+                  onClick={() => {
+                    if (!current.artist.trim()) return;
+                    setNowPlaying(false);
+                    setArtistName(current.artist.trim());
+                  }}
+                >
                   {current.artist}
                   {current.preview ? ` · ${t('превью 30 c', '30s preview')}` : ''}
-                </div>
+                </button>
               </div>
               <button
                 className="mini__btn"

@@ -330,16 +330,35 @@ function normalizeAudiusTrack(raw: any, host: string): Track | null {
 }
 
 async function searchAudius(query: string): Promise<Track[]> {
-  const host = await audiusHost();
-  const response = await fetch(`${host}/v1/tracks/search?query=${encodeURIComponent(query)}&app_name=XLMusic&limit=25`);
-  const payload = await response.json();
-  const items = payload?.data ?? [];
-  return items.map((item: any) => normalizeAudiusTrack(item, host)).filter(Boolean) as Track[];
+  const preferred = await audiusHost();
+  const hosts = [preferred, ...AUDIUS_HOSTS.filter((host) => host !== preferred)];
+  let lastError: unknown = null;
+  for (const host of hosts) {
+    try {
+      const response = await fetch(`${host}/v1/tracks/search?query=${encodeURIComponent(query)}&app_name=XLMusic&limit=25`);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const payload = await response.json();
+      const items = payload?.data ?? [];
+      cachedAudiusHost = host;
+      return items.map((item: any) => normalizeAudiusTrack(item, host)).filter(Boolean) as Track[];
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('audius недоступен');
 }
 
 async function searchItunes(query: string): Promise<Track[]> {
-  const response = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&entity=song&limit=25`);
-  const payload = await response.json();
+  const url = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&entity=song&limit=25`;
+  let payload: any;
+  try {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    payload = await response.json();
+  } catch {
+    // iTunes не отдаёт CORS-заголовков — в браузере выручает JSONP.
+    payload = await jsonp(url);
+  }
   return (payload?.results ?? []).map((raw: any) => ({
     id: `itunes:${raw.trackId}`,
     source: 'itunes',
@@ -495,7 +514,15 @@ export async function searchTracks(
     active.map(async (source) => {
       const startedAt = Date.now();
       try {
-        const items = await PROVIDER_MAP[source](trimmed);
+        const call = PROVIDER_MAP[source];
+        let items: Track[];
+        try {
+          items = await call(trimmed);
+        } catch {
+          // один повтор спустя мгновение — помогает при «рваном» мобильном интернете
+          await new Promise((resolve) => setTimeout(resolve, 350));
+          items = await call(trimmed);
+        }
         onSource?.({ id: source, label: sourceMeta(source).label, state: 'ok', count: items.length, ms: Date.now() - startedAt });
         return { source, items, error: false };
       } catch (error) {
@@ -554,6 +581,56 @@ export function pushRecentSearch(query: string): string[] {
 export function clearRecentSearches(): string[] {
   storageWrite(RECENT_KEY, '[]');
   return [];
+}
+
+// ------------------------------------------------------- тренды и исполнитель
+
+export interface TrendSeed {
+  query: string;
+  label: string;
+  kind: 'artist' | 'vibe';
+  tag: string;
+}
+
+/** Тренды СНГ из ядра: тикток-вирусное, хиты, рэп, Казахстан, фон. */
+export function cisTrends(options: { count?: number; tag?: string; offset?: number } = {}): TrendSeed[] {
+  const payload: Record<string, unknown> = {
+    count: options.count ?? 8,
+    tag: options.tag ?? '',
+    nowMs: Date.now(),
+  };
+  if (options.offset !== undefined) payload.offset = options.offset;
+  const result = core('trends.list', payload);
+  return (result?.items ?? []) as TrendSeed[];
+}
+
+export interface ArtistCatalogue {
+  items: Track[];
+  aliases: string[];
+  stats: SourceStatus[];
+  variants: SearchVariant[];
+}
+
+/** Каталог исполнителя: открытый поиск по имени + фильтр по исполнителю в ядре. */
+export async function artistCatalogue(
+  artist: string,
+  sources: string[],
+  options: { limit?: number; onSource?: (status: SourceStatus) => void } = {},
+): Promise<ArtistCatalogue> {
+  const trimmed = artist.trim();
+  if (!trimmed) return { items: [], aliases: [], stats: [], variants: [] };
+  const run = await searchOpen(trimmed, sources, { onSource: options.onSource });
+  const filtered = core('search.artist', {
+    artist: trimmed,
+    items: run.items,
+    limit: options.limit ?? 40,
+  }) as { items?: Track[]; aliases?: string[] };
+  return {
+    items: filtered?.items ?? [],
+    aliases: filtered?.aliases ?? [trimmed],
+    stats: run.stats,
+    variants: run.variants,
+  };
 }
 
 export interface ExpandedSearch {

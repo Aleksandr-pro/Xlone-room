@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useT } from '../lib/i18n';
-import { searchTracks } from '../lib/platform';
+import { cisTrends, searchTracks, storageRead, storageWrite, type TrendSeed } from '../lib/platform';
 import {
   allTracks,
   createPlaylist,
@@ -17,12 +17,37 @@ import { Cover, Empty, Icon, Section } from '../ui/kit';
 type TrendCache = { at: number; key: string; items: Track[] };
 let trendCache: TrendCache | null = null;
 const TREND_TTL = 5 * 60 * 1000;
+const TREND_STORE = 'xlmusic.trends.v1';
 
-function cachedTrends(key: string): Track[] {
-  if (!trendCache) return [];
-  if (trendCache.key !== key) return [];
-  if (Date.now() - trendCache.at > TREND_TTL) return [];
-  return trendCache.items;
+type CachedTrends = { items: Track[]; fresh: boolean };
+
+/** Кэш открытого поиска: память сессии + сохранённая выдача на случай «нет сети». */
+function cachedTrends(key: string): CachedTrends {
+  if (trendCache && trendCache.key === key && Date.now() - trendCache.at < TREND_TTL) {
+    return { items: trendCache.items, fresh: true };
+  }
+  try {
+    const raw = storageRead(TREND_STORE);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { key?: string; items?: Track[] };
+      if (parsed?.key === key && Array.isArray(parsed.items) && parsed.items.length) {
+        return { items: parsed.items, fresh: false };
+      }
+    }
+  } catch {
+    /* сохранённой выдачи нет — это нормально */
+  }
+  if (trendCache && trendCache.key === key) return { items: trendCache.items, fresh: false };
+  return { items: [], fresh: false };
+}
+
+function rememberTrends(key: string, items: Track[]) {
+  trendCache = { at: Date.now(), key, items };
+  try {
+    storageWrite(TREND_STORE, JSON.stringify({ key, at: Date.now(), items: items.slice(0, 12) }));
+  } catch {
+    /* сохранение не критично */
+  }
 }
 
 function greeting(t: (ru: string, en: string) => string): string {
@@ -51,7 +76,12 @@ export function HomeScreen({
   const tracks = allTracks(app);
   const recent = recentTracks(10, app);
   const providersKey = app.library.settings.providers.join(',');
-  const [trends, setTrends] = useState<Track[]>(() => cachedTrends(providersKey));
+  // Тренды СНГ: набор ротируется по дням, но в течение дня стабилен.
+  const seeds = useMemo<TrendSeed[]>(() => cisTrends({ count: 6 }), []);
+  const [seedQuery, setSeedQuery] = useState<string>(() => seeds[0]?.query ?? 'chill');
+  const trendKey = `${providersKey}|${seedQuery}`;
+  const [trends, setTrends] = useState<Track[]>(() => cachedTrends(trendKey).items);
+  const [trendsStale, setTrendsStale] = useState(false);
   const [loadingTrends, setLoadingTrends] = useState(false);
   const [trendAttempt, setTrendAttempt] = useState(0);
 
@@ -63,22 +93,24 @@ export function HomeScreen({
   // Открытый поиск на главной не должен мешать: сеть идёт фоном, ответ кэшируется
   // на 5 минут, а переключение вкладок никогда не ждёт каталоги.
   useEffect(() => {
-    const warm = cachedTrends(providersKey);
-    if (warm.length && !trendAttempt) {
-      setTrends(warm);
+    const warm = cachedTrends(trendKey);
+    if (warm.items.length) {
+      setTrends(warm.items);
+      setTrendsStale(!warm.fresh);
       setLoadingTrends(false);
-      return;
+      if (warm.fresh && !trendAttempt) return;
     }
     let cancelled = false;
     setLoadingTrends(true);
-    searchTracks('chill', providersKey.split(','))
+    searchTracks(seedQuery, providersKey.split(','))
       .then((run) => {
         if (cancelled) return;
-        const items = run.items.filter((track) => !track.preview).slice(0, 12);
-        const fallback = run.items.slice(0, 12);
-        const next = items.length >= 4 ? items : fallback;
-        trendCache = { at: Date.now(), key: providersKey, items: next };
+        const full = run.items.filter((track) => !track.preview).slice(0, 12);
+        const next = full.length >= 3 ? full : run.items.slice(0, 12);
+        if (!next.length) return;
+        rememberTrends(trendKey, next);
         setTrends(next);
+        setTrendsStale(false);
       })
       .catch(() => undefined)
       .finally(() => {
@@ -87,7 +119,7 @@ export function HomeScreen({
     return () => {
       cancelled = true;
     };
-  }, [providersKey, trendAttempt]);
+  }, [trendKey, seedQuery, providersKey, trendAttempt]);
 
   return (
     <div>
@@ -241,13 +273,36 @@ export function HomeScreen({
       ) : null}
 
       <Section
-        title={t('Открытый поиск', 'Open catalogue')}
+        title={t('В тренде СНГ', 'Trending in CIS')}
         action={
           <button className="section__link" onClick={() => onGoSearch()}>
             {t('Искать', 'Search')}
           </button>
         }
       >
+        <div className="muted small" style={{ marginBottom: 10 }}>
+          {t(
+            'Тикток, хиты и Казахстан — из открытых каталогов. Нажмите имя, чтобы сменить подборку.',
+            'TikTok, hits and Kazakhstan — from open catalogues. Tap a name to switch the selection.',
+          )}
+        </div>
+
+        <div className="seed-row">
+          {seeds.map((seed) => (
+            <button
+              key={seed.query}
+              className={`seed ${seedQuery === seed.query ? 'seed--on' : ''}`}
+              onClick={() => setSeedQuery(seed.query)}
+              title={seed.kind === 'artist' ? t('Подборка по исполнителю', 'Artist selection') : t('Подборка по настроению', 'Vibe selection')}
+            >
+              {seed.label}
+            </button>
+          ))}
+          <button className="seed seed--ghost" onClick={() => onGoSearch()}>
+            <Icon name="search" size={12} /> {t('всё', 'all')}
+          </button>
+        </div>
+
         {loadingTrends && !trends.length ? (
           <div className="scroller">
             {[0, 1, 2, 3].map((index) => (
@@ -259,40 +314,56 @@ export function HomeScreen({
             ))}
           </div>
         ) : trends.length ? (
-          <div className="scroller">
-            {trends.map((track, index) => (
-              <div className="tile" key={track.id} onClick={() => playTracks(trends, index)}>
-                <Cover url={track.artworkUrl} label={track.artist || track.title} className="tile__cover" radius={16} />
-                <div className="tile__title">{track.title}</div>
-                <div className="tile__sub">
-                  {track.artist}
-                  {track.preview ? ' · 30 c' : ''}
+          <>
+            <div className="scroller">
+              {trends.map((track, index) => (
+                <div className="tile" key={track.id} onClick={() => playTracks(trends, index)}>
+                  <Cover url={track.artworkUrl} label={track.artist || track.title} className="tile__cover" radius={16} />
+                  <div className="tile__title">{track.title}</div>
+                  <div className="tile__sub">
+                    {track.artist}
+                    {track.preview ? ' · 30 c' : ''}
+                  </div>
                 </div>
+              ))}
+              <button className="tile tile--more" onClick={() => onGoSearch(seedQuery)}>
+                <span className="tile__more-glyph">
+                  <Icon name="search" size={20} />
+                </span>
+                <span className="tile__title">{t('Весь поиск', 'All search')}</span>
+                <span className="tile__sub">{t('Audius · Archive · iTunes · Deezer', 'Audius · Archive · iTunes · Deezer')}</span>
+              </button>
+            </div>
+            {trendsStale ? (
+              <div className="trends-note">
+                <Icon name="info" size={12} />
+                {t('Сохранённая подборка — каталоги сейчас не отвечают', 'Saved selection — catalogues are not responding right now')}
               </div>
-            ))}
-            <button className="tile tile--more" onClick={() => onGoSearch()}>
-              <span className="tile__more-glyph">
-                <Icon name="search" size={20} />
-              </span>
-              <span className="tile__title">{t('Весь поиск', 'All search')}</span>
-              <span className="tile__sub">{t('Audius · Archive · iTunes · Deezer', 'Audius · Archive · iTunes · Deezer')}</span>
-            </button>
-          </div>
+            ) : null}
+          </>
         ) : (
           <Empty
             icon="globe"
             title={t('Каталоги не ответили', 'Catalogues did not respond')}
-            text={t('Проверьте интернет — поиск идёт по Audius, Internet Archive, iTunes и Deezer.', 'Check your connection — search runs over Audius, Internet Archive, iTunes and Deezer.')}
+            text={t(
+              'Похоже, сеть недоступна. XLMusic ищет по Audius, Internet Archive, iTunes и Deezer — попробуйте ещё раз через минуту.',
+              'Looks like the network is down. XLMusic searches Audius, Internet Archive, iTunes and Deezer — try again in a minute.',
+            )}
             action={
-              <button
-                className="btn btn--ghost"
-                onClick={() => {
-                  trendCache = null;
-                  setTrendAttempt((value) => value + 1);
-                }}
-              >
-                <Icon name="refresh" size={16} /> {t('Повторить', 'Retry')}
-              </button>
+              <div className="row" style={{ gap: 8 }}>
+                <button
+                  className="btn btn--ghost"
+                  onClick={() => {
+                    trendCache = null;
+                    setTrendAttempt((value) => value + 1);
+                  }}
+                >
+                  <Icon name="refresh" size={16} /> {t('Повторить', 'Retry')}
+                </button>
+                <button className="btn btn--primary" onClick={() => onGoSearch()}>
+                  <Icon name="search" size={16} /> {t('Открытый поиск', 'Open search')}
+                </button>
+              </div>
             }
           />
         )}

@@ -421,6 +421,7 @@ export function TrackRow({
   dragHandle,
   right,
   why,
+  onArtist,
 }: {
   track: Track;
   index?: number;
@@ -435,9 +436,17 @@ export function TrackRow({
   dragHandle?: ReactNode;
   right?: ReactNode;
   why?: string[];
+  onArtist?: (artist: string) => void;
 }) {
   const app = useApp();
   const likedNow = liked ?? app.library.liked.includes(track.id);
+  const artistName = track.artist.trim();
+  const openArtist = (event: React.MouseEvent) => {
+    event.stopPropagation();
+    if (!artistName) return;
+    if (onArtist) onArtist(artistName);
+    else window.dispatchEvent(new CustomEvent<string>('xl:artist', { detail: artistName }));
+  };
   return (
     <div className={`list-item track-row ${active ? 'track-row--playing' : ''}`} onClick={onPlay}>
       {dragHandle}
@@ -460,7 +469,11 @@ export function TrackRow({
       <div className="list-item__text">
         <div className="list-item__title">{track.title}</div>
         <div className="list-item__sub">
-          <span className="list-item__artist">{track.artist}</span>
+          {artistName ? (
+            <button className="list-item__artist list-item__artist--link" onClick={openArtist} title={artistName}>
+              {track.artist}
+            </button>
+          ) : null}
           {track.preview ? <span className="badge badge--preview">30 c</span> : null}
           {why?.map((item) => (
             <span className="why-tag" key={item}>

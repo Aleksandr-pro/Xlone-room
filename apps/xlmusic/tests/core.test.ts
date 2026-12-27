@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CIS_TRENDS,
+  artistMatches,
+  dailyTrendOffset,
   dedupeTracks,
+  filterArtist,
+  trendsList,
   expandQuery,
   explainMatch,
   exportPlaylist,
@@ -254,5 +259,40 @@ describe('асинхронный мост оболочки', () => {
     expect(run.items).toHaveLength(1);
     expect(run.stats[0]).toMatchObject({ id: 'audius', state: 'ok', count: 1 });
     delete (window as any).AndroidBridge;
+  });
+});
+
+describe('тренды СНГ и каталог исполнителя', () => {
+  it('тренды отдают окно по дням и включают Мэддисона и q-pop', () => {
+    const first = trendsList(dailyTrendOffset(1_766_000_000_000), 6);
+    const later = trendsList(dailyTrendOffset(1_766_000_000_000 + 3_600_000), 6);
+    expect(first).toHaveLength(6);
+    expect(first.map((seed) => seed.query)).toEqual(later.map((seed) => seed.query));
+    expect(CIS_TRENDS.some((seed) => seed.query === 'Мэддисон')).toBe(true);
+    expect(CIS_TRENDS.some((seed) => seed.tag === 'kz')).toBe(true);
+  });
+
+  it('фильтр по тегу возвращает только тикток-тренды', () => {
+    const tiktok = trendsList(0, 10, 'tiktok');
+    expect(tiktok.length).toBeGreaterThan(2);
+    expect(tiktok.every((seed) => seed.tag === 'tiktok')).toBe(true);
+    expect(tiktok.map((seed) => seed.query)).toContain('Мэддисон');
+  });
+
+  it('исполнитель сопоставляется через транслит и частичное имя', () => {
+    expect(artistMatches('Кино', 'Kino')).toBe(true);
+    expect(artistMatches('Miyagi', 'Miyagi & Andy Panda')).toBe(true);
+    expect(artistMatches('Кино', 'Сплин')).toBe(false);
+  });
+
+  it('filterArtist оставляет только треки этого исполнителя', () => {
+    const items = [
+      track({ id: 'a', artist: 'Кино', title: 'Группа крови' }),
+      track({ id: 'b', artist: 'Kino', title: 'Zvezda po imeni Solntse' }),
+      track({ id: 'c', artist: 'Сплин', title: 'Выхода нет' }),
+    ];
+    const result = filterArtist('Кино', items);
+    expect(result.items.map((item) => item.id).sort()).toEqual(['a', 'b']);
+    expect(result.aliases.some((alias) => alias.toLowerCase() === 'kino')).toBe(true);
   });
 });

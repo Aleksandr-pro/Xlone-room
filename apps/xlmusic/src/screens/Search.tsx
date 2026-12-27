@@ -3,6 +3,7 @@ import { useT } from '../lib/i18n';
 import {
   SEARCH_SOURCES,
   clearRecentSearches,
+  cisTrends,
   core,
   pushRecentSearch,
   recentSearches,
@@ -15,9 +16,19 @@ import type { SearchVariant, SourceStatus, Track } from '../lib/types';
 import { Chip, Cover, Empty, Icon, Segmented, TrackRow } from '../ui/kit';
 import { AddToPlaylistSheet } from '../ui/AddToPlaylist';
 
-const POPULAR = ['lofi', 'phonk', 'Кино', 'Nirvana', 'deep house', 'Enya', 'jazz', 'классика'];
+
 
 type SortKey = 'relevance' | 'duration' | 'source';
+
+const TREND_TAGS: Array<[string, string, string]> = [
+  ['', 'В тренде СНГ', 'Trending in CIS'],
+  ['tiktok', 'Тикток', 'TikTok'],
+  ['hit', 'Хиты', 'Hits'],
+  ['rap', 'Рэп', 'Rap'],
+  ['kz', 'Казахстан', 'Kazakhstan'],
+  ['rock', 'Рок', 'Rock'],
+  ['vibes', 'Фон', 'Background'],
+];
 
 const VARIANT_LABEL: Record<string, [string, string]> = {
   original: ['как ввели', 'as typed'],
@@ -50,6 +61,8 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
   const [sort, setSort] = useState<SortKey>('relevance');
   const [recent, setRecent] = useState<string[]>(() => recentSearches());
   const [sheetTrack, setSheetTrack] = useState<Track | null>(null);
+  const [trendTag, setTrendTag] = useState('');
+  const trendSeeds = useMemo(() => cisTrends({ count: 10, tag: trendTag }), [trendTag]);
   const requestId = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -119,11 +132,17 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
           setVariants(result.variants);
           setUsed(result.used);
           if (!result.items.length) {
+            const dead = result.stats.length > 0 && result.stats.every((status) => status.state === 'error');
             setError(
-              t(
-                'Ни один каталог не дал совпадений. Попробуйте латиницу, часть названия или имя исполнителя.',
-                'No catalogue returned a match. Try Latin spelling, part of the title, or the artist name.',
-              ),
+              dead
+                ? t(
+                    'Каталоги не ответили — похоже, сеть недоступна. Попробуйте ещё раз через минуту.',
+                    'Catalogues did not respond — the network looks down. Try again in a minute.',
+                  )
+                : t(
+                    'Ни один каталог не дал совпадений. Попробуйте латиницу, часть названия или имя исполнителя.',
+                    'No catalogue returned a match. Try Latin spelling, part of the title, or the artist name.',
+                  ),
             );
           }
         })
@@ -440,20 +459,38 @@ export function SearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
 
           <div className="panel">
             <div className="panel__head">
-              <Icon name="flame" size={13} /> {t('Популярные запросы', 'Popular queries')}
+              <Icon name="flame" size={13} /> {t('Тренды СНГ', 'CIS trends')}
+            </div>
+            <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+              {TREND_TAGS.map(([id, ru, en]) => (
+                <button
+                  key={id || 'all'}
+                  className={`seed ${trendTag === id ? 'seed--on' : ''}`}
+                  style={{ height: 28, fontSize: 11.5, padding: '0 11px' }}
+                  onClick={() => setTrendTag(id)}
+                >
+                  {t(ru, en)}
+                </button>
+              ))}
             </div>
             <div className="chip-row" style={{ flexWrap: 'wrap', gap: 8 }}>
-              {POPULAR.map((item) => (
+              {trendSeeds.map((seed) => (
                 <Chip
-                  key={item}
+                  key={seed.query}
                   onClick={() => {
-                    setQuery(item);
-                    submit(item);
+                    setQuery(seed.query);
+                    submit(seed.query);
                   }}
                 >
-                  {item}
+                  {seed.label}
                 </Chip>
               ))}
+            </div>
+            <div className="muted small" style={{ marginTop: 10 }}>
+              {t(
+                'Тренды обновляются каждый день: тикток, хиты, рэп и казахстанская сцена.',
+                'Trends rotate daily: TikTok, hits, rap and the Kazakh scene.',
+              )}
             </div>
           </div>
 

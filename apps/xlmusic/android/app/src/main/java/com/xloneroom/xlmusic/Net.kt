@@ -62,12 +62,14 @@ object Net {
             Callable {
                 val startedAt = System.currentTimeMillis()
                 try {
-                    val list = when (id) {
-                        "audius" -> audiusSearch(trimmed)
-                        "itunes" -> itunesSearch(trimmed)
-                        "archive" -> archiveSearch(trimmed)
-                        "deezer" -> deezerSearch(trimmed)
-                        else -> emptyList()
+                    val list = attempt(2) {
+                        when (id) {
+                            "audius" -> audiusSearch(trimmed)
+                            "itunes" -> itunesSearch(trimmed)
+                            "archive" -> archiveSearch(trimmed)
+                            "deezer" -> deezerSearch(trimmed)
+                            else -> emptyList()
+                        }
                     }
                     SourceResult(id, list, null, System.currentTimeMillis() - startedAt)
                 } catch (t: Throwable) {
@@ -108,6 +110,26 @@ object Net {
             .put("stats", stats)
             .put("errors", errors)
             .toString()
+    }
+
+    /** Одна повторная попытка: мобильная сеть часто отдаёт ошибку «на секунду». */
+    private fun <T> attempt(times: Int, block: () -> T): T {
+        var lastError: Throwable? = null
+        for (index in 0 until times) {
+            try {
+                return block()
+            } catch (t: Throwable) {
+                lastError = t
+                if (index < times - 1) {
+                    try {
+                        Thread.sleep(350)
+                    } catch (ignored: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                    }
+                }
+            }
+        }
+        throw lastError ?: IllegalStateException("empty attempt")
     }
 
     private class SourceResult(
@@ -161,12 +183,34 @@ object Net {
         }
     }
 
+    /**
+     * Поиск в Audius с обходом узлов: если текущий discovery-узел лёг или
+     * отвечает ошибкой, пробуем следующий — из-за одного узла открытый поиск
+     * не должен «терять интернет».
+     */
     private fun audiusSearch(query: String): List<JSONObject> {
-        val host = audiusHost() ?: throw IllegalStateException("Audius недоступен")
-        val url = "$host/v1/tracks/search?query=${URLEncoder.encode(query, "UTF-8")}" +
-            "&app_name=XLMusic&limit=25"
-        val payload = JSONObject(fetch(url))
-        val data = payload.optJSONArray("data") ?: return emptyList()
+        val candidates = LinkedHashSet<String>()
+        audiusHost()?.let { candidates.add(it) }
+        candidates.add("https://discoveryprovider.audius.co")
+        candidates.add("https://api.audius.co/v1")
+        var lastError: Throwable? = null
+        for (host in candidates) {
+            try {
+                val url = "$host/v1/tracks/search?query=${URLEncoder.encode(query, "UTF-8")}" +
+                    "&app_name=XLMusic&limit=25"
+                val payload = JSONObject(fetch(url))
+                audiusHost = host
+                val data = payload.optJSONArray("data") ?: return emptyList()
+                return mapAudius(data, host)
+            } catch (t: Throwable) {
+                lastError = t
+                audiusHost = null
+            }
+        }
+        throw lastError ?: IllegalStateException("Audius недоступен")
+    }
+
+    private fun mapAudius(data: org.json.JSONArray, host: String): List<JSONObject> {
         val out = ArrayList<JSONObject>(data.length())
         for (i in 0 until data.length()) {
             val raw = data.optJSONObject(i) ?: continue

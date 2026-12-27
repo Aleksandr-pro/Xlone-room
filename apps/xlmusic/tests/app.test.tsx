@@ -69,4 +69,22 @@ describe('оболочка приложения', () => {
     const stored = JSON.parse(localStorage.getItem('xlmusic.library.v1') ?? '{}');
     expect(stored.tracks?.[sample.id]?.title).toBe('Тестовый трек');
   });
+
+  it('показывает тренды СНГ на главной и переключает подборку', async () => {
+    render(<App />);
+    await waitFor(() => expect(screen.getByText('В тренде СНГ')).toBeTruthy());
+    const seeds = document.querySelectorAll('.seed');
+    expect(seeds.length).toBeGreaterThan(2);
+    fireEvent.click(seeds[1]);
+    await waitFor(() => expect(document.querySelectorAll('.seed--on').length).toBe(1));
+  });
+
+  it('открывает страницу исполнителя по событию от строки трека', async () => {
+    render(<App />);
+    fireEvent(window, new CustomEvent('xl:artist', { detail: 'Демо Артист' }));
+    await waitFor(() => expect(screen.getByText('Исполнитель')).toBeTruthy());
+    expect(screen.getAllByText('Демо Артист').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByLabelText('Назад'));
+    await waitFor(() => expect(screen.queryByText('Исполнитель')).toBeNull());
+  });
 });
