@@ -90,7 +90,7 @@ pub fn link_info(input: &str) -> Option<(String, String)> {
     if source.is_empty() {
         return None;
     }
-    let id = extract_id(&lowered);
+    let id = extract_id(input);
     Some((source.to_string(), id))
 }
 
@@ -297,14 +297,27 @@ fn collect_json_tracks(value: &Value, out: &mut Vec<ParsedTrack>, depth: usize) 
             }
         }
         Value::Obj(_) => {
-            if let Some(track) = json_object_to_track(value) {
-                out.push(track);
-                return;
-            }
+            // Сначала проверяем, не контейнер ли это (плейлист/выгрузка целиком):
+            // у него тоже есть поле `name`, но треком он не является.
+            let mut recursed = false;
             for key in ["tracks", "items", "songs", "list", "entries", "data"] {
                 if let Some(inner) = value.get(key) {
-                    collect_json_tracks(inner, out, depth + 1);
+                    let has_items = match inner {
+                        Value::Arr(items) => !items.is_empty(),
+                        Value::Obj(_) => true,
+                        _ => false,
+                    };
+                    if has_items {
+                        collect_json_tracks(inner, out, depth + 1);
+                        recursed = true;
+                    }
                 }
+            }
+            if recursed {
+                return;
+            }
+            if let Some(track) = json_object_to_track(value) {
+                out.push(track);
             }
         }
         _ => {}
@@ -400,6 +413,9 @@ fn json_object_to_track(value: &Value) -> Option<ParsedTrack> {
 
 fn parse_m3u(text: &str) -> Vec<ParsedTrack> {
     let mut out: Vec<ParsedTrack> = Vec::new();
+    // Метаданные (#EXTINF) уже содержат исполнителя и название — пути файлов
+    // в этом случае лишь ссылки на аудио и дубликатами не являются.
+    let has_metadata = text.contains("#EXTINF");
     for line in text.lines() {
         let line = line.trim();
         if line.is_empty() {
@@ -423,7 +439,7 @@ fn parse_m3u(text: &str) -> Vec<ParsedTrack> {
             });
             continue;
         }
-        if line.starts_with('#') {
+        if line.starts_with('#') || has_metadata {
             continue;
         }
         // Обычная строка пути: /music/Kino - Gruppa krovi.mp3

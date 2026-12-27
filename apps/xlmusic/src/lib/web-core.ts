@@ -353,8 +353,11 @@ export function trackScore(title: string, artist: string, durationMs: number, ca
     durationMs > 0 && candidate.durationMs > 0 ? Math.min(1, Math.max(0, 1 - Math.abs(durationMs - candidate.durationMs) / 25000)) : 0.7;
   let total = 0.55 * titleScore + 0.3 * artistScore + 0.15 * durationScore;
   if (title && normalize(title) === normalize(candidate.title)) total += 0.08;
-  if (candidate.preview) total -= 0.04;
-  return Math.min(1, Math.max(0, total));
+  // Штраф превью применяем после «насыщения» до 1.0, иначе оба кандидата
+  // упираются в максимум и полный трек не выигрывает у 30-секундного.
+  const saturated = Math.min(1, Math.max(0, total));
+  const adjusted = candidate.preview ? saturated - 0.04 : saturated;
+  return Math.min(1, Math.max(0, adjusted));
 }
 
 export function matchImported(

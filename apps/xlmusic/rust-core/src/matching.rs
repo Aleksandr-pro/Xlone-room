@@ -71,11 +71,15 @@ pub fn score_candidate(
     {
         total += 0.03;
     }
-    // Короткие превью (30 с) чуть менее предпочтительны, чем полные треки.
-    if candidate.preview {
-        total -= 0.04;
-    }
-    total.clamp(0.0, 1.0)
+    // Сначала «насыщаем» до 1.0, и только потом штрафуем превью: иначе оба
+    // кандидата упираются в 1.0 и полный трек не выигрывает у 30-секундного.
+    let saturated = total.clamp(0.0, 1.0);
+    let adjusted = if candidate.preview {
+        saturated - 0.04
+    } else {
+        saturated
+    };
+    adjusted.clamp(0.0, 1.0)
 }
 
 pub fn best_match(

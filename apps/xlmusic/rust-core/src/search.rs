@@ -141,15 +141,23 @@ mod tests {
         let items = vec![
             track("1", "audius", "Only Time", "Enya"),
             track("2", "itunes", "Only Time", "Enya"),
-            track("3", "archive", "Orinoco Flow", "Enya"),
+            // Трек другого артиста с похожим названием не должен склеиться.
+            track("3", "archive", "Only Time", "The Sax Players"),
         ];
         let ranked = rank("only time", &items);
-        let only_time = ranked
-            .iter()
-            .filter(|(item, _)| item.title == "Only Time")
-            .count();
-        assert_eq!(only_time, 1);
-        assert!(ranked.iter().any(|(item, _)| item.title == "Orinoco Flow"));
+        assert_eq!(ranked.len(), 1, "дубликаты из разных каталогов склеиваются");
+        // Побеждает Audius: у него полный трек и максимальный вес источника.
+        assert_eq!(ranked[0].0.source, "audius");
+        assert_eq!(ranked[0].0.id, "1");
+
+        // Нерелевантные результаты для запроса отфильтровываются целиком.
+        let noise = vec![
+            track("1", "audius", "Only Time", "Enya"),
+            track("2", "archive", "Orinoco Flow", "Enya"),
+        ];
+        let filtered = rank("only time", &noise);
+        assert_eq!(filtered.len(), 1);
+        assert_eq!(filtered[0].0.id, "1");
     }
 
     #[test]
