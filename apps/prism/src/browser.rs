@@ -17,12 +17,15 @@
 
 use serde::Serialize;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Manager};
 
 /// Встроенный просмотрщик: мессенджер живёт в окне Prism.
 pub const EMBEDDED: &str = "embedded";
 /// Системный браузер по умолчанию.
 pub const SYSTEM_DEFAULT: &str = "default";
+/// Ссылки остаются внутри Prism: новое окно приложения, а не вкладка браузера.
+pub const IN_APP: &str = "in-app";
 
 /// Каталог профилей браузеров внутри данных приложения.
 const PROFILES_ROOT: &str = "browser-profiles";
@@ -127,14 +130,45 @@ const BRANDS: &[Brand] = &[
 
 // ----------------------------- публичный API -----------------------------
 
+/// Кэш определённых браузеров: `detect` запускает `reg.exe` несколько раз, а
+/// имена нужны на каждое открытие ссылки. Обновляется при открытии настроек и
+/// автоматически при неудаче (браузер удалвили или перенесли между запусками).
+fn cache() -> &'static Mutex<Vec<BrowserInfo>> {
+    static CACHE: OnceLock<Mutex<Vec<BrowserInfo>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+fn cached(app: &AppHandle) -> Vec<BrowserInfo> {
+    let stored = cache().lock().unwrap().clone();
+    if !stored.is_empty() {
+        return stored;
+    }
+    refresh(app)
+}
+
+/// Заново сканирует систему и обновляет кэш.
+pub fn refresh(app: &AppHandle) -> Vec<BrowserInfo> {
+    let found = detect(app);
+    *cache().lock().unwrap() = found.clone();
+    found
+}
+
 /// Список браузеров для интерфейса: встроенный просмотрщик + найденные.
+/// Всегда свежий — панель настроек открывается не на каждой клавише.
 pub fn list(app: &AppHandle) -> Vec<BrowserInfo> {
-    let mut browsers = vec![BrowserInfo {
-        id: EMBEDDED.to_string(),
-        name: "Встроенный просмотрщик Prism".to_string(),
-        path: None,
-    }];
-    browsers.extend(detect(app));
+    let mut browsers = vec![
+        BrowserInfo {
+            id: EMBEDDED.to_string(),
+            name: "Встроенный просмотрщик Prism".to_string(),
+            path: None,
+        },
+        BrowserInfo {
+            id: IN_APP.to_string(),
+            name: "Новое окно Prism (без браузера)".to_string(),
+            path: None,
+        },
+    ];
+    browsers.extend(refresh(app));
     browsers
 }
 
@@ -143,10 +177,13 @@ pub fn label(app: &AppHandle, browser_id: &str) -> String {
     if browser_id == EMBEDDED {
         return "встроенный просмотрщик".to_string();
     }
+    if browser_id == IN_APP {
+        return "окно Prism".to_string();
+    }
     if browser_id == SYSTEM_DEFAULT {
         return "системный браузер".to_string();
     }
-    detect(app)
+    cached(app)
         .into_iter()
         .find(|browser| browser.id == browser_id)
         .map(|browser| browser.name)
@@ -210,14 +247,25 @@ pub fn open_url(app: &AppHandle, browser_id: &str, url: &str) -> Result<(), Stri
 
 /// Каталог браузера: id из `list()`, `default` или `embedded`.
 fn resolve(app: &AppHandle, browser_id: &str) -> Result<PathBuf, String> {
-    if browser_id == EMBEDDED || browser_id == SYSTEM_DEFAULT {
+    if browser_id == EMBEDDED || browser_id == SYSTEM_DEFAULT || browser_id == IN_APP {
         return Err("служебный режим: путь к браузеру неизвестен".to_string());
     }
-    detect(app)
-        .into_iter()
-        .find(|browser| browser.id == browser_id)
-        .and_then(|browser| browser.path.map(PathBuf::from))
-        .ok_or_else(|| format!("браузер «{}» не найден", label(app, browser_id)))
+    let lookup = |list: Vec<BrowserInfo>| {
+        list.into_iter()
+            .find(|browser| browser.id == browser_id)
+            .and_then(|browser| browser.path.map(PathBuf::from))
+    };
+    if let Some(path) = lookup(cached(app)) {
+        return Ok(path);
+    }
+    // Кэш мог устареть: браузер установили или перенесли уже после запуска.
+    let path = lookup(refresh(app))
+        .ok_or_else(|| format!("браузер «{}» не найден", label(app, browser_id)))?;
+    if path.is_file() {
+        Ok(path)
+    } else {
+        Err(format!("браузер «{}» недоступен", label(app, browser_id)))
+    }
 }
 
 /// Каталог профиля браузера для пары (браузер, сервис).

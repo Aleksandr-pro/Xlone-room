@@ -89,7 +89,9 @@ body::before {
   border-bottom: 1px solid var(--stroke);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
   -webkit-app-region: drag;
-  backdrop-filter: blur(18px) saturate(140%);
+  /* Без backdrop-filter: под тайтлбаром только фон окна, а blur заставлял
+     композитор пересчитывать полосу при каждом кадре. */
+  contain: paint;
 }
 
 .titlebar__lead {
@@ -196,10 +198,10 @@ body::before {
   flex-direction: column;
   align-items: stretch;
   padding: 10px 0 12px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.018));
+  background: linear-gradient(180deg, rgba(21, 21, 27, 0.92), rgba(12, 12, 16, 0.86));
   border-right: 1px solid var(--stroke);
   box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.04);
-  backdrop-filter: blur(20px) saturate(150%);
+  contain: paint;
   transition: width 0.22s var(--ease), flex-basis 0.22s var(--ease);
 }
 
@@ -329,7 +331,9 @@ body.mini .sidebar {
 
 .service.active .service__glow {
   opacity: 1;
-  animation: drift 7s ease-in-out infinite alternate;
+  /* Один проход вместо бесконечного цикла: постоянное движение заставляло
+     композитор каждый кадр пересчитывать размытие. */
+  animation: drift 0.7s var(--ease) both;
 }
 
 @keyframes drift {
@@ -429,6 +433,27 @@ body.mini .service__label {
   transform: scale(0.95);
 }
 
+.tool {
+  position: relative;
+}
+
+.tool__badge {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+  color: #0a0a0e;
+  background: var(--text);
+}
+
 .tool.on {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.06));
   border-color: var(--stroke-strong);
@@ -439,6 +464,7 @@ body.mini .service__label {
 /* ------------------------------ Сцена ------------------------------ */
 
 .stage {
+  contain: paint;
   position: relative;
   flex: 1;
   min-width: 0;
@@ -474,7 +500,7 @@ body.mini .service__label {
     radial-gradient(760px 520px at 50% 30%, rgba(255, 255, 255, 0.05), transparent 70%),
     rgba(5, 5, 7, 0.72);
   backdrop-filter: blur(10px);
-  animation: fade-in 0.3s var(--ease);
+  animation: fade-in 0.18s var(--ease);
 }
 
 .welcome__card {
@@ -487,9 +513,9 @@ body.mini .service__label {
   box-shadow:
     0 34px 90px rgba(0, 0, 0, 0.62),
     inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(30px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(150%);
   text-align: center;
-  animation: rise 0.45s var(--ease);
+  animation: rise 0.24s var(--ease);
 }
 
 .welcome__logo {
@@ -600,7 +626,7 @@ body.mini .service__label {
   box-shadow:
     0 30px 80px rgba(0, 0, 0, 0.65),
     inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(28px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(150%);
   animation: rise 0.22s var(--ease);
 }
 
@@ -770,9 +796,9 @@ body.mini .service__label {
   box-shadow:
     0 30px 80px rgba(0, 0, 0, 0.55),
     inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(26px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(145%);
   text-align: center;
-  animation: rise 0.38s var(--ease);
+  animation: rise 0.22s var(--ease);
 }
 
 .browser__glyph {
@@ -891,7 +917,7 @@ body.mini .service__label {
   box-shadow:
     0 30px 80px rgba(0, 0, 0, 0.65),
     inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(28px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(150%);
   animation: rise 0.22s var(--ease);
 }
 
@@ -998,4 +1024,161 @@ body.mini .service__label {
   display: flex;
   justify-content: flex-end;
   padding: 14px 20px 18px;
+}
+
+
+/* --------------------------- Окна просмотра --------------------------- */
+
+.viewers {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  animation: fade-in 0.14s var(--ease);
+}
+
+.viewers__backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(3, 3, 5, 0.5);
+}
+
+.viewers__panel {
+  position: relative;
+  width: 460px;
+  max-width: calc(100% - 48px);
+  max-height: calc(100% - 48px);
+  overflow: auto;
+  margin: 10vh auto 0;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(26, 26, 33, 0.94), rgba(13, 13, 17, 0.94));
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow:
+    0 26px 70px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(20px) saturate(150%);
+  animation: rise 0.16s var(--ease);
+}
+
+.viewers__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 15px 18px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.viewers__head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.viewers__close {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.viewers__close:hover {
+  color: var(--text);
+  background: var(--glass);
+  border-color: var(--stroke);
+}
+
+.viewers__close svg {
+  width: 15px;
+  height: 15px;
+}
+
+.viewers__list {
+  display: grid;
+  gap: 8px;
+  padding: 14px 18px 4px;
+}
+
+.viewer-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  cursor: pointer;
+  transition: background 0.12s var(--ease), border-color 0.12s var(--ease);
+}
+
+.viewer-row:hover {
+  background: var(--glass-strong);
+  border-color: var(--stroke-strong);
+}
+
+.viewer-row__text {
+  min-width: 0;
+  flex: 1;
+}
+
+.viewer-row__title {
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.viewer-row__url {
+  font-size: 11px;
+  color: var(--muted-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.viewer-row__close {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.viewer-row__close:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.viewer-row__close svg {
+  width: 13px;
+  height: 13px;
+}
+
+.viewers__empty {
+  padding: 6px 18px 14px;
+  font-size: 12px;
+  color: var(--muted-2);
+}
+
+.viewers__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 18px 16px;
+}
+
+.viewers__hint {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted-2);
 }

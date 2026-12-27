@@ -7,6 +7,7 @@
 
 use crate::settings::{Settings, SETTINGS_FILE};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Manager};
 
@@ -17,6 +18,10 @@ struct StateInner {
     /// `%LOCALAPPDATA%\app.prism.messenger` — профиль WebView2 и каталоги
     /// профилей внешних браузеров.
     data_dir: PathBuf,
+    /// Счётчик окон просмотра: label должны быть уникальны в рамках запуска.
+    window_seq: AtomicU32,
+    /// Открытые окна просмотра, в порядке открытия.
+    windows: Mutex<Vec<String>>,
 }
 
 #[derive(Debug, Clone)]
@@ -46,6 +51,8 @@ impl AppState {
                 settings: Mutex::new(settings),
                 settings_path,
                 data_dir,
+                window_seq: AtomicU32::new(0),
+                windows: Mutex::new(Vec::new()),
             }),
         })
     }
@@ -53,6 +60,28 @@ impl AppState {
     /// Каталог локальных данных приложения (профили браузеров и WebView2).
     pub fn data_dir(&self) -> PathBuf {
         self.inner.data_dir.clone()
+    }
+
+    /// id для следующего окна просмотра (1, 2, 3, ...).
+    pub fn next_window_id(&self) -> u32 {
+        self.inner.window_seq.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    pub fn track_window(&self, label: String) {
+        let mut windows = self.inner.windows.lock().unwrap();
+        if !windows.contains(&label) {
+            windows.push(label);
+        }
+    }
+
+    pub fn untrack_window(&self, label: &str) {
+        let mut windows = self.inner.windows.lock().unwrap();
+        windows.retain(|current| current != label);
+    }
+
+    /// Метки открытых окон просмотра.
+    pub fn windows(&self) -> Vec<String> {
+        self.inner.windows.lock().unwrap().clone()
     }
 
     /// Возвращает копию текущих настроек.

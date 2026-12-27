@@ -213,7 +213,8 @@ capabilities. Prism явно выдаёт разрешения только в `
 webview не получают `withGlobalTauri`.
 
 Команды списка: `get_state`, `get_browsers`, `set_messenger_browser`,
-`set_links_browser`, `set_startup`, `retry_browser`, `welcome_done`,
+`set_links_browser`, `set_startup`, `retry_browser`, `get_viewers`,
+`focus_viewer`, `close_viewer`, `close_viewers`, `welcome_done`,
 `switch_service`, `set_mini`, `set_always_on_top`, `reload_service`,
 `reset_session`, `set_stage_enabled`, `focus_stage`, `minimize`,
 `toggle_maximize`, `close_app`, `quit_app`.
@@ -229,6 +230,7 @@ webview не получают `withGlobalTauri`.
 | `prism:top` | `{value}` | «поверх всех окон» |
 | `prism:status` | `{message}` | строка состояния в тайтлбаре |
 | `prism:external` | `{service, browser, opened, error}` | мессенджер открыт (или нет) вне окна Prism |
+| `prism:viewer` | `{label, title, url, open}` | окно просмотра открылось или закрылось |
 | `prism:hotkey` | `{action}` | глобальная горячая клавиша |
 | `prism:welcome` | — | экран первого запуска |
 
@@ -267,7 +269,7 @@ webview не получают `withGlobalTauri`.
   "active_service": "whatsapp",
   "startup": "last",
   "messenger_browser": "embedded",
-  "links_browser": "default",
+  "links_browser": "in-app",
   "mini": false,
   "always_on_top": false,
   "welcome_seen": true,
@@ -284,7 +286,7 @@ webview не получают `withGlobalTauri`.
 | :--- | :--- | :--- |
 | `startup` | `last`, `whatsapp`, `telegram` | какой мессенджер показывать на старте |
 | `messenger_browser` | `embedded` или id браузера | внутри Prism (webview) или окно браузера `--app=` |
-| `links_browser` | `default` или id браузера | чем открывать ссылки из чатов |
+| `links_browser` | `in-app`, `default` или id браузера | чем открывать ссылки: окно Prism (по умолчанию), системный браузер или выбранный |
 
 Значения меняются из панели настроек (шестерёнка) и применяются сразу, без
 перезапуска: `set_messenger_browser` сохраняет выбор и вызывает
@@ -316,6 +318,48 @@ webview не получают `withGlobalTauri`.
 Наивная реализация с `Mutex<Settings>` внутри `#[derive(Clone)]` дала бы две
 независимые копии: `Resized` записывал бы устаревший снапшот и на диске
 откатывались `active_service` и `welcome_seen`.
+
+## 7.5 Скорость: что именно ускорено
+
+Задержка воспринимается в трёх местах — старт, переключение, отзыв интерфейса.
+Против каждого своё средство.
+
+**Старт.** Порядок в `setup` такой: окно (скрытое) → webview интерфейса →
+обработчики → webview мессенджеров (все на локальной `blank.html`) → показ окна
+→ загрузка адресов. Два тяжёлых SPA, стартующие до первого кадра, — главный
+источник долгой загрузки, поэтому адрес второго мессенджера ставится отдельной
+ниткой через 600 мс после показа окна (`defer_inactive_loads`), а первый — сразу
+в `activate_service`. Проверка `url().scheme() == "https"` не даёт загрузить
+сервис дважды, если пользователь переключился раньше.
+
+Ранний `window.show()` возможен благодаря тому, что служебная страница тёмная и
+совпадает с `--bg-0`: вспышки светлого прямоугольника нет даже в момент, когда
+webview ещё не спрятаны.
+
+**Переключение.** `activate_service` не пересоздаёт webview, а меняет
+`show`/`hide` и геометрию, затем вызывает `set_focus()`: печатать можно сразу,
+без первого клика по окну. Флаг `.focused(false)` при создании дочерних webview
+нужен, чтобы стартующая страница не отобрала фокус у панели интерфейса.
+
+**Отзыв интерфейса.** `services::PERF_ARGS` передаётся во все webview
+одинаково — WebView2 создаёт браузерную среду по аргументам первого вызова,
+расхождение молча игнорируется. Флаги решают две задачи: не дадут Chromium
+считать скрытое окно невидимым (`CalculateNativeWinOcclusion`) и глушат
+траттлинг фоновых таймеров — иначе счётчики непрочитанного опаздывают; и
+переносят композитинг стекла на GPU. `background_throttling` для этого не
+используется: на Windows он не реализован.
+
+**Окна просмотра.** Ссылка из чата больше не уводит во вкладку браузера:
+`viewer::open` поднимает окно самого Prism на том же `data_directory`, поэтому
+сессия мессенджера работает и внутри него. Создание окна обязательно уводится в
+`tauri::async_runtime::spawn` — на Windows `WebviewWindowBuilder::build()` из
+синхронного обработчика или команды блокирует приложение (известная проблема
+WebView2). Предел в восемь окон — защита от сценария «накликали двадцать окон».
+
+**Кэш браузеров.** `browser::detect` запускает `reg.exe` несколько раз, а имя
+браузера нужно на каждое открытие ссылки. Список лежит в `OnceLock<Mutex<..>>`:
+обновляется при открытии настроек и автоматически при неудачном запуске, так что
+установленный после старта браузер всё равно находится.
 
 ## 8.1 Feature-флаги Tauri
 

@@ -9,6 +9,7 @@ use crate::browser;
 use crate::layout;
 use crate::services::{self, BoolUpdate, ExternalUpdate, ServiceUpdate, StatusUpdate};
 use crate::settings::{self, Settings};
+use crate::viewer;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, Window};
 
@@ -92,8 +93,11 @@ pub fn activate_service(app: &AppHandle, state: &AppState, service_id: &str) -> 
             continue;
         }
         if webview.label() == service.id {
+            ensure_loaded(&webview, service);
             layout::apply_webview_bounds(&webview, &window, mini)?;
             webview.show().map_err(|error| error.to_string())?;
+            // Фокус сразу уходит в страницу: можно печатать без первого клика.
+            let _ = webview.set_focus();
             found = true;
         } else {
             let _ = webview.hide();
@@ -144,12 +148,39 @@ fn open_in_browser(
     Ok(())
 }
 
-/// True, если браузер можно выбрать: он найден в системе или это служебное
-/// значение (`embedded` / `default`).
-fn browser_available(app: &AppHandle, id: &str) -> bool {
-    id == browser::EMBEDDED
-        || id == browser::SYSTEM_DEFAULT
-        || browser::detect(app).iter().any(|info| info.id == id)
+/// Грузит сервис, если webview ещё стоит на служебной странице.
+///
+/// Неактивные мессенджеры стартуют локальной `blank.html` и уходят на сайт
+/// позже (см. `defer_inactive_loads` в `main.rs`), но переключиться или
+/// перезагрузить сервис можно и до этого момента.
+fn ensure_loaded(webview: &tauri::Webview, service: &'static services::Service) {
+    let loaded = webview
+        .url()
+        .map(|current| current.scheme() == "https")
+        .unwrap_or(false);
+    if loaded {
+        return;
+    }
+    if let Ok(url) = service.url.parse::<tauri::Url>() {
+        let _ = webview.navigate(url);
+    }
+}
+
+/// Реальный браузер из списка найденных (без служебных значений).
+fn real_browser(app: &AppHandle, id: &str) -> bool {
+    browser::list(app)
+        .iter()
+        .any(|info| info.id == id && info.path.is_some())
+}
+
+/// Чем можно открывать мессенджер: webview внутри Prism или реальный браузер.
+fn messenger_available(app: &AppHandle, id: &str) -> bool {
+    id == browser::EMBEDDED || real_browser(app, id)
+}
+
+/// Чем можно открывать ссылки: окно приложения, системный браузер или реальный.
+fn links_available(app: &AppHandle, id: &str) -> bool {
+    id == browser::IN_APP || id == browser::SYSTEM_DEFAULT || real_browser(app, id)
 }
 
 // ---------------- Команды, доступные из интерфейса ----------------
@@ -244,6 +275,9 @@ pub fn reload_service(
     let service_id = service.unwrap_or_else(|| state.read().active_service.clone());
     let window = main_window(&app)?;
     let webview = find_webview(&window, &service_id).ok_or("Сервис не найден")?;
+    if let Some(service) = services::by_id(&service_id) {
+        ensure_loaded(&webview, service);
+    }
     webview.reload().map_err(|error| error.to_string())?;
     let _ = window.emit(
         "prism:status",
@@ -384,7 +418,7 @@ pub fn set_messenger_browser(
     state: State<'_, AppState>,
     browser_id: String,
 ) -> Result<(), String> {
-    if !browser_available(&app, &browser_id) {
+    if !messenger_available(&app, &browser_id) {
         return Err(format!("Браузер «{browser_id}» не найден"));
     }
     let (welcome_seen, active) = {
@@ -416,7 +450,7 @@ pub fn set_links_browser(
     state: State<'_, AppState>,
     browser_id: String,
 ) -> Result<(), String> {
-    if !browser_available(&app, &browser_id) {
+    if !links_available(&app, &browser_id) {
         return Err(format!("Браузер «{browser_id}» не найден"));
     }
     state.update(|settings| settings.links_browser = browser_id.clone());
@@ -449,4 +483,39 @@ pub fn retry_browser(app: AppHandle, state: State<'_, AppState>) -> Result<(), S
     }
     let active = state.read().active_service.clone();
     activate_service(&app, &state, &active)
+}
+
+// ---------------- Команды окон просмотра ----------------
+
+/// Открытые окна просмотра (ссылки, которые держит Prism).
+#[tauri::command]
+pub fn get_viewers(app: AppHandle) -> Vec<viewer::ViewerInfo> {
+    viewer::list(&app)
+}
+
+/// Показывает окно и забирает фокус в него.
+#[tauri::command]
+pub fn focus_viewer(app: AppHandle, label: String) -> Result<(), String> {
+    viewer::focus(&app, &label)
+}
+
+/// Закрывает одно окно.
+#[tauri::command]
+pub fn close_viewer(app: AppHandle, label: String) -> Result<(), String> {
+    viewer::close(&app, &label)
+}
+
+/// Закрывает сразу все окна просмотра; возвращает число закрытых.
+#[tauri::command]
+pub fn close_viewers(app: AppHandle) -> usize {
+    let closed = viewer::close_all(&app);
+    if closed > 0 {
+        let _ = app.emit(
+            "prism:status",
+            StatusUpdate {
+                message: format!("Закрыто окон: {closed}"),
+            },
+        );
+    }
+    closed
 }

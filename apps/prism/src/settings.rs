@@ -63,7 +63,8 @@ pub struct Settings {
     /// Чем открывать мессенджер: `embedded` (webview внутри Prism) или id
     /// браузера из `browser::list()`.
     pub messenger_browser: String,
-    /// Чем открывать ссылки из чатов: `default` (системный) или id браузера.
+    /// Чем открывать ссылки из чатов: `in-app` (окно Prism — по умолчанию),
+    /// `default` (системный браузер) или id конкретного браузера.
     pub links_browser: String,
     /// Компактная боковая панель (иконки без подписей).
     pub mini: bool,
@@ -89,7 +90,7 @@ impl Default for Settings {
             active_service: DEFAULT_SERVICE.to_string(),
             startup: STARTUP_LAST.to_string(),
             messenger_browser: crate::browser::EMBEDDED.to_string(),
-            links_browser: crate::browser::SYSTEM_DEFAULT.to_string(),
+            links_browser: crate::browser::IN_APP.to_string(),
             mini: false,
             always_on_top: false,
             welcome_seen: false,

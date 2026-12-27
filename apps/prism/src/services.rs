@@ -14,6 +14,32 @@ use serde::{Deserialize, Serialize};
 pub const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
      (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
+/// Флаги Chromium для WebView2. Одинаковые для всех webview приложения —
+/// включая окна просмотра: WebView2 создаёт браузерную среду по аргументам
+/// первого вызова, и расхождение молча игнорируется остальными окнами.
+///
+/// Что и зачем:
+/// * `CalculateNativeWinOcclusion` — без этого Chromium считает перекрытое или
+///   скрытое окно невидимым, останавливает отрисовку и урезает таймеры, из-за
+///   чего счётчики непрочитанного начинают опаздывать;
+/// * `--disable-renderer-backgrounding`, `--disable-background-timer-throttling`,
+///   `--disable-backgrounding-occluded-windows` — фоновый мессенджер остаётся
+///   живым: сообщения и бейджи обновляются сразу, а не «когда вспомнят»;
+/// * `--enable-gpu-rasterization`, `--ignore-gpu-blocklist`,
+///   `--enable-accelerated-2d-canvas`, `--enable-zero-copy` — стекло композится
+///   на GPU, интерфейс отзывчивее на слабом железе;
+/// * `Translate` — balloons переводчика в окне приложения не нужны.
+pub const PERF_ARGS: &str = concat!(
+    "--disable-features=CalculateNativeWinOcclusion,Translate",
+    " --disable-renderer-backgrounding",
+    " --disable-background-timer-throttling",
+    " --disable-backgrounding-occluded-windows",
+    " --enable-gpu-rasterization",
+    " --ignore-gpu-blocklist",
+    " --enable-accelerated-2d-canvas",
+    " --enable-zero-copy",
+);
+
 /// Описание одного сервиса.
 pub struct Service {
     /// Стабильный идентификатор (он же label дочернего webview).

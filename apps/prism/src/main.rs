@@ -22,6 +22,7 @@ mod layout;
 mod services;
 mod settings;
 mod tray;
+mod viewer;
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -65,6 +66,10 @@ fn main() {
             commands::set_links_browser,
             commands::set_startup,
             commands::retry_browser,
+            commands::get_viewers,
+            commands::focus_viewer,
+            commands::close_viewer,
+            commands::close_viewers,
             commands::welcome_done,
             commands::switch_service,
             commands::set_mini,
@@ -90,22 +95,32 @@ fn main() {
                 .app_local_data_dir()
                 .map_err(|error| error.to_string())?;
 
-            let window = build_main_window(&handle, &settings)?;
-            create_ui_webview(&window, &data_dir)?;
-            create_service_webviews(&window, &data_dir, &handle);
-            setup_window_events(&handle, &window);
+            let startup = settings.startup_service().to_string();
+            drop(settings);
 
-            if settings.welcome_seen {
-                // Стартуем с того, что выбрано в настройках: с последнего
-                // сервиса или сразу с WhatsApp/Telegram.
-                let startup = settings.startup_service().to_string();
+            // Порядок запуска подчинён одному правилу: окно с интерфейсом должно
+            // появиться до того, как начнётся тяжёлая работа. Поэтому сначала
+            // стеклянная панель, её события и показ окна, и только потом
+            // webview мессенджеров, трей и клавиши.
+            let window = build_main_window(&handle, &state.read())?;
+            create_ui_webview(&window, &data_dir)?;
+            setup_window_events(&handle, &window);
+            let _ = window.show();
+
+            create_service_webviews(&window, &data_dir, &handle);
+
+            if state.read().welcome_seen {
                 commands::activate_service(&handle, &state, &startup)?;
             } else {
-                // Первый запуск: мессенджеры уже грузятся в фоне, а экран
-                // знакомства рисуется в родительском окне и должен быть виден.
+                // Первый запуск: экран знакомства рисуется в родительском окне и
+                // должен быть виден, поэтому мессенджеры прячем до «Начать работу».
                 hide_service_webviews(&window);
                 let _ = window.emit("prism:welcome", ());
             }
+
+            // Второй мессенджер грузится после первой отрисовки: старт быстрее,
+            // а переключение всё равно остаётся мгновенным.
+            defer_inactive_loads(&handle, &startup);
 
             tray::setup(&handle)?;
 
@@ -115,9 +130,6 @@ fn main() {
             let conflicts = register_hotkeys(&handle);
             state.set_hotkey_conflicts(conflicts);
 
-            // Окно показываем в последнюю очередь — без белой вспышки и без
-            // промежуточных размеров при восстановлении геометрии.
-            let _ = window.show();
             let _ = window.set_focus();
 
             Ok(())
@@ -141,6 +153,10 @@ fn context() -> tauri::Context {
         "set_links_browser",
         "set_startup",
         "retry_browser",
+        "get_viewers",
+        "focus_viewer",
+        "close_viewer",
+        "close_viewers",
         "welcome_done",
         "switch_service",
         "set_mini",
@@ -301,6 +317,7 @@ fn build_main_window(app: &AppHandle, saved: &settings::Settings) -> Result<Wind
 fn create_ui_webview(window: &Window, data_dir: &Path) -> Result<(), String> {
     let builder = WebviewBuilder::new(commands::MAIN_WINDOW, WebviewUrl::App("index.html".into()))
         .data_directory(data_dir.to_path_buf())
+        .additional_browser_args(services::PERF_ARGS)
         .auto_resize();
 
     let size = window.inner_size().map_err(|error| error.to_string())?;
@@ -335,46 +352,72 @@ fn create_service_webviews(window: &Window, data_dir: &Path, app: &AppHandle) {
         let title_counts = unread_counts.clone();
         let nav_hosts = allowed_hosts.clone();
         let link_app = app.clone();
+        let nav_app = app.clone();
 
-        let builder = WebviewBuilder::new(
-            service.id,
-            WebviewUrl::External(service.url.parse().expect("валидный URL сервиса")),
-        )
-        .data_directory(data_dir.to_path_buf())
-        .user_agent(service.user_agent)
-        // Без этого Windows перехватывает брос файла окном, и HTML5 drag&drop
-        // в страницах не срабатывает: фотографии и документы нельзя перетащить
-        // прямо в чат.
-        .disable_drag_drop_handler()
-        .on_page_load(move |_webview, payload| {
-            let loading = matches!(payload.event(), PageLoadEvent::Started);
-            let _ = load_window.emit(
-                "prism:loading",
-                LoadUpdate {
-                    service: load_service.clone(),
-                    loading,
-                },
-            );
-        })
-        .on_document_title_changed(move |_webview, title| {
-            let unread = services::unread_from_title(&title);
-            let _ = title_window.emit(
-                "prism:title",
-                TitleUpdate {
-                    service: title_service.clone(),
-                    title,
-                    unread,
-                },
-            );
-            handle_unread(&title_app, &title_counts, &title_service, unread);
-        })
-        .on_navigation(move |url| host_allowed(url.host_str().unwrap_or(""), &nav_hosts))
-        // Ссылки из чатов открываются в обычном браузере: приложение
-        // остаётся чистым «оконным приёмником», а сессия не разлогинивается.
-        .on_new_window(move |url, _features| {
-            open_in_browser(&link_app, url.as_str());
-            NewWindowResponse::Deny
-        });
+        // Стартуем локальной тёмной страницей, а не сайтом. Два тяжёлых SPA,
+        // загружающиеся до появления окна, — главная причина долгого старта;
+        // адрес webview получают позже: активный — сразу в `activate_service`,
+        // второй — из `defer_inactive_loads`. Плюс так нет вспышки светлого
+        // прямоугольника, пока окно ещё не показало приветствие.
+        let builder = WebviewBuilder::new(service.id, WebviewUrl::App("blank.html".into()))
+            .data_directory(data_dir.to_path_buf())
+            .user_agent(service.user_agent)
+            .additional_browser_args(services::PERF_ARGS)
+            // Не отбираем фокус у панели интерфейса: клавиши и поля поиска
+            // работают сразу после старта, а не после клика по окну.
+            .focused(false)
+            // Без этого Windows перехватывает брос файла окном, и HTML5 drag&drop
+            // в страницах не срабатывает: фотографии и документы нельзя перетащить
+            // прямо в чат.
+            .disable_drag_drop_handler()
+            .on_page_load(move |_webview, payload| {
+                let loading = matches!(payload.event(), PageLoadEvent::Started);
+                let _ = load_window.emit(
+                    "prism:loading",
+                    LoadUpdate {
+                        service: load_service.clone(),
+                        loading,
+                    },
+                );
+            })
+            .on_document_title_changed(move |_webview, title| {
+                let unread = services::unread_from_title(&title);
+                let _ = title_window.emit(
+                    "prism:title",
+                    TitleUpdate {
+                        service: title_service.clone(),
+                        title,
+                        unread,
+                    },
+                );
+                handle_unread(&title_app, &title_counts, &title_service, unread);
+            })
+            .on_navigation(move |url| {
+                let host = url.host_str().unwrap_or("");
+                // Служебная страница приложения (blank.html) — не ссылка.
+                if host == "localhost" || host.ends_with(".localhost") {
+                    return true;
+                }
+                if host_allowed(host, &nav_hosts) {
+                    return true;
+                }
+                // Чужой домен: не выбрасываем пользователя во вкладку браузера,
+                // а открываем окно самого Prism.
+                let app = nav_app.clone();
+                let url = url.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(error) = viewer::open(&app, url, "") {
+                        eprintln!("[prism] {error}");
+                    }
+                });
+                false
+            })
+            // Ссылки из чатов открываются в обычном браузере: приложение
+            // остаётся чистым «оконным приёмником», а сессия не разлогинивается.
+            .on_new_window(move |url, _features| {
+                open_in_browser(&link_app, url.as_str());
+                NewWindowResponse::Deny
+            });
 
         if let Err(error) = window.add_child(
             builder,
@@ -469,15 +512,86 @@ fn host_allowed(host: &str, allowed: &[String]) -> bool {
         .any(|allowed_host| host == allowed_host || host.ends_with(&format!(".{allowed_host}")))
 }
 
-/// Открывает ссылку в браузере из настройки `links_browser`.
+/// Открывает ссылку туда, что выбрано в `links_browser`.
 ///
-/// «Системный по умолчанию» — особое значение: его выбирает сам Windows через
-/// ассоциации протоколов, поэтому запускаем не exe, а `start`.
+/// Значение по умолчанию — `in-app`: окно самого Prism, чтобы из приложения не
+/// приходилось выходить во вкладку. `default` — системный браузер (Windows
+/// выбирает его сам через ассоциации протоколов), плюс можно указать любой
+/// найденный браузер.
 fn open_in_browser(app: &AppHandle, url: &str) {
-    let browser_id = app.state::<AppState>().read().links_browser;
-    if let Err(error) = browser::open_url(app, &browser_id, url) {
-        eprintln!("[prism] {error}");
+    let links_browser = app.state::<AppState>().read().links_browser;
+    if links_browser == browser::IN_APP {
+        let Ok(parsed) = url.parse::<tauri::Url>() else {
+            return;
+        };
+        // Создание окна из обработчика WebView2 на Windows блокирует приложение
+        // (известная проблема wry/WebView2), поэтому уводим его в асинк-рантайм:
+        // обработчик сразу возвращается, окно появляется на нитке рантайма.
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Err(error) = viewer::open(&app, parsed, "") {
+                let _ = app.emit(
+                    "prism:status",
+                    services::StatusUpdate {
+                        message: error.to_string(),
+                    },
+                );
+            }
+        });
+        return;
     }
+    if let Err(error) = browser::open_url(app, &links_browser, url) {
+        // Причина видна не только в консоли: иначе клик по ссылке выглядел бы
+        // как молчаливый отказ.
+        let _ = app.emit(
+            "prism:status",
+            services::StatusUpdate {
+                message: error.to_string(),
+            },
+        );
+    }
+}
+
+/// Грузит второй мессенджер после первой отрисовки.
+///
+/// Нитка, а не `async`, потому что WebView2 сам разводит по потокам: `navigate`
+/// уходит в событийный цикл окна. Задержка нужна, чтобы тяжёлый старт второго
+/// SPA не встал в один момент с появлением окна.
+fn defer_inactive_loads(app: &AppHandle, startup: &str) {
+    let app = app.clone();
+    let skip = startup.to_string();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(600));
+        let Some(window) = app.get_window(commands::MAIN_WINDOW) else {
+            return;
+        };
+        for service in SERVICES {
+            if service.id == skip {
+                continue;
+            }
+            let Some(webview) = window.get_webview(service.id) else {
+                continue;
+            };
+            // Если страница уже ушла на https — трогать не нужно (например,
+            // пользователь уже переключился на этот сервис).
+            let loaded = webview
+                .url()
+                .map(|current| current.scheme() == "https")
+                .unwrap_or(false);
+            if loaded {
+                continue;
+            }
+            let Ok(url) = service.url.parse::<tauri::Url>() else {
+                continue;
+            };
+            if let Err(error) = webview.navigate(url) {
+                eprintln!(
+                    "[prism] не удалось отложенно загрузить '{}': {error}",
+                    service.id
+                );
+            }
+        }
+    });
 }
 
 // ------------------------- События окна -------------------------
@@ -522,7 +636,7 @@ fn relayout(window: &Window, state: &AppState) {
 fn save_bounds(window: &Window, state: &AppState, last_save: &Arc<Mutex<Instant>>) {
     {
         let mut last = last_save.lock().unwrap();
-        if last.elapsed() < Duration::from_millis(600) {
+        if last.elapsed() < Duration::from_millis(250) {
             return;
         }
         *last = Instant::now();
