@@ -258,7 +258,7 @@ export async function httpGet(url: string): Promise<string> {
   return response.text();
 }
 
-/** POST нативной оболочкой: нужен для обмена ключей на токен (Spotify). */
+/** POST нативной оболочкой: нужен для запросов, где нужен заголовок Content-Type. */
 export async function httpPostJson(url: string, body: string, headers: Record<string, string> = {}): Promise<string> {
   if (window.AndroidBridge && hasAsyncBridge()) {
     const parsed = JSON.parse(
@@ -396,10 +396,8 @@ export function availableSources(): string[] {
 export type SearchMode = 'open';
 
 /**
- * Чем искать: если подключён хотя бы один музыкальный сервис — ищем только
- * через него (VK / Яндекс Музыка / Spotify). Если ключей нет, Яндекс Музыка
- * всё равно работает гостем — это тоже режим сервиса. Открытые каталоги
- * подключаются только когда сервисы не ответили вообще.
+ * Чем искать: по умолчанию — каталоги полных треков (SoundCloud и SeFon).
+ * Выбор пользователя в настройках уважается, если источник доступен.
  */
 export function searchSources(enabled: string[] = []): string[] {
   const available = new Set(availableSources());
@@ -705,10 +703,9 @@ async function runSearch(
 }
 
 /**
- * Поиск: сначала музыкальные сервисы (VK / Яндекс Музыка / Spotify —
- * включая гостевой Яндекс без ключа), и только если они не дали ни одного
- * трека, подключаются открытые каталоги. Так «фиговые» каталоги больше не
- * подменяют сервисы, но поиск всё равно не остаётся пустым.
+ * Поиск: сначала SoundCloud и SeFon — каталоги полных треков, и только если
+ * они не дали ни одного трека, подключаются Audius и Archive. Так поиск не
+ * остаётся пустым, но и не подменяется каталогами без нужды.
  */
 export async function searchTracks(
   query: string,

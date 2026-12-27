@@ -10,9 +10,9 @@ export interface Track {
   durationMs: number;
   artworkUrl: string;
   streamUrl: string;
-  /** Ссылка на трек в исходном сервисе: Spotify, Яндекс Музыка, VK. */
+  /** Ссылка на трек в каталоге (SoundCloud, SeFon, Audius, Archive). */
   externalUrl?: string;
-  /** id альбома сервиса — нужен для прямого потока Яндекс Музыки. */
+  /** id альбома каталога — запасной ключ для разрешения потока. */
   albumId?: string;
   preview: boolean;
   year: number;
