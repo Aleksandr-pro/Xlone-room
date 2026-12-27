@@ -23,11 +23,15 @@ pub fn sidebar_width(mini: bool) -> f64 {
 }
 
 /// Возвращает позицию и размер области контента в логических пикселях.
+///
+/// `dpi::LogicalPosition`/`LogicalSize` — структуры с параметром типа
+/// (`<P: Pixel>`), в позиции типа его нужно указывать явно: в выражениях вроде
+/// `LogicalPosition::new(..)` параметр выводится сам.
 pub fn content_bounds(
     inner_width: f64,
     inner_height: f64,
     mini: bool,
-) -> (LogicalPosition, LogicalSize) {
+) -> (LogicalPosition<f64>, LogicalSize<f64>) {
     let x = sidebar_width(mini);
     let y = TITLEBAR_HEIGHT;
     let width = (inner_width - x).max(64.0);

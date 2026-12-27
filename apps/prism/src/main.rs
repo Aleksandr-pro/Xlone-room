@@ -482,7 +482,8 @@ fn setup_window_events(app: &AppHandle, window: &Window) {
             }
             WindowEvent::Moved(_) => save_bounds(&win, &state, &last_save),
             // Закрытие окна не завершает приложение — прячем его в трей.
-            WindowEvent::CloseRequested { api } => {
+            // variant помечен non_exhaustive — нужен `..`
+            WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
                 let _ = win.hide();
             }
