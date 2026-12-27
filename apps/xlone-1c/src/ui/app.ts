@@ -7,7 +7,8 @@ import {
   addCategory, addField, addItem, applyDemoData, applyMovement, blankItemDraft,
   categoryById, computeStats, createEmptyState, defaultFilter, defaultSettings, deleteCategory, deleteField,
   deleteItem, distinctBrands, duplicateItem, exportBackupJson, exportCsv,
-  filterItems, genBarcode, importBackupJson, importCsv, itemById, loadState, saveState, undoLastMovement,
+  addClient, clientById, deleteClient, filterItems, findClientByName, genBarcode,
+  importBackupJson, importCsv, itemById, loadState, resolveClient, saveState, undoLastMovement, updateClient,
   updateCategory, updateField, updateItem, validateItem,
 } from '../core/store';
 import type { ItemDraft, ItemFilter } from '../core/store';
@@ -35,6 +36,7 @@ type ModalState =
   | { kind: 'categoryEdit'; categoryId?: string }
   | { kind: 'filter' }
   | { kind: 'update' }
+  | { kind: 'clientEdit'; clientId?: string }
   | null;
 
 const RELEASES_URL = 'https://github.com/Aleksandr-pro/Xlone-room/releases/download/xlone1c-v1.0.10/XLONE-1C.apk';
@@ -215,7 +217,7 @@ function homeHtml(): string {
       <div class="stat-card"><div class="k">Позиций</div><div class="v">${stats.skuCount}</div><div class="hint">избранных: ${stats.favCount}</div></div>
       <div class="stat-card accent"><div class="k">Единиц на складе</div><div class="v">${fmtQty(stats.totalUnits)}</div><div class="hint">всех товаров суммарно</div></div>
       <div class="stat-card"><div class="k">Сумма по закупке</div><div class="v">${state.settings.hidePrices ? '•••' : fmtMoney(stats.buyTotal, cur)}</div><div class="hint">затраты на товар</div></div>
-      <div class="stat-card good"><div class="k">Сумма по продаже</div><div class="v">${state.settings.hidePrices ? '•••' : fmtMoney(stats.sellTotal, cur)}</div><div class="hint">потенциальная прибыль: ${state.settings.hidePrices ? '•••' : fmtMoney(stats.profitTotal, cur)}</div></div>
+      <div class="stat-card good"><div class="k">Сумма по продаже</div><div class="v">${state.settings.hidePrices ? '•••' : fmtMoney(stats.sellTotal, cur)}</div><div class="hint">потенциальная прибыль: ${state.settings.hidePrices ? '•••' : fmtMoney(stats.profitTotal, cur)}${state.settings.discountsEnabled && stats.discountTotal > 0 ? ` • скидок дадено: ${state.settings.hidePrices ? '•••' : fmtMoney(stats.discountTotal, cur)}` : ''}</div></div>
     </div>
 
     <div class="btnrow" style="margin-bottom:14px">
@@ -336,6 +338,7 @@ function movementRowHtml(m: import('../core/types').Movement): string {
     <div class="grow">
       <div class="n">${esc(m.itemName)}</div>
       <div class="m">${labels[m.type] ?? m.type}${m.reason ? ` • ${esc(m.reason)}` : ''} • осталось ${fmtQty(m.qtyAfter)} ${esc(m.unit)}</div>
+      ${m.discountAmount && m.discountAmount > 0 ? `<div class="m">${icon('badge-percent', 13)} Скидка −${money(m.discountAmount)}${m.discountPct ? ` (${fmtQty(m.discountPct)}%)` : ''}${m.clientName ? ` • ${esc(m.clientName)}` : ''}</div>` : (m.clientName ? `<div class="m">${icon('users', 13)} ${esc(m.clientName)}</div>` : '')}
       ${m.note ? `<div class="m">${esc(m.note)}</div>` : ''}
     </div>
     <div class="delta ${m.qtyDelta >= 0 ? 'pos' : 'neg'}">${deltaTxt}</div>
@@ -640,6 +643,7 @@ function saveEditor(): void {
 
 function settingsHtml(): string {
   const s = state.settings;
+  const salesByClient = new Map(computeStats(state).byClient.map((x) => [x.clientId ?? `name:${x.clientName}`, x]));
   const switchHtml = (action: string, on: boolean, title: string, desc: string) => `
     <div class="set-row"><div class="lbl"><div class="t">${title}</div><div class="d">${desc}</div></div>
     <button class="switch ${on ? 'on' : ''}" data-action="${action}" data-on="${on}"></button></div>`;
@@ -697,6 +701,7 @@ function settingsHtml(): string {
       ${switchHtml('set-toggle-photos', s.photosEnabled, 'Фото товаров', 'Блок фото в карточке товара и миниатюры в каталоге. Сами фотографии при этом не удаляются.')}
       ${switchHtml('set-toggle-fav', s.favoritesEnabled, 'Избранное', 'Звёздочки у товаров и быстрый фильтр «Избранное» в каталоге.')}
       ${switchHtml('set-toggle-movtab', s.movementsTab, 'Вкладка «Движения»', 'Журнал приходов и расходов внизу экрана. История пишется всегда — вкладку можно просто спрятать.')}
+      ${switchHtml('set-toggle-discounts', s.discountsEnabled, 'Скидки и клиенты', 'Скидка в % или суммой при продаже и база постоянных покупателей с личной скидкой каждому.')}
     </div>
 
     <div class="divider-label">Поля товара — настройка под любые товары</div>
@@ -740,6 +745,21 @@ function settingsHtml(): string {
         </div>`).join('')}
     </div>
 
+    ${s.discountsEnabled ? `
+    <div class="divider-label">Клиенты — постоянные покупатели</div>
+    <div class="card">
+      <p class="hint-text" style="margin-top:0">Кому делаете скидки. Личная скидка клиента подставится сама при продаже (можно поправить на месте). Продажи и скидки по каждому покупателю считаются автоматически по журналу движений.</p>
+      <button class="btn primary block" data-action="client-add" style="margin-bottom:10px">${icon('plus', 18)} Новый клиент</button>
+      ${(state.clients ?? []).length ? (state.clients ?? []).map((c) => {
+        const cs = salesByClient.get(c.id) ?? salesByClient.get(`name:${c.name}`);
+        return `<div class="set-row">
+          <div class="lbl"><div class="t"><span class="inline-ic">${icon('users', 16)}</span> ${esc(c.name)}</div>
+          <div class="d">${esc(c.phone || 'без телефона')} • скидка ${fmtQty(c.discountPct)}% • продаж: ${cs?.sales ?? 0} • куплено на ${money(cs?.revenue ?? 0)} • скидок дадено: ${money(cs?.discountTotal ?? 0)}</div></div>
+          <button class="small-btn" data-action="client-edit" data-id="${c.id}" aria-label="Изменить клиента">${icon('pencil', 16)}</button>
+          <button class="small-btn danger" data-action="client-delete" data-id="${c.id}" aria-label="Удалить клиента">${icon('trash', 16)}</button>
+        </div>`;
+      }).join('') : '<div class="hint-text">Клиентов пока нет. Добавьте первого кнопкой выше — или просто укажите имя при продаже, оно запишется сюда само.</div>'}
+    </div>` : ''}
     <div class="divider-label">Данные: экспорт, бэкап, импорт</div>
     <div class="card">
       <div class="btnrow" style="margin-bottom:8px">
@@ -801,6 +821,24 @@ function modalHtml(): string {
       <div class="actions"><button class="btn" data-action="modal-close">Отмена</button>
       <button class="btn primary" data-action="prompt-ok">Готово</button></div></div></div>`;
   }
+  if (m.kind === 'clientEdit') {
+    const c = m.clientId ? clientById(state, m.clientId) : undefined;
+    return `<div class="overlay"><div class="sheet"><div class="grab"></div>
+      <h3 class="sheet-title">${icon('users', 19)} ${c ? 'Постоянный покупатель' : 'Новый клиент'}</h3>
+      <label class="flabel" for="cl-name">Имя / название *</label>
+      <input id="cl-name" type="text" value="${esc(c?.name ?? '')}" placeholder="Например, Нурлан — сантехник" />
+      <label class="flabel" for="cl-phone">Телефон</label>
+      <input id="cl-phone" type="tel" value="${esc(c?.phone ?? '')}" placeholder="+7 ..." />
+      <label class="flabel" for="cl-discount">Личная скидка по умолчанию, %</label>
+      <input id="cl-discount" type="number" inputmode="decimal" step="any" min="0" max="100" value="${c?.discountPct || ''}" placeholder="0 — без скидки" />
+      <div class="hint-text">Подставится в продажу автоматически, когда выберете этого клиента. В самой продаже скидку всегда можно изменить.</div>
+      <label class="flabel" for="cl-note">Заметка</label>
+      <input id="cl-note" type="text" value="${esc(c?.note ?? '')}" placeholder="Необязательно" />
+      <div class="actions">
+        <button class="btn" data-action="modal-close">Отмена</button>
+        <button class="btn primary" data-action="client-save" data-id="${c?.id ?? ''}">${icon('check', 16)} Сохранить</button>
+      </div></div></div>`;
+  }
   if (m.kind === 'update') {
     if (!pendingUpdate) return '';
     const notes = pendingUpdate.body.replace(/[#>*`]/g, '').trim().slice(0, 700);
@@ -840,6 +878,19 @@ function modalHtml(): string {
         <button data-action="mov-pack" data-mult="2">+2 кор.</button>
         <button data-action="mov-pack" data-mult="5">+5 кор.</button>
         <button data-action="mov-pack" data-mult="10">+10 кор.</button>
+      </div>` : ''}
+      ${m.type === 'out' && state.settings.discountsEnabled ? `
+      <div class="discount-box">
+        <div class="flabel" style="margin-top:0">${icon('percent', 15)} Скидка покупателю (необязательно)</div>
+        <div class="two-col">
+          <div><label class="flabel" style="margin-top:0" for="mov-discount-pct">Скидка, %</label><input id="mov-discount-pct" type="number" inputmode="decimal" step="any" min="0" max="100" placeholder="0" /></div>
+          <div><label class="flabel" style="margin-top:0" for="mov-discount-amt">или сумма, ${esc(state.settings.currency)}</label><input id="mov-discount-amt" type="number" inputmode="decimal" step="any" min="0" placeholder="0" /></div>
+        </div>
+        <div class="hint-text" id="mov-discount-hint">${discountHintHtml(item, 1, 0)}</div>
+        <label class="flabel" for="mov-client">Клиент — кому продаётся</label>
+        <input id="mov-client" type="text" list="client-list" placeholder="Начните вводить имя постоянного покупателя" autocomplete="off" />
+        <datalist id="client-list">${(state.clients ?? []).map((c) => `<option value="${esc(c.name)}">${esc(c.phone)}${c.discountPct ? ` • скидка ${fmtQty(c.discountPct)}%` : ''}</option>`).join('')}</datalist>
+        <div class="hint-text">Выберите постоянного покупателя из списка — подставится его личная скидка (можно поправить на месте). Новое имя само запишется в клиенты.</div>
       </div>` : ''}
       <label class="flabel" for="mov-reason">Причина</label>
       <input id="mov-reason" type="text" list="mov-reasons" placeholder="Например, поставка от Itap" />
@@ -1054,6 +1105,48 @@ function startUpdateInstall(withBackup: boolean): void {
   render();
 }
 
+function readDiscountInputs(): { pct: number; amount: number; hasAmount: boolean } {
+  const pctEl = rootEl?.querySelector<HTMLInputElement>('#mov-discount-pct');
+  const amtEl = rootEl?.querySelector<HTMLInputElement>('#mov-discount-amt');
+  const amtRaw = amtEl?.value.trim() ?? '';
+  return {
+    pct: Number(pctEl?.value ?? 0) || 0,
+    amount: Number(amtRaw) || 0,
+    hasAmount: amtRaw !== '',
+  };
+}
+
+function discountHintHtml(item: Item, qtyAbs: number, pct: number, amount?: number): string {
+  if (!(item.priceSell > 0)) {
+    return 'Цена продажи не задана — укажите её в карточке товара, и скидка посчитается от неё.';
+  }
+  const base = qtyAbs * item.priceSell;
+  const amt = amount !== undefined ? Math.min(Math.max(0, amount), base) : (base * Math.max(0, pct)) / 100;
+  const pctShown = amount !== undefined && base > 0 ? (amt / base) * 100 : pct;
+  if (amt > 0) {
+    return `По прайсу: <b>${money(base)}</b> • скидка <b>−${money(amt)}</b> (${fmtQty(pctShown)}%) • к оплате: <b>${money(base - amt)}</b>`;
+  }
+  return `По прайсу: <b>${money(base)}</b> (${money(item.priceSell)} × ${fmtQty(qtyAbs)} ${esc(item.unit)})`;
+}
+
+function updateDiscountHint(): void {
+  const hint = rootEl?.querySelector('#mov-discount-hint');
+  const m = modal;
+  if (!hint || !m || m.kind !== 'movement') return;
+  const item = itemById(state, m.itemId);
+  if (!item) return;
+  const clientEl = rootEl?.querySelector<HTMLInputElement>('#mov-client');
+  const pctEl = rootEl?.querySelector<HTMLInputElement>('#mov-discount-pct');
+  const cname = clientEl?.value.trim() ?? '';
+  const cli = cname ? findClientByName(state, cname) : undefined;
+  if (cli && cli.discountPct > 0 && pctEl && !(Number(pctEl.value) > 0)) {
+    pctEl.value = String(cli.discountPct);
+  }
+  const qty = Math.abs(Number(rootEl?.querySelector<HTMLInputElement>('#mov-qty')?.value ?? 0) || 0);
+  const d = readDiscountInputs();
+  hint.innerHTML = discountHintHtml(item, qty, d.pct, d.hasAmount ? d.amount : undefined);
+}
+
 function doBackup(): void {
   saveFileToDevice(`xlone1c-backup-${stampNow()}.json`, exportBackupJson(state), 'application/json');
   showToast('Бэкап сохранён. Импорт — в Настройки → Данные.');
@@ -1212,10 +1305,29 @@ function onClick(ev: MouseEvent): void {
         showToast(`Нельзя списать больше, чем на складе: ${fmtQty(item.qty)} ${item.unit}. Включите «Разрешать остаток в минус» в настройках, если так задумано.`);
         break;
       }
+      const dIn = readDiscountInputs();
+      const clientNameRaw = rootEl?.querySelector<HTMLInputElement>('#mov-client')?.value.trim() ?? '';
+      let clientId: string | undefined;
+      let clientName: string | undefined;
+      let discountPct = dIn.pct;
+      if (type === 'out' && state.settings.discountsEnabled) {
+        const cli = clientNameRaw ? resolveClient(state, clientNameRaw) : null;
+        if (cli) {
+          clientId = cli.id;
+          clientName = cli.name;
+          if (!(discountPct > 0) && !dIn.hasAmount && cli.discountPct > 0) discountPct = cli.discountPct;
+        }
+      }
       const mv = applyMovement(state, id, {
         type, qty,
         reason: rootEl?.querySelector<HTMLInputElement>('#mov-reason')?.value ?? '',
         note: rootEl?.querySelector<HTMLInputElement>('#mov-note')?.value ?? '',
+        ...(type === 'out' && state.settings.discountsEnabled ? {
+          discountPct,
+          discountAmount: dIn.hasAmount ? dIn.amount : undefined,
+          clientId,
+          clientName,
+        } : {}),
       });
       persist();
       const wasEditor = view === 'editor';
@@ -1225,7 +1337,7 @@ function onClick(ev: MouseEvent): void {
         if (editor.draft) editor.draft.qty = item?.qty ?? editor.draft.qty;
       }
       render();
-      showToast(mv ? `${mv.itemName}: ${mv.qtyDelta > 0 ? '+' : ''}${fmtQty(mv.qtyDelta)} ${mv.unit} • осталось ${fmtQty(mv.qtyAfter)}` : 'Не получилось');
+      showToast(mv ? `${mv.itemName}: ${mv.qtyDelta > 0 ? '+' : ''}${fmtQty(mv.qtyDelta)} ${mv.unit} • осталось ${fmtQty(mv.qtyAfter)}${mv.discountAmount && mv.discountAmount > 0 ? ` • скидка −${money(mv.discountAmount)}${mv.clientName ? ` (${mv.clientName})` : ''}` : ''}` : 'Не получилось');
       break;
     }
     case 'undo-movement': {
@@ -1398,6 +1510,37 @@ function onClick(ev: MouseEvent): void {
       state.settings.movementsTab = btn.dataset.on !== 'true';
       if (!state.settings.movementsTab && view === 'movements') view = 'home';
       persist(); render(); break;
+    case 'set-toggle-discounts':
+      state.settings.discountsEnabled = btn.dataset.on !== 'true'; persist(); render(); break;
+    case 'client-add':
+      modal = { kind: 'clientEdit' }; render(); break;
+    case 'client-edit':
+      modal = { kind: 'clientEdit', clientId: id }; render(); break;
+    case 'client-save': {
+      const cname = rootEl?.querySelector<HTMLInputElement>('#cl-name')?.value.trim() ?? '';
+      if (!cname) { showToast('Укажите имя клиента'); break; }
+      const cpatch = {
+        name: cname,
+        phone: rootEl?.querySelector<HTMLInputElement>('#cl-phone')?.value ?? '',
+        discountPct: Number(rootEl?.querySelector<HTMLInputElement>('#cl-discount')?.value ?? 0) || 0,
+        note: rootEl?.querySelector<HTMLInputElement>('#cl-note')?.value ?? '',
+      };
+      if (id) updateClient(state, id, cpatch); else addClient(state, cpatch);
+      modal = null; persist(); render(); showToast('Клиент сохранён');
+      break;
+    }
+    case 'client-delete': {
+      const c = clientById(state, id);
+      if (!c) break;
+      const doDelClient = () => {
+        deleteClient(state, id);
+        persist(); render();
+        showToast('Клиент удалён. Прошлые продажи останутся в истории с его именем.');
+      };
+      if (state.settings.confirmDelete) openConfirm('Удалить клиента?', `«${c.name}» исчезнет из списка постоянных покупателей. История его продаж и скидок в журнале движений сохранится.`, 'Удалить', doDelClient);
+      else doDelClient();
+      break;
+    }
     case 'set-toggle-autobarcode':
       state.settings.autoBarcode = btn.dataset.on !== 'true'; persist(); render(); break;
     case 'set-toggle-negstock':
@@ -1607,6 +1750,10 @@ function onInput(ev: Event): void {
   if (t.id.startsWith('dyn-') && t.id.endsWith('-hint') === false) {
     const hint = rootEl?.querySelector(`#${CSS.escape(t.id)}-hint`);
     if (hint) hint.innerHTML = diameterHint(t.value);
+    return;
+  }
+  if (t.id === 'mov-qty' || t.id === 'mov-discount-pct' || t.id === 'mov-discount-amt' || t.id === 'mov-client') {
+    updateDiscountHint();
     return;
   }
   if (t.id === 'f-buy' || t.id === 'f-sell') {

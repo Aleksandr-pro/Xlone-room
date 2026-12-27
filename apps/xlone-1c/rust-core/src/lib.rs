@@ -28,5 +28,6 @@ pub use csv::{export_csv, import_csv, parse_csv};
 pub use inventory::{CategoryStats, Inventory, ItemFilter, Stats, StockLevelFilter};
 pub use json_backup::{from_json, to_json};
 pub use model::{
-    Category, FieldDef, FieldType, FieldValue, Item, Movement, MovementType, Settings, SortKey,
+    Category, Client, FieldDef, FieldType, FieldValue, Item, Movement, MovementType, Settings,
+    SortKey,
 };

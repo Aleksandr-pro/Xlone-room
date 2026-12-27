@@ -2,7 +2,7 @@
 // Все операции чистые: принимают AppState, возвращают новый/обновлённый.
 // Хранение — только локально (localStorage на телефоне), сеть не нужна.
 
-import type { AppState, Category, FieldDef, Item, Movement, MovementType, Settings, SortKey } from './types';
+import type { AppState, Category, FieldDef, Item, Movement, MovementType, Settings, SortKey, Client } from './types';
 import { STATE_VERSION, STORAGE_KEY, uid } from './types';
 import { marginPct, roundMoney, stockStatus } from './calc';
 import { defaultFields } from './fields';
@@ -38,6 +38,7 @@ export function defaultSettings(): Settings {
     autoBarcode: false,
     allowNegativeStock: false,
     autoCheckUpdates: true,
+    discountsEnabled: true,
   };
 }
 
@@ -56,6 +57,7 @@ export function createEmptyState(withDemo = false): AppState {
     fields: defaultFields(),
     items: [],
     movements: [],
+    clients: [],
     settings: defaultSettings(),
   };
   if (withDemo) applyDemoData(state);
@@ -187,6 +189,66 @@ export function validateItem(state: AppState, draft: ItemDraft, selfId?: string)
   return errors;
 }
 
+// ---------- Клиенты (постоянные покупатели) ----------
+
+export function clientById(state: AppState, id: string): Client | undefined {
+  return (state.clients ?? []).find((c) => c.id === id);
+}
+
+export function findClientByName(state: AppState, name: string): Client | undefined {
+  const n = name.trim().toLowerCase();
+  if (!n) return undefined;
+  return (state.clients ?? []).find((c) => c.name.trim().toLowerCase() === n);
+}
+
+/** Найти клиента по имени или создать нового (имя записано при продаже). */
+export function resolveClient(state: AppState, name: string): Client | null {
+  const clean = name.trim();
+  if (!clean) return null;
+  if (!Array.isArray(state.clients)) state.clients = [];
+  const found = findClientByName(state, clean);
+  if (found) return found;
+  const client: Client = {
+    id: uid('cli'), name: clean, phone: '', discountPct: 0, note: '', createdAt: Date.now(),
+  };
+  state.clients.push(client);
+  return client;
+}
+
+export function addClient(
+  state: AppState,
+  input: { name: string; phone?: string; discountPct?: number; note?: string },
+): Client {
+  if (!Array.isArray(state.clients)) state.clients = [];
+  const client: Client = {
+    id: uid('cli'),
+    name: input.name.trim(),
+    phone: (input.phone ?? '').trim(),
+    discountPct: Math.max(0, Math.min(100, input.discountPct ?? 0)),
+    note: (input.note ?? '').trim(),
+    createdAt: Date.now(),
+  };
+  state.clients.push(client);
+  return client;
+}
+
+export function updateClient(
+  state: AppState,
+  id: string,
+  patch: Partial<Omit<Client, 'id' | 'createdAt'>>,
+): void {
+  const c = clientById(state, id);
+  if (!c) return;
+  if (patch.name !== undefined) c.name = patch.name.trim();
+  if (patch.phone !== undefined) c.phone = patch.phone.trim();
+  if (patch.discountPct !== undefined) c.discountPct = Math.max(0, Math.min(100, patch.discountPct));
+  if (patch.note !== undefined) c.note = patch.note.trim();
+}
+
+export function deleteClient(state: AppState, id: string): void {
+  state.clients = (state.clients ?? []).filter((c) => c.id !== id);
+}
+
 // ---------- Движения склада ----------
 
 export interface MovementInput {
@@ -194,6 +256,12 @@ export interface MovementInput {
   qty: number; // для in/out/writeoff — положительное количество; для adjust — новый остаток
   reason?: string;
   note?: string;
+  /** скидка покупателю, % от цены продажи (только для out) */
+  discountPct?: number;
+  /** скидка суммой в валюте склада; если задана — приоритетнее процента */
+  discountAmount?: number;
+  clientId?: string;
+  clientName?: string;
 }
 
 /**
@@ -216,6 +284,22 @@ export function applyMovement(state: AppState, itemId: string, input: MovementIn
     delta = item.qty - before;
   }
   item.updatedAt = Date.now();
+  // --- Скидка покупателю: только продажи (out). База — фактическое кол-во × цена продажи.
+  let discountPct = 0;
+  let discountAmount = 0;
+  if (input.type === 'out') {
+    const base = Math.abs(delta) * Math.max(0, item.priceSell);
+    const pctIn = Math.max(0, Math.min(100, input.discountPct ?? 0));
+    if (input.discountAmount !== undefined && input.discountAmount > 0) {
+      discountAmount = Math.min(input.discountAmount, base);
+    } else if (pctIn > 0 && base > 0) {
+      discountAmount = (base * pctIn) / 100;
+    }
+    discountAmount = Math.round(discountAmount * 100) / 100;
+    discountPct = base > 0 && discountAmount > 0
+      ? Math.round((discountAmount / base) * 10000) / 100
+      : pctIn;
+  }
   const mv: Movement = {
     id: uid('mov'),
     itemId: item.id,
@@ -227,6 +311,10 @@ export function applyMovement(state: AppState, itemId: string, input: MovementIn
     reason: input.reason?.trim() ?? '',
     note: input.note?.trim() ?? '',
     date: Date.now(),
+    priceSell: Math.max(0, item.priceSell),
+    ...(discountAmount > 0 ? { discountPct, discountAmount } : {}),
+    ...(input.clientId ? { clientId: input.clientId } : {}),
+    ...(input.clientName ? { clientName: input.clientName } : {}),
   };
   state.movements.unshift(mv);
   return mv;
@@ -318,6 +406,12 @@ export interface Stats {
   outCount: number;
   favCount: number;
   byCategory: Array<{ category: Category | undefined; count: number; units: number; sellTotal: number }>;
+  /** выручка по продажам (out) по снимкам цен, уже за вычетом скидок */
+  revenueTotal: number;
+  /** сумма предоставленных скидок за всё время */
+  discountTotal: number;
+  /** продажи по клиентам, сортировка по выручке */
+  byClient: Array<{ clientId?: string; clientName: string; sales: number; revenue: number; discountTotal: number }>;
 }
 
 export function computeStats(state: AppState): Stats {
@@ -337,6 +431,23 @@ export function computeStats(state: AppState): Stats {
     row.count++; row.units += item.qty; row.sellTotal += item.qty * item.priceSell;
     catMap.set(key, row);
   }
+  let revenueTotal = 0, discountTotal = 0;
+  const clientMap = new Map<string, Stats['byClient'][number]>();
+  for (const m of state.movements) {
+    if (m.type !== 'out') continue;
+    const base = Math.abs(m.qtyDelta) * Math.max(0, m.priceSell ?? 0);
+    const disc = Math.max(0, m.discountAmount ?? 0);
+    revenueTotal += base - disc;
+    discountTotal += disc;
+    if (m.clientName) {
+      const key = m.clientId ?? `name:${m.clientName}`;
+      const row = clientMap.get(key) ?? { clientId: m.clientId, clientName: m.clientName, sales: 0, revenue: 0, discountTotal: 0 };
+      row.sales++;
+      row.revenue += base - disc;
+      row.discountTotal += disc;
+      clientMap.set(key, row);
+    }
+  }
   return {
     skuCount: active.length,
     totalUnits: Math.round(totalUnits * 1000) / 1000,
@@ -345,6 +456,11 @@ export function computeStats(state: AppState): Stats {
     profitTotal: roundMoney(sellTotal - buyTotal),
     lowCount, outCount, favCount,
     byCategory: [...catMap.values()].sort((a, b) => b.sellTotal - a.sellTotal),
+    revenueTotal: roundMoney(revenueTotal),
+    discountTotal: roundMoney(discountTotal),
+    byClient: [...clientMap.values()]
+      .map((r) => ({ ...r, revenue: roundMoney(r.revenue), discountTotal: roundMoney(r.discountTotal) }))
+      .sort((a, b) => b.revenue - a.revenue),
   };
 }
 
@@ -477,6 +593,7 @@ export function importBackupJson(text: string): AppState {
   state.version = STATE_VERSION;
   state.movements = Array.isArray(state.movements) ? state.movements : [];
   state.settings = { ...defaultSettings(), ...(state.settings ?? {}) };
+  state.clients = Array.isArray(state.clients) ? state.clients : [];
   return state;
 }
 
@@ -498,6 +615,7 @@ export function loadState(): AppState | null {
     const parsed = JSON.parse(raw) as AppState;
     if (!Array.isArray(parsed.items)) return null;
     parsed.settings = { ...defaultSettings(), ...(parsed.settings ?? {}) };
+    parsed.clients = Array.isArray(parsed.clients) ? parsed.clients : [];
     return parsed;
   } catch {
     return null;
@@ -507,6 +625,11 @@ export function loadState(): AppState | null {
 // ---------- Демо-данные ----------
 
 export function applyDemoData(state: AppState): void {
+  if (!Array.isArray(state.clients)) state.clients = [];
+  if (state.clients.length === 0) {
+    addClient(state, { name: 'Нурлан — сантехник', phone: '+7 701 555-01-23', discountPct: 5, note: 'Постоянный покупатель, берёт мелочёвку каждую неделю' });
+    addClient(state, { name: 'Прораб ЖК «Акжол»', phone: '+7 702 555-04-56', discountPct: 10, note: 'Объекты, забирает объёмы' });
+  }
   const catId = (namePart: string) =>
     state.categories.find((c) => c.name.includes(namePart))?.id ?? state.categories[0]?.id ?? '';
   const fieldId = (labelPart: string) =>

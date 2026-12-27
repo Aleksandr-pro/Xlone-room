@@ -3,7 +3,8 @@
 
 use crate::calc::{round_money, stock_status, StockLevel};
 use crate::model::{
-    Category, FieldDef, FieldType, FieldValue, Item, Movement, MovementType, Settings, SortKey,
+    Category, Client, FieldDef, FieldType, FieldValue, Item, Movement, MovementType, Settings,
+    SortKey,
 };
 
 #[derive(Debug, Clone, Default)]
@@ -12,6 +13,7 @@ pub struct Inventory {
     pub fields: Vec<FieldDef>,
     pub items: Vec<Item>,
     pub movements: Vec<Movement>,
+    pub clients: Vec<Client>,
     pub settings: Settings,
     next_id: u64,
 }
@@ -80,6 +82,7 @@ impl Inventory {
             fields: Vec::new(),
             items: Vec::new(),
             movements: Vec::new(),
+            clients: Vec::new(),
             settings: Settings::default(),
             next_id: 1,
         }
@@ -317,9 +320,27 @@ impl Inventory {
         note: &str,
         date_ms: i64,
     ) -> Option<Movement> {
-        let (before, unit, item_name) = {
+        self.apply_movement_full(item_id, movement_type, qty, reason, note, date_ms, 0.0, None, "", "")
+    }
+
+    /// Движение со скидкой покупателю. Скидка применяется только к Out (продажам):
+    /// сумма (если задана и > 0) приоритетнее процента, итог клампится к сумме продажи.
+    pub fn apply_movement_full(
+        &mut self,
+        item_id: &str,
+        movement_type: MovementType,
+        qty: f64,
+        reason: &str,
+        note: &str,
+        date_ms: i64,
+        discount_pct: f64,
+        discount_amount: Option<f64>,
+        client_id: &str,
+        client_name: &str,
+    ) -> Option<Movement> {
+        let (before, unit, item_name, price_sell) = {
             let item = self.item_by_id(item_id)?;
-            (item.qty, item.unit.clone(), item.name.clone())
+            (item.qty, item.unit.clone(), item.name.clone(), item.price_sell.max(0.0))
         };
         let allow_negative = self.settings.allow_negative_stock;
         let after = match movement_type {
@@ -337,6 +358,26 @@ impl Inventory {
             item.qty = after;
             item.updated_ms = date_ms;
         }
+        let mut disc_pct = 0.0f64;
+        let mut disc_amount = 0.0f64;
+        if movement_type == MovementType::Out {
+            let base = delta.abs() * price_sell;
+            let pct_in = discount_pct.clamp(0.0, 100.0);
+            if let Some(amt) = discount_amount {
+                if amt > 0.0 {
+                    disc_amount = amt.min(base);
+                }
+            }
+            if disc_amount <= 0.0 && pct_in > 0.0 && base > 0.0 {
+                disc_amount = base * pct_in / 100.0;
+            }
+            disc_amount = (disc_amount * 100.0).round() / 100.0;
+            disc_pct = if base > 0.0 && disc_amount > 0.0 {
+                ((disc_amount / base) * 10000.0).round() / 100.0
+            } else {
+                pct_in
+            };
+        }
         let mv = Movement {
             id: self.fresh_id("mov"),
             item_id: item_id.to_string(),
@@ -348,6 +389,11 @@ impl Inventory {
             reason: reason.trim().to_string(),
             note: note.trim().to_string(),
             date_ms,
+            price_sell,
+            discount_pct: disc_pct,
+            discount_amount: disc_amount,
+            client_id: client_id.to_string(),
+            client_name: client_name.to_string(),
         };
         self.movements.insert(0, mv.clone());
         Some(mv)

@@ -33,7 +33,10 @@ import LayoutGrid from 'lucide/dist/esm/icons/layout-grid.mjs';
 import Lightbulb from 'lucide/dist/esm/icons/lightbulb.mjs';
 import List from 'lucide/dist/esm/icons/list.mjs';
 import MapPin from 'lucide/dist/esm/icons/map-pin.mjs';
+import BadgePercent from 'lucide/dist/esm/icons/badge-percent.mjs';
 import Package from 'lucide/dist/esm/icons/package.mjs';
+import Percent from 'lucide/dist/esm/icons/percent.mjs';
+import Users from 'lucide/dist/esm/icons/users.mjs';
 import PackageMinus from 'lucide/dist/esm/icons/package-minus.mjs';
 import PackageOpen from 'lucide/dist/esm/icons/package-open.mjs';
 import PackageCheck from 'lucide/dist/esm/icons/package-check.mjs';
@@ -95,7 +98,9 @@ const REGISTRY: Record<string, IconNode> = {
   lightbulb: Lightbulb as IconNode,
   list: List as IconNode,
   'map-pin': MapPin as IconNode,
+  'badge-percent': BadgePercent as IconNode,
   package: Package as IconNode,
+  percent: Percent as IconNode,
   'package-check': PackageCheck as IconNode,
   'package-minus': PackageMinus as IconNode,
   'package-open': PackageOpen as IconNode,
@@ -121,6 +126,7 @@ const REGISTRY: Record<string, IconNode> = {
   upload: Upload as IconNode,
   warehouse: Warehouse as IconNode,
   wrench: Wrench as IconNode,
+  users: Users as IconNode,
   x: X as IconNode,
 };
 

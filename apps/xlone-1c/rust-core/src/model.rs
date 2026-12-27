@@ -265,6 +265,21 @@ pub struct Movement {
     pub reason: String,
     pub note: String,
     pub date_ms: i64,
+    pub price_sell: f64,
+    pub discount_pct: f64,
+    pub discount_amount: f64,
+    pub client_id: String,
+    pub client_name: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Client {
+    pub id: String,
+    pub name: String,
+    pub phone: String,
+    pub discount_pct: f64,
+    pub note: String,
+    pub created_at_ms: i64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -286,6 +301,7 @@ pub struct Settings {
     pub auto_barcode: bool,
     pub allow_negative_stock: bool,
     pub auto_check_updates: bool,
+    pub discounts_enabled: bool,
 }
 
 impl Default for Settings {
@@ -307,6 +323,7 @@ impl Default for Settings {
             auto_barcode: false,
             allow_negative_stock: false,
             auto_check_updates: true,
+            discounts_enabled: true,
         }
     }
 }

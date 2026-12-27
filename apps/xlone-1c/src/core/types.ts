@@ -69,6 +69,16 @@ export interface Item {
 
 export type MovementType = 'in' | 'out' | 'adjust' | 'writeoff';
 
+export interface Client {
+  id: string;
+  name: string;
+  phone: string;
+  /** личная скидка по умолчанию, % */
+  discountPct: number;
+  note: string;
+  createdAt: number;
+}
+
 export interface Movement {
   id: string;
   itemId: string;
@@ -81,6 +91,15 @@ export interface Movement {
   reason: string;
   note: string;
   date: number;
+  /** цена продажи на момент движения (снимок для выручки и скидок) */
+  priceSell?: number;
+  /** скидка в %, только продажи (out) */
+  discountPct?: number;
+  /** сумма скидки в валюте склада */
+  discountAmount?: number;
+  clientId?: string;
+  /** имя покупателя — снимок на момент продажи (кому сделана скидка) */
+  clientName?: string;
 }
 
 export interface Settings {
@@ -104,6 +123,7 @@ export interface Settings {
   autoBarcode: boolean; // генерировать штрихкод при создании товара
   allowNegativeStock: boolean; // разрешать остаток ниже нуля
   autoCheckUpdates: boolean; // проверять обновления при входе
+  discountsEnabled: boolean; // скидки при продаже и база клиентов
 }
 
 export type SortKey = 'name' | 'priceAsc' | 'priceDesc' | 'qtyAsc' | 'qtyDesc' | 'updated' | 'created';
@@ -114,6 +134,7 @@ export interface AppState {
   fields: FieldDef[];
   items: Item[];
   movements: Movement[];
+  clients: Client[];
   settings: Settings;
 }
 

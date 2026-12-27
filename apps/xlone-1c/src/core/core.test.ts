@@ -4,9 +4,9 @@ import {
   packBreakdown, packLabel, parseDiameter, sellFromMarkup, stockStatus,
 } from './calc';
 import {
-  addItem, applyMovement, blankItemDraft, computeStats, createEmptyState,
-  defaultFilter, defaultSettings, deleteField, exportBackupJson, exportCsv, filterItems, genBarcode,
-  importBackupJson, importCsv, undoLastMovement, validateItem,
+  addClient, addItem, applyMovement, blankItemDraft, computeStats, createEmptyState,
+  defaultFilter, defaultSettings, deleteClient, deleteField, exportBackupJson, exportCsv, filterItems, genBarcode,
+  importBackupJson, importCsv, resolveClient, undoLastMovement, validateItem,
 } from './store';
 import { fieldsForItem, FIELD_LIBRARY } from './fields';
 import { compareVersions, isNewerTag, parseTagVersion } from './updates';
@@ -234,5 +234,100 @@ describe('обновления: сравнение версий релизов',
     expect(isNewerTag('xlone1c-v1.0.9', 'xlone1c-v1.0.5')).toBe(true);
     expect(isNewerTag('xlone1c-v1.0.5', 'xlone1c-v1.0.5')).toBe(false);
     expect(isNewerTag('xlone1c-v1.0.3', 'xlone1c-v1.0.5')).toBe(false);
+  });
+});
+
+describe('скидки и клиенты', () => {
+  function saleState() {
+    const s = createEmptyState(false);
+    const item = addItem(s, { ...blankItemDraft(s.categories[0].id), name: 'Кран 3/4', qty: 10, unit: 'шт', priceBuy: 430, priceSell: 620 });
+    return { s, item };
+  }
+
+  it('скидка в процентах считается от цены продажи × количество', () => {
+    const { s, item } = saleState();
+    const mv = applyMovement(s, item.id, { type: 'out', qty: 2, discountPct: 10 });
+    expect(mv?.discountAmount).toBe(124);
+    expect(mv?.discountPct).toBe(10);
+    expect(mv?.priceSell).toBe(620);
+  });
+
+  it('скидка суммой имеет приоритет, процент пересчитывается', () => {
+    const { s, item } = saleState();
+    const mv = applyMovement(s, item.id, { type: 'out', qty: 1, discountAmount: 62 });
+    expect(mv?.discountAmount).toBe(62);
+    expect(mv?.discountPct).toBe(10);
+  });
+
+  it('скидка не может превысить сумму продажи', () => {
+    const { s, item } = saleState();
+    const mv = applyMovement(s, item.id, { type: 'out', qty: 1, discountPct: 100, discountAmount: 99999 });
+    expect(mv?.discountAmount).toBe(620);
+  });
+
+  it('скидка только для продаж: на приходе игнорируется', () => {
+    const { s, item } = saleState();
+    const mv = applyMovement(s, item.id, { type: 'in', qty: 1, discountPct: 50 });
+    expect(mv?.discountAmount).toBeUndefined();
+  });
+
+  it('resolveClient создаёт и находит по имени без учёта регистра', () => {
+    const { s } = saleState();
+    const a = resolveClient(s, 'Нурлан');
+    const b = resolveClient(s, '  нурлан ');
+    expect(a?.id).toBe(b?.id);
+    expect(s.clients.length).toBe(1);
+    expect(resolveClient(s, '   ')).toBeNull();
+  });
+
+  it('статистика: выручка, скидки и раскладка по клиентам', () => {
+    const { s, item } = saleState();
+    const cli = resolveClient(s, 'Нурлан')!;
+    applyMovement(s, item.id, { type: 'out', qty: 2, discountPct: 10, clientId: cli.id, clientName: cli.name });
+    applyMovement(s, item.id, { type: 'out', qty: 1 });
+    const st = computeStats(s);
+    expect(st.discountTotal).toBe(124);
+    expect(st.revenueTotal).toBe(1240 - 124 + 620);
+    expect(st.byClient.length).toBe(1);
+    expect(st.byClient[0].clientName).toBe('Нурлан');
+    expect(st.byClient[0].discountTotal).toBe(124);
+    expect(st.byClient[0].sales).toBe(1);
+  });
+
+  it('удаление клиента не трогает историю продаж', () => {
+    const { s, item } = saleState();
+    const cli = addClient(s, { name: 'Асан', discountPct: 5 });
+    applyMovement(s, item.id, { type: 'out', qty: 1, discountPct: 5, clientId: cli.id, clientName: cli.name });
+    deleteClient(s, cli.id);
+    expect(s.clients.length).toBe(0);
+    expect(s.movements[0].clientName).toBe('Асан');
+    expect(computeStats(s).discountTotal).toBe(31);
+    expect(computeStats(s).byClient[0].clientName).toBe('Асан');
+  });
+
+  it('бэкап JSON сохраняет клиентов, скидки и настройку модуля', () => {
+    const { s, item } = saleState();
+    const cli = addClient(s, { name: 'Нурлан', phone: '+7 701', discountPct: 7 });
+    applyMovement(s, item.id, { type: 'out', qty: 1, discountPct: 7, clientId: cli.id, clientName: cli.name });
+    s.settings.discountsEnabled = false;
+    const restored = importBackupJson(exportBackupJson(s));
+    expect(restored.clients.length).toBe(1);
+    expect(restored.clients[0].discountPct).toBe(7);
+    expect(restored.movements[0].discountAmount).toBeCloseTo(43.4, 2);
+    expect(restored.settings.discountsEnabled).toBe(false);
+  });
+
+  it('старый бэкап без клиентов загружается с пустым списком и дефолтами', () => {
+    const { s } = saleState();
+    const raw = JSON.parse(exportBackupJson(s));
+    delete raw.state.clients;
+    delete raw.state.settings.discountsEnabled;
+    const restored = importBackupJson(JSON.stringify(raw));
+    expect(restored.clients).toEqual([]);
+    expect(restored.settings.discountsEnabled).toBe(true);
+  });
+
+  it('дефолт модуля скидок включён', () => {
+    expect(defaultSettings().discountsEnabled).toBe(true);
   });
 });

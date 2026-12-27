@@ -298,3 +298,29 @@ fn allow_negative_stock_setting() {
         .unwrap();
     assert_eq!(inv2.item_by_id(&id2).unwrap().qty, -958.0);
 }
+
+#[test]
+fn movement_with_discount_and_client() {
+    let (mut inv, item) = sample();
+    let id = item.id.clone();
+    // 2 шт × 620 ₸ × 10% = 124 ₸ скидки постоянному клиенту.
+    let mv = inv
+        .apply_movement_full(&id, MovementType::Out, 2.0, "Продажа", "", 7000, 10.0, None, "cli1", "Нурлан")
+        .unwrap();
+    assert_eq!(mv.discount_pct, 10.0);
+    assert_eq!(mv.discount_amount, 124.0);
+    assert_eq!(mv.price_sell, 620.0);
+    assert_eq!(mv.client_id, "cli1");
+    assert_eq!(mv.client_name, "Нурлан");
+    assert_eq!(inv.item_by_id(&id).unwrap().qty, 39.0);
+    // Скидка суммой приоритетнее процента и клампится к сумме продажи (1 × 620).
+    let mv2 = inv
+        .apply_movement_full(&id, MovementType::Out, 1.0, "Продажа", "", 8000, 50.0, Some(99999.0), "", "")
+        .unwrap();
+    assert_eq!(mv2.discount_amount, 620.0);
+    // На приходе скидка игнорируется.
+    let mv3 = inv
+        .apply_movement_full(&id, MovementType::In, 5.0, "Поставка", "", 9000, 50.0, None, "", "")
+        .unwrap();
+    assert_eq!(mv3.discount_amount, 0.0);
+}

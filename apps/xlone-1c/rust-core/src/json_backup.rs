@@ -4,7 +4,8 @@
 
 use crate::inventory::Inventory;
 use crate::model::{
-    Category, FieldDef, FieldType, FieldValue, Item, Movement, MovementType, Settings, SortKey,
+    Category, Client, FieldDef, FieldType, FieldValue, Item, Movement, MovementType, Settings,
+    SortKey,
 };
 use std::collections::BTreeMap;
 
@@ -142,7 +143,7 @@ pub fn to_json(inv: &Inventory) -> String {
         .iter()
         .map(|m| {
             format!(
-                "{{\"id\":{},\"itemId\":{},\"itemName\":{},\"type\":{},\"qtyDelta\":{},\"qtyAfter\":{},\"unit\":{},\"reason\":{},\"note\":{},\"date\":{}}}",
+                "{{\"id\":{},\"itemId\":{},\"itemName\":{},\"type\":{},\"qtyDelta\":{},\"qtyAfter\":{},\"unit\":{},\"reason\":{},\"note\":{},\"date\":{},\"priceSell\":{},\"discountPct\":{},\"discountAmount\":{},\"clientId\":{},\"clientName\":{}}}",
                 esc_str(&m.id),
                 esc_str(&m.item_id),
                 esc_str(&m.item_name),
@@ -152,14 +153,36 @@ pub fn to_json(inv: &Inventory) -> String {
                 esc_str(&m.unit),
                 esc_str(&m.reason),
                 esc_str(&m.note),
-                m.date_ms
+                m.date_ms,
+                num_str(m.price_sell),
+                num_str(m.discount_pct),
+                num_str(m.discount_amount),
+                esc_str(&m.client_id),
+                esc_str(&m.client_name)
             )
         })
         .collect();
     s.push_str(&movs.join(","));
+    let clients_json: Vec<String> = inv
+        .clients
+        .iter()
+        .map(|c| {
+            format!(
+                "{{\"id\":{},\"name\":{},\"phone\":{},\"discountPct\":{},\"note\":{},\"createdAt\":{}}}",
+                esc_str(&c.id),
+                esc_str(&c.name),
+                esc_str(&c.phone),
+                num_str(c.discount_pct),
+                esc_str(&c.note),
+                c.created_at_ms
+            )
+        })
+        .collect();
+    let clients_joined = clients_json.join(",");
     let st = &inv.settings;
     s.push_str(&format!(
-        "],\"settings\":{{\"orgName\":{},\"currency\":{},\"defaultMarkupPct\":{},\"hidePrices\":{},\"confirmDelete\":{},\"showArchived\":{},\"catalogView\":{},\"showStock\":{},\"barcodeScanner\":{},\"packsEnabled\":{},\"photosEnabled\":{},\"movementsTab\":{},\"favoritesEnabled\":{},\"autoBarcode\":{},\"allowNegativeStock\":{},\"autoCheckUpdates\":{},\"defaultSort\":{}}}}}",
+        "],\"clients\":[{}],\"settings\":{{\"orgName\":{},\"currency\":{},\"defaultMarkupPct\":{},\"hidePrices\":{},\"confirmDelete\":{},\"showArchived\":{},\"catalogView\":{},\"showStock\":{},\"barcodeScanner\":{},\"packsEnabled\":{},\"photosEnabled\":{},\"movementsTab\":{},\"favoritesEnabled\":{},\"autoBarcode\":{},\"allowNegativeStock\":{},\"autoCheckUpdates\":{},\"discountsEnabled\":{},\"defaultSort\":{}}}}}",
+        clients_joined,
         esc_str(&st.org_name),
         esc_str(&st.currency),
         num_str(st.default_markup_pct),
@@ -176,6 +199,7 @@ pub fn to_json(inv: &Inventory) -> String {
         st.auto_barcode,
         st.allow_negative_stock,
         st.auto_check_updates,
+        st.discounts_enabled,
         esc_str(SortKey::Name.as_str())
     ));
     s
@@ -462,6 +486,9 @@ pub fn from_json(text: &str) -> Result<Inventory, String> {
         if obj_get(st, "autoCheckUpdates").is_some() {
             settings.auto_check_updates = as_bool(obj_get(st, "autoCheckUpdates"));
         }
+        if obj_get(st, "discountsEnabled").is_some() {
+            settings.discounts_enabled = as_bool(obj_get(st, "discountsEnabled"));
+        }
         inv.settings = settings;
     }
 
@@ -578,6 +605,23 @@ pub fn from_json(text: &str) -> Result<Inventory, String> {
             reason: as_str(obj_get(&o, "reason")),
             note: as_str(obj_get(&o, "note")),
             date_ms: as_f64(obj_get(&o, "date")) as i64,
+            price_sell: as_f64(obj_get(&o, "priceSell")),
+            discount_pct: as_f64(obj_get(&o, "discountPct")),
+            discount_amount: as_f64(obj_get(&o, "discountAmount")),
+            client_id: as_str(obj_get(&o, "clientId")),
+            client_name: as_str(obj_get(&o, "clientName")),
+        });
+    }
+
+    for c in as_arr(obj_get(&body, "clients")) {
+        let o = as_obj(Some(&c));
+        inv.clients.push(Client {
+            id: as_str(obj_get(&o, "id")),
+            name: as_str(obj_get(&o, "name")),
+            phone: as_str(obj_get(&o, "phone")),
+            discount_pct: as_f64(obj_get(&o, "discountPct")),
+            note: as_str(obj_get(&o, "note")),
+            created_at_ms: as_f64(obj_get(&o, "createdAt")) as i64,
         });
     }
 
