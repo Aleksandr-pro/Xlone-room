@@ -571,7 +571,7 @@ pub fn apply_folder_attributes(folder: &Path) -> io::Result<()> {
     set_attributes(&folder.join(LABEL_FILE), FILE_ATTRIBUTE_HIDDEN)?;
     set_attributes(
         &folder.join(DESKTOP_INI),
-        FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_READONLY,
+        FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM,
     )?;
     notify_assoc_changed();
     Ok(())
