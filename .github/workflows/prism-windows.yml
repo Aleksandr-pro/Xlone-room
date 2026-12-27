@@ -30,6 +30,9 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: apps/prism
+          # сохранять кэш и при неудачной сборке: иначе после каждой ошибки
+          # зависимости компилируются заново
+          save-always: true
 
       - name: Format check
         working-directory: apps/prism
@@ -45,6 +48,7 @@ jobs:
         working-directory: apps/prism
         shell: bash
         run: |
+          set +e
           npx tauri build > ../build.log 2>&1
           echo "exit=$?" >> "$GITHUB_OUTPUT"
           exit 0
@@ -58,11 +62,13 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          STEP_EXIT: ${{ steps.build.outputs.exit }}
         run: |
+          set +e
           if [ ! -f build.log ]; then echo "no build.log"; exit 0; fi
           tr -d '\r' < build.log > clean.log
-          grep -E "error|warning: unused|-->" clean.log | head -120 > excerpt.log
-          [ -s excerpt.log ] || tail -n 80 clean.log > excerpt.log
+          grep -E "error|-->|warning:" clean.log | head -150 > excerpt.log
+          if [ ! -s excerpt.log ]; then tail -n 100 clean.log > excerpt.log; fi
           python3 - <<'PY'
           import json, os
           body = open('excerpt.log', encoding='utf-8', errors='replace').read()[:60000] or 'empty'
@@ -78,8 +84,9 @@ jobs:
           }
           json.dump(payload, open('payload.json', 'w', encoding='utf-8'))
           PY
-          gh api -X POST "repos/$GITHUB_REPOSITORY/check-runs" --input payload.json --silent
-          grep -E "^error" excerpt.log | head -40 | sed 's/^/::error::/' || true
+          gh api -X POST "repos/$GITHUB_REPOSITORY/check-runs" --input payload.json --silent \
+            || echo "check-run publish failed"
+          exit 0
 
       - name: Publish prerelease with installers
         if: steps.build.outputs.exit == '0'
