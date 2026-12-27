@@ -31,7 +31,7 @@ interface NativeBridgeApi {
 declare global {
   interface Window {
     AndroidBridge?: NativeBridgeApi;
-    __xlAsync?: (requestId: string, json: string) => void;
+    __xlAsync?: (requestId: string, json: unknown) => void;
     XLMusicNative?: {
       onPlayerState?: (json: string) => void;
       onNativeEvent?: (name: string, payload: string) => void;
@@ -50,12 +50,23 @@ const asyncPending = new Map<string, { resolve: (value: string) => void; timer: 
 let asyncSeq = 0;
 
 if (typeof window !== 'undefined') {
-  window.__xlAsync = (requestId: string, json: string) => {
+  // Оболочка может прислать готовый объект вместо строки (так вёл себя мост до
+  // 1.0.33). Приводим к строке здесь — иначе JSON.parse падает с
+  // «[object Object] is not valid JSON» и поиск молча остаётся пустым.
+  window.__xlAsync = (requestId: string, json: unknown) => {
     const entry = asyncPending.get(requestId);
     if (!entry) return;
     asyncPending.delete(requestId);
     window.clearTimeout(entry.timer);
-    entry.resolve(json);
+    if (typeof json === 'string') {
+      entry.resolve(json);
+    } else {
+      try {
+        entry.resolve(JSON.stringify(json ?? null));
+      } catch {
+        entry.resolve('null');
+      }
+    }
   };
 }
 
@@ -661,7 +672,20 @@ async function runSearch(
             26_000,
           )
         : window.AndroidBridge.search(trimmed, active.filter((source) => KEYLESS_SOURCES.includes(source)).join(',') || KEYLESS_SOURCES.join(','));
-      const payload = JSON.parse(response);
+      let payload: any;
+      try {
+        payload = JSON.parse(response);
+      } catch (parseError) {
+        const message = parseError instanceof Error ? parseError.message : 'bad json';
+        console.warn('[XLMusic] native search returned non-JSON', typeof response, message);
+        return {
+          items: [],
+          stats: emptyStats(sources, 'error').map((status) => ({
+            ...status,
+            error: `ответ оболочки не разобран: ${message}`,
+          })),
+        };
+      }
       if (payload.ok) {
         const items = (payload.items ?? []) as Track[];
         const stats: SourceStatus[] = Array.isArray(payload.stats) && payload.stats.length

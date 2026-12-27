@@ -522,23 +522,49 @@ object Net {
     private fun yandexSearch(query: String, token: String): List<JSONObject> {
         val url = "https://api.music.yandex.net/search?type=track&page=0&nocorrect=false&playlist-in-best=true&text=" +
             URLEncoder.encode(query, "UTF-8")
-        val headers = linkedMapOf(
-            "X-Yandex-Music-Client" to "YandexMusicAndroid/24023621",
-            "User-Agent" to "Yandex-Music-API",
-            "Accept-Language" to "ru",
-        )
-        if (token.isNotEmpty()) headers["Authorization"] = "OAuth $token"
-        val payload = try {
-            JSONObject(fetch(url, headers))
-        } catch (t: Throwable) {
-            val message = t.message ?: t.toString()
-            val denied = message.contains("HTTP 401") || message.contains("HTTP 403")
-            if (token.isEmpty() && denied) {
-                throw IllegalStateException("Яндекс Музыка: гостевая выдача закрыта ($message) — добавьте токен в настройках")
-            }
-            throw IllegalStateException("Яндекс Музыка: $message")
+        val variants = if (token.isEmpty()) {
+            // Гость: сначала клиент мобильного приложения, затем веб-плеер —
+            // Яндекс периодически меняет, какому клиенту отдаёт гостевую выдачу.
+            listOf(
+                linkedMapOf(
+                    "X-Yandex-Music-Client" to "YandexMusicAndroid/24023621",
+                    "User-Agent" to "Yandex-Music-API",
+                    "Accept-Language" to "ru",
+                ),
+                linkedMapOf(
+                    "X-Yandex-Music-Client" to "YandexMusicWeb/1.0",
+                    "User-Agent" to
+                        "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 " +
+                        "(KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+                    "Accept-Language" to "ru",
+                ),
+            )
+        } else {
+            listOf(
+                linkedMapOf(
+                    "X-Yandex-Music-Client" to "YandexMusicAndroid/24023621",
+                    "User-Agent" to "Yandex-Music-API",
+                    "Accept-Language" to "ru",
+                    "Authorization" to "OAuth $token",
+                ),
+            )
         }
-        val results = payload.optJSONObject("result")
+        var payload: JSONObject? = null
+        var lastError = ""
+        for (headers in variants) {
+            try {
+                payload = JSONObject(fetch(url, headers))
+                break
+            } catch (t: Throwable) {
+                lastError = t.message ?: t.toString()
+            }
+        }
+        val response = payload ?: run {
+            val denied = lastError.contains("HTTP 401") || lastError.contains("HTTP 403")
+            val hint = if (token.isEmpty() && denied) " — добавьте токен в настройках" else ""
+            throw IllegalStateException("Яндекс Музыка: $lastError$hint")
+        }
+        val results = response.optJSONObject("result")
             ?.optJSONObject("tracks")
             ?.optJSONArray("results") ?: return emptyList()
         val out = ArrayList<JSONObject>(results.length())

@@ -26,6 +26,7 @@ import {
   canUseKeyedSources,
   searchMode,
   searchSources,
+  nativeAsync,
   healthyFirst,
   httpGet,
   probeCatalogues,
@@ -442,5 +443,28 @@ describe('подборки главной', () => {
   it('кандидаты не дублируются', () => {
     const list = trendCandidates('lofi', seeds, ['lofi', 'phonk']);
     expect(new Set(list.map((item) => item.toLowerCase())).size).toBe(list.length);
+  });
+});
+
+describe('мост оболочки', () => {
+  it('приводит ответ-объект к строке, чтобы JSON.parse не падал', async () => {
+    (window as any).AndroidBridge = {
+      callAsync: (_method: string, _payload: string, requestId: string) => {
+        window.__xlAsync!(requestId, { ok: true, items: [], stats: [] });
+      },
+    };
+    const asObject = await nativeAsync('search', '{}');
+    expect(typeof asObject).toBe('string');
+    expect(JSON.parse(asObject).ok).toBe(true);
+
+    (window as any).AndroidBridge = {
+      callAsync: (_method: string, _payload: string, requestId: string) => {
+        window.__xlAsync!(requestId, '{"ok":false,"error":"boom"}');
+      },
+    };
+    const asString = await nativeAsync('search', '{}');
+    expect(JSON.parse(asString).error).toBe('boom');
+
+    delete (window as any).AndroidBridge;
   });
 });

@@ -60,6 +60,12 @@ export function sourceLabel(source: string): string {
       return 'iTunes';
     case 'deezer':
       return 'Deezer';
+    case 'yandex':
+      return 'Яндекс Музыка';
+    case 'vk':
+      return 'VK';
+    case 'spotify':
+      return 'Spotify';
     case 'local':
       return 'Устройство';
     default:

@@ -308,7 +308,9 @@ export function SearchScreen({ initialQuery = '', onOpenSettings }: { initialQue
                 </div>
               </div>
             ))}
-            {probeRows?.map((row) => (
+            {probeRows
+              ?.filter((row) => !failedSources.some((status) => status.id === row.id))
+              .map((row) => (
               <div className="probe-row" key={`probe-${row.id}`}>
                 <span className={`probe-dot ${row.ok && row.count > 0 ? 'probe-dot--ok' : 'probe-dot--bad'}`} />
                 <div className="probe-text">

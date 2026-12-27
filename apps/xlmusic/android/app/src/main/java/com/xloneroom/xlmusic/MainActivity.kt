@@ -381,8 +381,11 @@ class MainActivity : Activity() {
                 } catch (t: Throwable) {
                     JSONObject().put("ok", false).put("error", t.message ?: t.toString()).toString()
                 }
+                // result — готовый JSON-текст. В JS он должен прийти СТРОКОЙ:
+                // иначе window.__xlAsync получает объект, а JSON.parse(object)
+                // падает с «[object Object] is not valid JSON» и поиск пустеет.
                 val script = "window.__xlAsync && window.__xlAsync(" +
-                    JSONObject.quote(requestId) + ", " + result + ")"
+                    JSONObject.quote(requestId) + ", " + JSONObject.quote(result) + ")"
                 runOnUiThread {
                     if (pageReady) {
                         webView.evaluateJavascript(script, null)
