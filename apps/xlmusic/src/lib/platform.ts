@@ -1137,7 +1137,22 @@ async function runOpenSearch(
 
   const result: SearchStats = { items, stats };
   searchCache.set(key, { at: Date.now(), value: result });
+  prewarmTop(items);
   return { ...result, variants, used, cached: false };
+}
+
+/**
+ * Прогрев ссылок верхних результатов сразу после выдачи: пока пользователь
+ * смотрит список, ссылка уже разрешена, и тап включает трек без ожидания.
+ */
+function prewarmTop(items: Track[]): void {
+  if (!window.AndroidBridge || !hasAsyncBridge()) return;
+  items
+    .filter((item) => !item.streamUrl && (item.source === 'soundcloud' || item.source === 'sefon'))
+    .slice(0, 2)
+    .forEach((item) => {
+      void nativeAsync('resolveStream', JSON.stringify(item), 12_000).catch(() => undefined);
+    });
 }
 
 export async function resolveStream(track: Track): Promise<string> {
