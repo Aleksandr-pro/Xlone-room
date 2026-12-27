@@ -419,7 +419,7 @@ impl HubApp {
             NoticeKind::Info => theme::muted_text(),
         };
 
-        egui::Area::new("widget_notice")
+        egui::Area::new(egui::Id::new("widget_notice"))
             .anchor(egui::Align2::BOTTOM_RIGHT, [-12.0, -12.0])
             .show(ctx, |ui| {
                 egui::Frame::none()
