@@ -192,26 +192,7 @@ fn search_rank_attaches_reasons_and_filters() {
     assert!(why.iter().any(|code| code.as_str() == Some("full")));
 }
 
-#[test]
-fn trends_list_returns_cis_seeds_with_tags() {
-    let result = value("trends.list", r#"{"count":6}"#);
-    let items = result.get("items").unwrap().as_arr();
-    assert_eq!(items.len(), 6);
-    assert!(items.iter().all(|item| item.get("tag").is_some()));
-    assert_eq!(result.get("tags").unwrap().as_arr().len(), 6);
-}
 
-#[test]
-fn trends_list_filters_by_tag_and_reports_kz_scene() {
-    let tiktok = value("trends.list", r#"{"tag":"tiktok","count":10}"#);
-    let items = tiktok.get("items").unwrap().as_arr();
-    assert!(!items.is_empty());
-    assert!(items.iter().all(|item| item.get("tag").unwrap().as_str() == Some("tiktok")));
-    assert!(items.iter().any(|item| item.get("query").unwrap().as_str() == Some("Мэддисон")));
-
-    let kz = value("trends.list", r#"{"tag":"kz","count":10}"#);
-    assert!(!kz.get("items").unwrap().as_arr().is_empty());
-}
 
 #[test]
 fn search_artist_keeps_only_that_artist_and_explains_aliases() {

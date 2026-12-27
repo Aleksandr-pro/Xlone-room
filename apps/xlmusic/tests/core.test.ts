@@ -1,11 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CIS_TRENDS,
   artistMatches,
-  dailyTrendOffset,
   dedupeTracks,
   filterArtist,
-  trendsList,
   expandQuery,
   explainMatch,
   exportPlaylist,
@@ -32,11 +29,11 @@ import {
   recordSourceHealth,
   searchTracks,
   sourceHealth,
-  trendCandidates,
   SEARCH_SOURCES,
   sourceMeta,
 } from '../src/lib/platform';
 import { sourceLabel } from '../src/lib/format';
+import { humanSeconds } from '../src/lib/share-card';
 import { playTracks, getState, restoreLibrary } from '../src/lib/store';
 
 function track(partial: Partial<Track>): Track {
@@ -278,23 +275,7 @@ describe('асинхронный мост оболочки', () => {
   });
 });
 
-describe('тренды СНГ и каталог исполнителя', () => {
-  it('тренды отдают окно по дням и включают Мэддисона и q-pop', () => {
-    const first = trendsList(dailyTrendOffset(1_766_000_000_000), 6);
-    const later = trendsList(dailyTrendOffset(1_766_000_000_000 + 3_600_000), 6);
-    expect(first).toHaveLength(6);
-    expect(first.map((seed) => seed.query)).toEqual(later.map((seed) => seed.query));
-    expect(CIS_TRENDS.some((seed) => seed.query === 'Мэддисон')).toBe(true);
-    expect(CIS_TRENDS.some((seed) => seed.tag === 'kz')).toBe(true);
-  });
-
-  it('фильтр по тегу возвращает только тикток-тренды', () => {
-    const tiktok = trendsList(0, 10, 'tiktok');
-    expect(tiktok.length).toBeGreaterThan(2);
-    expect(tiktok.every((seed) => seed.tag === 'tiktok')).toBe(true);
-    expect(tiktok.map((seed) => seed.query)).toContain('Мэддисон');
-  });
-
+describe('каталог исполнителя', () => {
   it('исполнитель сопоставляется через транслит и частичное имя', () => {
     expect(artistMatches('Кино', 'Kino')).toBe(true);
     expect(artistMatches('Miyagi', 'Miyagi & Andy Panda')).toBe(true);
@@ -403,30 +384,6 @@ describe('каталоги по ключу и диагностика', () => {
     expect(rows[1].error).toBe('HTTP 503');
     delete (window as any).AndroidBridge;
     localStorage.clear();
-  });
-});
-
-describe('подборки главной', () => {
-  const seeds = [
-    { query: 'q-pop', label: 'q-pop', kind: 'vibe' as const, tag: 'kz' },
-    { query: 'Кино', label: 'Кино', kind: 'artist' as const, tag: 'rock' },
-    { query: 'Скриптонит', label: 'Скриптонит', kind: 'artist' as const, tag: 'rap' },
-  ];
-
-  it('если подборка пустая, пробуем следующие подборки', () => {
-    const list = trendCandidates('q-pop', seeds);
-    expect(list[0]).toBe('q-pop');
-    expect(list).toContain('Кино');
-    expect(list.length).toBe(3);
-  });
-
-  it('без подборок остаются проверенные фон-запросы', () => {
-    expect(trendCandidates('q-pop', [])).toEqual(['q-pop', 'lofi', 'phonk']);
-  });
-
-  it('кандидаты не дублируются', () => {
-    const list = trendCandidates('lofi', seeds, ['lofi', 'phonk']);
-    expect(new Set(list.map((item) => item.toLowerCase())).size).toBe(list.length);
   });
 });
 
@@ -562,5 +519,24 @@ describe('реальные секунды в итогах', () => {
     expect(formatListened(0)).toBe('0 с');
     expect(dayLabel('2026-12-27')).toBe('вс');
     expect(dayLabel('2026-12-28')).toBe('пн');
+  });
+});
+
+describe('карточки для соцсетей', () => {
+  it('время на карточке читается как в итогах', () => {
+    expect(humanSeconds(7)).toBe('7 с');
+    expect(humanSeconds(432)).toBe('7 мин 12 с');
+    expect(humanSeconds(3720)).toBe('1 ч 2 мин');
+    expect(humanSeconds(-5)).toBe('0 с');
+  });
+
+  it('трендов СНГ больше нет в API платформы', async () => {
+    const platform = await import('../src/lib/platform');
+    expect('cisTrends' in platform).toBe(false);
+    expect('trendCandidates' in platform).toBe(false);
+    const core = await import('../src/lib/web-core');
+    expect('CIS_TRENDS' in core).toBe(false);
+    expect('trendsList' in core).toBe(false);
+    expect('dailyTrendOffset' in core).toBe(false);
   });
 });

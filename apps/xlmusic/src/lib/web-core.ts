@@ -760,21 +760,6 @@ export function webCore(cmd: string, payload: Record<string, any> = {}): any {
       const result = filterArtist(String(payload.artist ?? ''), payload.items ?? [], payload.limit ?? 40);
       return { ...result, artist: String(payload.artist ?? ''), total: result.items.length };
     }
-    case 'trends.list': {
-      const tag = String(payload.tag ?? '');
-      const offset =
-        payload.offset !== undefined
-          ? Math.max(0, Number(payload.offset))
-          : payload.nowMs
-            ? dailyTrendOffset(Number(payload.nowMs))
-            : 0;
-      return {
-        items: trendsList(offset, Number(payload.count ?? 10), tag),
-        total: CIS_TRENDS.length,
-        offset,
-        tags: TREND_TAGS,
-      };
-    }
     case 'search.suggest':
       return suggestLocal(
         String(payload.query ?? ''),
@@ -832,69 +817,6 @@ export function webCore(cmd: string, payload: Record<string, any> = {}): any {
 
 export function playlistDuration(playlist: Playlist, tracks: Record<string, Track>): number {
   return playlist.trackIds.reduce((sum, id) => sum + (tracks[id]?.durationMs ?? 0), 0);
-}
-
-// ------------------------------------------------------------------ тренды
-
-export interface TrendSeed {
-  query: string;
-  label: string;
-  kind: 'artist' | 'vibe';
-  tag: string;
-}
-
-/**
- * Тренды СНГ — то же, что в Rust-ядре (`rust-core/src/trends.rs`).
- * Держим список в двух местах осознанно: нативный путь считает ядро,
- * браузерный и тесты — этот массив.
- */
-export const CIS_TRENDS: TrendSeed[] = [
-  { query: 'Мэддисон', label: 'Мэддисон', kind: 'artist', tag: 'tiktok' },
-  { query: 'Инстасамка', label: 'Инстасамка', kind: 'artist', tag: 'tiktok' },
-  { query: 'Xolidayboy', label: 'Xolidayboy', kind: 'artist', tag: 'tiktok' },
-  { query: 'Ваня Дмитриенко', label: 'Ваня Дмитриенко', kind: 'artist', tag: 'tiktok' },
-  { query: 'SQWOZ BAB', label: 'SQWOZ BAB', kind: 'artist', tag: 'tiktok' },
-  { query: 'Джарахов', label: 'Джарахов', kind: 'artist', tag: 'tiktok' },
-  { query: 'Три дня дождя', label: 'Три дня дождя', kind: 'artist', tag: 'tiktok' },
-  { query: 'Anna Asti', label: 'Anna Asti', kind: 'artist', tag: 'hit' },
-  { query: 'JONY', label: 'JONY', kind: 'artist', tag: 'hit' },
-  { query: 'Zivert', label: 'Zivert', kind: 'artist', tag: 'hit' },
-  { query: 'Niletto', label: 'Niletto', kind: 'artist', tag: 'hit' },
-  { query: 'Rauf & Faik', label: 'Rauf & Faik', kind: 'artist', tag: 'hit' },
-  { query: 'Мот', label: 'Мот', kind: 'artist', tag: 'hit' },
-  { query: 'Звонкий', label: 'Звонкий', kind: 'artist', tag: 'hit' },
-  { query: 'Скриптонит', label: 'Скриптонит', kind: 'artist', tag: 'rap' },
-  { query: 'Big Baby Tape', label: 'Big Baby Tape', kind: 'artist', tag: 'rap' },
-  { query: 'Aarne', label: 'Aarne', kind: 'artist', tag: 'rap' },
-  { query: 'Miyagi & Andy Panda', label: 'Miyagi & Andy Panda', kind: 'artist', tag: 'rap' },
-  { query: 'Пошлая Молли', label: 'Пошлая Молли', kind: 'artist', tag: 'rap' },
-  { query: 'Ирина Кайратовна', label: 'Ирина Кайратовна', kind: 'artist', tag: 'kz' },
-  { query: 'Димаш Кудайберген', label: 'Димаш', kind: 'artist', tag: 'kz' },
-  { query: 'q-pop', label: 'q-pop · Казахстан', kind: 'vibe', tag: 'kz' },
-  { query: 'кавказские хиты', label: 'Кавказские хиты', kind: 'vibe', tag: 'kz' },
-  { query: 'Кино', label: 'Кино', kind: 'artist', tag: 'rock' },
-  { query: 'Валентин Стрыкало', label: 'Валентин Стрыкало', kind: 'artist', tag: 'rock' },
-  { query: 'Сплин', label: 'Сплин', kind: 'artist', tag: 'rock' },
-  { query: 'phonk', label: 'Phonk', kind: 'vibe', tag: 'vibes' },
-  { query: 'lofi', label: 'Lo-fi', kind: 'vibe', tag: 'vibes' },
-  { query: 'deep house', label: 'Deep house', kind: 'vibe', tag: 'vibes' },
-];
-
-export const TREND_TAGS = ['tiktok', 'hit', 'rap', 'kz', 'rock', 'vibes'];
-
-/** Смещение окна, стабильное в течение дня. */
-export function dailyTrendOffset(nowMs: number): number {
-  const total = CIS_TRENDS.length;
-  if (!total) return 0;
-  const day = Math.floor(nowMs / 86_400_000);
-  return ((day % total) + total) % total;
-}
-
-export function trendsList(offset: number, count: number, tag = ''): TrendSeed[] {
-  const pool = tag ? CIS_TRENDS.filter((trend) => trend.tag.toLowerCase() === tag.toLowerCase()) : CIS_TRENDS;
-  if (!pool.length || count <= 0) return [];
-  const start = ((offset % pool.length) + pool.length) % pool.length;
-  return Array.from({ length: Math.min(count, pool.length) }, (_, index) => pool[(start + index) % pool.length]);
 }
 
 // ------------------------------------------------------------- исполнитель

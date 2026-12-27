@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>XLMusic · карточки для соцсетей</title>
+<style>
+  :root {
+    --gold: #ffd968;
+    --ink: #fff8e8;
+    --muted: #b9ae95;
+    --bg: #07060a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 34px 22px 60px;
+    background: radial-gradient(120% 70% at 50% -10%, #2a1d06 0%, #0a0805 42%, #050406 100%);
+    color: var(--ink);
+    font-family: Inter, -apple-system, "Segoe UI", system-ui, sans-serif;
+    min-height: 100vh;
+  }
+  h1 { font-size: 22px; margin: 0 0 6px; letter-spacing: -0.01em; }
+  .lead { color: rgba(255,255,255,.52); font-size: 13px; margin: 0 0 26px; max-width: 620px; line-height: 1.5; }
+  .row-cards { display: flex; flex-wrap: wrap; gap: 26px; justify-content: center; }
+  figure { margin: 0; }
+  figcaption { text-align: center; font-size: 11px; color: rgba(255,255,255,.42); margin-top: 10px; letter-spacing: .08em; text-transform: uppercase; }
+
+  .card {
+    width: 288px;
+    height: 512px;
+    border-radius: 24px;
+    padding: 20px 20px 16px;
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(160deg, #07060a, #171006 55%, #2b1c06);
+    box-shadow: 0 30px 60px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.12);
+    display: flex;
+    flex-direction: column;
+  }
+  .card--gold { background: linear-gradient(160deg, #07060a, #1b1305 55%, #35240a); }
+  .card--amber { background: linear-gradient(160deg, #08060a, #191108 55%, #2e1f07); }
+  .card--graphite { background: linear-gradient(160deg, #07080a, #101618 55%, #1d282c); }
+  .card--deep { background: linear-gradient(160deg, #08060a, #1c1006 55%, #3a2109); }
+
+  .card__glow {
+    position: absolute; inset: -30% -30% auto -30%;
+    height: 78%;
+    background: radial-gradient(50% 50% at 28% 26%, rgba(255,217,104,.5), rgba(255,192,97,.12) 48%, transparent 72%);
+    pointer-events: none;
+  }
+  .card__grain {
+    position: absolute; inset: 0; opacity: .5; pointer-events: none;
+    background-image: radial-gradient(rgba(255,255,255,.35) .6px, transparent .7px);
+    background-size: 3px 3px;
+    mix-blend-mode: overlay;
+  }
+  .card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; position: relative; }
+  .brand { font-size: 13px; font-weight: 700; letter-spacing: .01em; }
+  .brand i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--gold); margin-left: 5px; vertical-align: 1px; box-shadow: 0 0 10px rgba(255,217,104,.8); }
+  .tag { font-size: 8.5px; font-weight: 700; letter-spacing: .16em; color: var(--gold); text-align: right; line-height: 1.3; max-width: 54%; }
+  .card__body { position: relative; flex: 1; display: flex; flex-direction: column; padding-top: 16px; }
+
+  .cover {
+    width: 168px; height: 168px; border-radius: 18px; margin: 6px auto 18px;
+    background: linear-gradient(150deg, var(--a), var(--b));
+    position: relative; overflow: hidden;
+    box-shadow: 0 18px 34px rgba(0,0,0,.55);
+    display: grid; place-items: center;
+  }
+  .cover::before {
+    content: ''; position: absolute; inset: 0;
+    background: radial-gradient(60% 60% at 24% 12%, rgba(255,242,196,.6), transparent 70%);
+  }
+  .cover::after {
+    content: ''; position: absolute; inset: 0;
+    background: repeating-radial-gradient(circle at 50% 50%, transparent 0 4.1px, rgba(255,255,255,.14) 4.1px 4.7px);
+    opacity: .7;
+  }
+  .mono { position: relative; font-size: 46px; font-weight: 700; color: rgba(255,248,232,.96); letter-spacing: -.02em; z-index: 1; }
+
+  .title { font-size: 20px; font-weight: 700; line-height: 1.16; letter-spacing: -.01em; }
+  .artist { font-size: 12px; color: #d9c79a; margin-top: 6px; }
+  .time, .huge {
+    margin-top: auto;
+    font-size: 32px; font-weight: 700; letter-spacing: -.03em;
+    background: linear-gradient(180deg, #fffdf4, #ffd968);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .sub { font-size: 9px; color: var(--muted); margin-top: 4px; }
+  .sub2 { font-size: 9.5px; color: var(--muted); margin-top: 4px; }
+  .eyebrow { font-size: 8px; letter-spacing: .16em; color: var(--muted); }
+  .huge { margin-top: 4px; font-size: 38px; }
+  .h2 { font-size: 21px; font-weight: 700; letter-spacing: -.01em; }
+  .rows { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+  .row { display: flex; align-items: center; gap: 8px; font-size: 10.5px; padding-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,.1); }
+  .rows--totals .row { padding-bottom: 9px; }
+  .rank { color: rgba(255,255,255,.4); font-weight: 700; width: 12px; }
+  .mini {
+    width: 30px; height: 30px; border-radius: 10px; flex: none;
+    background: linear-gradient(150deg, var(--a), var(--b));
+    display: grid; place-items: center; font-size: 10px; font-weight: 700; color: rgba(255,248,232,.94);
+  }
+  .rname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(255,248,232,.94); }
+  .rtime { color: var(--gold); font-weight: 600; font-size: 10px; }
+  .card__foot {
+    position: relative;
+    display: flex; justify-content: space-between;
+    border-top: 1px solid rgba(255,255,255,.18);
+    padding-top: 9px; font-size: 8.5px; color: var(--muted);
+  }
+  .card__note { position: relative; display: flex; align-items: center; gap: 5px; font-size: 7.5px; color: #8a8271; margin-top: 6px; }
+  .card__note i { width: 4px; height: 4px; border-radius: 50%; background: var(--gold); }
+
+  .sheet {
+    max-width: 360px; margin: 44px auto 0;
+    background: linear-gradient(180deg, #14110c, #0b0a08);
+    border: 1px solid rgba(255,255,255,.1);
+    border-radius: 26px; padding: 12px 16px 18px;
+    box-shadow: 0 30px 70px rgba(0,0,0,.6);
+  }
+  .sheet__handle { width: 38px; height: 4px; border-radius: 3px; background: rgba(255,255,255,.22); margin: 2px auto 12px; }
+  .sheet__title { font-size: 14px; margin: 0 0 12px; font-weight: 650; }
+  .sheet__preview { display: flex; justify-content: center; margin-bottom: 14px; }
+  .sheet .card { width: 150px; height: 266px; border-radius: 18px; padding: 11px 12px 9px; box-shadow: 0 18px 36px rgba(0,0,0,.5); }
+  .sheet .cover { width: 86px; height: 86px; border-radius: 13px; margin: 2px auto 9px; }
+  .sheet .mono { font-size: 24px; }
+  .sheet .title { font-size: 11px; }
+  .sheet .artist { font-size: 7.5px; margin-top: 2px; }
+  .sheet .time { font-size: 17px; }
+  .sheet .sub { font-size: 6.5px; }
+  .sheet .brand { font-size: 8px; }
+  .sheet .tag { font-size: 6px; }
+  .sheet .card__foot { font-size: 6px; padding-top: 6px; }
+  .sheet .card__note { display: none; }
+  .sheet .card__body { padding-top: 9px; }
+  .opt {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px; border-radius: 14px; margin-bottom: 7px;
+    border: 1px solid rgba(255,255,255,.09);
+    background: rgba(255,255,255,.04);
+  }
+  .opt--on { border-color: rgba(255,217,104,.52); background: linear-gradient(150deg, rgba(255,217,104,.2), rgba(255,217,104,.05)); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.26); flex: none; }
+  .opt--on .dot { background: var(--gold); box-shadow: 0 0 10px rgba(255,217,104,.7); }
+  .opt__t { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+  .opt__title { font-size: 12px; font-weight: 600; }
+  .opt__hint { font-size: 9.5px; color: rgba(255,255,255,.45); }
+  .check { color: var(--gold); font-size: 12px; }
+  .note { display: flex; gap: 7px; font-size: 10px; line-height: 1.5; color: rgba(255,255,255,.5); margin: 4px 2px 12px; }
+  .note i { color: var(--gold); font-style: normal; }
+  .go {
+    width: 100%; height: 44px; border-radius: 15px; border: 0;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    background: linear-gradient(160deg, #ffe9a8, #f0c14b);
+    color: #201704; font-weight: 700; font-size: 13px;
+    box-shadow: 0 12px 26px rgba(240,193,75,.28);
+  }
+</style>
+</head>
+<body>
+  <h1>Карточки для соцсетей</h1>
+  <p class="lead">
+    Отдельная подготовка к публикации: каждая карточка — кадр 1080×1920 без сжатия,
+    с обложкой, крупным временем и подписью XLMusic. Тёмное золото, мягкое свечение и зерно —
+    так карточка выглядит в сторис и в ленте.
+  </p>
+  <div class="row-cards">
+  <figure class="card card--gold">
+    <div class="card__glow"></div>
+    <div class="card__grain"></div>
+    <div class="card__head"><span class="brand">XLMusic<i></i></span><span class="tag">ПЕСНЯ НЕДЕЛИ</span></div>
+    <div class="card__body">
+      <div class="cover" style="--a:#0E0A02;--b:#F5C73C">
+        <span class="mono">10</span>
+      </div>
+      <div class="title">1000%</div>
+      <div class="artist">SeFon · Мэддисон</div>
+      <div class="time">27 мин 40 с</div>
+      <div class="sub">прослушано · 14 раз</div></div>
+    <div class="card__foot"><span>Слушаю в XLMusic</span><span>27 декабря 2026</span></div>
+    <div class="card__note"><i></i>реальные секунды прослушивания</div>
+    <figcaption>Песня Недели</figcaption>
+  </figure>
+  <figure class="card card--deep">
+    <div class="card__glow"></div>
+    <div class="card__grain"></div>
+    <div class="card__head"><span class="brand">XLMusic<i></i></span><span class="tag">ПЕСНЯ ГОДА</span></div>
+    <div class="card__body">
+      <div class="cover" style="--a:#140D05;--b:#FFD968">
+        <span class="mono">ПН</span>
+      </div>
+      <div class="title">Плачу на техно</div>
+      <div class="artist">Скриптонит</div>
+      <div class="time">1 ч 12 мин</div>
+      <div class="sub">прослушано · 96 раз</div></div>
+    <div class="card__foot"><span>Слушаю в XLMusic</span><span>27 декабря 2026</span></div>
+    <div class="card__note"><i></i>реальные секунды прослушивания</div>
+    <figcaption>Песня Года</figcaption>
+  </figure>
+  <figure class="card card--amber">
+    <div class="card__glow"></div>
+    <div class="card__grain"></div>
+    <div class="card__head"><span class="brand">XLMusic<i></i></span><span class="tag">ТОП АРТИСТОВ</span></div>
+    <div class="card__body">
+      <div class="h2">Топ артистов</div>
+      <div class="sub2">3 ч 41 мин</div>
+      <div class="rows"><div class="row"><span class="rank">1</span><span class="mini" style="--a:#0E0A02;--b:#F5C73C">Мэ</span><span class="rname">Мэддисон</span><span class="rtime">1 ч 12 мин</span></div><div class="row"><span class="rank">2</span><span class="mini" style="--a:#0E0A02;--b:#F5C73C">Ск</span><span class="rname">Скриптонит</span><span class="rtime">58 мин 12 с</span></div><div class="row"><span class="rank">3</span><span class="mini" style="--a:#0E0A02;--b:#F5C73C">Mi</span><span class="rname">Miyagi</span><span class="rtime">44 мин 6 с</span></div></div></div>
+    <div class="card__foot"><span>Слушаю в XLMusic</span><span>27 декабря 2026</span></div>
+    <div class="card__note"><i></i>реальные секунды прослушивания</div>
+    <figcaption>Топ Артистов</figcaption>
+  </figure>
+  <figure class="card card--graphite">
+    <div class="card__glow"></div>
+    <div class="card__grain"></div>
+    <div class="card__head"><span class="brand">XLMusic<i></i></span><span class="tag">МОИ ИТОГИ</span></div>
+    <div class="card__body">
+      <div class="eyebrow">ПРОСЛУШАНО ВСЕГО</div>
+      <div class="huge">6 ч 24 мин</div>
+      <div class="sub2">реального звука, не сумма длительностей</div>
+      <div class="rows rows--totals"><div class="row"><span class="rname">сегодня</span><span class="rtime">42 мин 8 с</span></div><div class="row"><span class="rname">за неделю</span><span class="rtime">3 ч 12 мин</span></div><div class="row"><span class="rname">за месяц</span><span class="rtime">5 ч 40 мин</span></div></div></div>
+    <div class="card__foot"><span>Слушаю в XLMusic</span><span>27 декабря 2026</span></div>
+    <div class="card__note"><i></i>реальные секунды прослушивания</div>
+    <figcaption>Мои Итоги</figcaption>
+  </figure>
+  </div>
+
+  <div class="sheet">
+    <div class="sheet__handle"></div>
+    <h2 class="sheet__title">Карточка для соцсетей</h2>
+    <div class="sheet__preview">
+      <div class="card card--gold">
+        <div class="card__glow"></div><div class="card__grain"></div>
+        <div class="card__head"><span class="brand">XLMusic<i></i></span><span class="tag">ПЕСНЯ НЕДЕЛИ</span></div>
+        <div class="card__body">
+          <div class="cover" style="--a:#0E0A02;--b:#F5C73C"><span class="mono">10</span></div>
+          <div class="title">1000%</div>
+          <div class="artist">SeFon · Мэддисон</div>
+          <div class="time">27 мин 40 с</div>
+          <div class="sub">прослушано · 14 раз</div>
+        </div>
+        <div class="card__foot"><span>Слушаю в XLMusic</span><span>27 дек 2026</span></div>
+      </div>
+    </div>
+    <div class="opt opt--on"><span class="dot"></span><span class="opt__t"><span class="opt__title">Песня недели</span><span class="opt__hint">сторис · 1080×1920</span></span><span class="check">✓</span></div>
+    <div class="opt"><span class="dot"></span><span class="opt__t"><span class="opt__title">Песня года</span><span class="opt__hint">сторис · 1080×1920</span></span></div>
+    <div class="opt"><span class="dot"></span><span class="opt__t"><span class="opt__title">Топ артистов</span><span class="opt__hint">топ-3 артиста месяца</span></span></div>
+    <div class="opt"><span class="dot"></span><span class="opt__t"><span class="opt__title">Мои итоги</span><span class="opt__hint">всего прослушано</span></span></div>
+    <div class="note"><i>i</i><span>PNG 1080×1920 без сжатия: Telegram, Instagram, VK, TikTok. В приложении откроется «Поделиться», копия останется в Галерее.</span></div>
+    <button class="go">↑ Поделиться</button>
+  </div>
+</body>
+</html>

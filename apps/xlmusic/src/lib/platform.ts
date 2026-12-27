@@ -754,26 +754,7 @@ export function clearRecentSearches(): string[] {
   return [];
 }
 
-// ------------------------------------------------------- тренды и исполнитель
-
-export interface TrendSeed {
-  query: string;
-  label: string;
-  kind: 'artist' | 'vibe';
-  tag: string;
-}
-
-/** Тренды СНГ из ядра: тикток-вирусное, хиты, рэп, Казахстан, фон. */
-export function cisTrends(options: { count?: number; tag?: string; offset?: number } = {}): TrendSeed[] {
-  const payload: Record<string, unknown> = {
-    count: options.count ?? 8,
-    tag: options.tag ?? '',
-    nowMs: Date.now(),
-  };
-  if (options.offset !== undefined) payload.offset = options.offset;
-  const result = core('trends.list', payload);
-  return (result?.items ?? []) as TrendSeed[];
-}
+// ------------------------------------------------------------- исполнитель
 
 export interface ProbeResult {
   id: string;
@@ -1063,19 +1044,40 @@ export async function networkCheck(): Promise<{ online: boolean; detail: string 
   }
 }
 
-/** Куда идти, если по выбранной подборке каталоги ничего не нашли. */
-export function trendCandidates(seed: string, seeds: TrendSeed[], extra: string[] = ['lofi', 'phonk']): string[] {
-  const out: string[] = [];
-  const push = (value: string) => {
-    const trimmed = value.trim();
-    if (!trimmed) return;
-    if (out.some((item) => item.toLowerCase() === trimmed.toLowerCase())) return;
-    if (out.length < 3) out.push(trimmed);
-  };
-  push(seed);
-  seeds.forEach((item) => push(item.query));
-  extra.forEach(push);
-  return out;
+/** ------------------------------- карточки для соцсетей */
+
+export interface ShareArtist {
+  name: string;
+  seconds: number;
+  art?: string;
+}
+
+export interface ShareCardData {
+  kind: 'track' | 'artists' | 'totals';
+  label: string;
+  title?: string;
+  artist?: string;
+  art?: string;
+  seconds?: number;
+  plays?: number;
+  caption?: string;
+  artists?: ShareArtist[];
+  today?: number;
+  week?: number;
+  month?: number;
+  tracks?: number;
+}
+
+/** Нативная карточка: PNG 1080×1920 рисуется на телефоне и уходит в «Поделиться». */
+export async function shareStory(card: ShareCardData): Promise<{ ok: boolean; error?: string; path?: string }> {
+  if (!hasAsyncBridge()) return { ok: false, error: 'native-only' };
+  try {
+    const raw = await nativeAsync('shareStory', JSON.stringify(card), 45_000);
+    const payload = JSON.parse(raw) as { ok?: boolean; error?: string; path?: string };
+    return { ok: Boolean(payload?.ok), error: payload?.error, path: payload?.path };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'share failed' };
+  }
 }
 
 export interface ArtistCatalogue {

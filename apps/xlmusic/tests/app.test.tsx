@@ -70,13 +70,11 @@ describe('оболочка приложения', () => {
     expect(stored.tracks?.[sample.id]?.title).toBe('Тестовый трек');
   });
 
-  it('показывает тренды СНГ на главной и переключает подборку', async () => {
+  it('на главной нет никаких «трендов СНГ»', async () => {
     render(<App />);
-    await waitFor(() => expect(screen.getByText('В тренде СНГ')).toBeTruthy());
-    const seeds = document.querySelectorAll('.seed');
-    expect(seeds.length).toBeGreaterThan(2);
-    fireEvent.click(seeds[1]);
-    await waitFor(() => expect(document.querySelectorAll('.seed--on').length).toBe(1));
+    await waitFor(() => expect(screen.getByText('Быстрый микс')).toBeTruthy());
+    expect(screen.queryByText('В тренде СНГ')).toBeNull();
+    expect(document.querySelectorAll('.seed').length).toBe(0);
   });
 
   it('открывает страницу исполнителя по событию от строки трека', async () => {

@@ -74,6 +74,17 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_playlists_info" />
         </receiver>
+
+        <!-- Карточки для соцсетей: отдаём PNG из кэша через content:// -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 
 </manifest>

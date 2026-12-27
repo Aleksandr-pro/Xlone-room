@@ -384,6 +384,7 @@ class MainActivity : Activity() {
                                 request.optInt("limit", 12),
                             )
                         }
+                        "shareStory" -> ShareCard.share(this@MainActivity, payload)
                         "stats" -> {
                             Stats.attach(this@MainActivity)
                             Stats.snapshot()

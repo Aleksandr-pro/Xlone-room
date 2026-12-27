@@ -4,7 +4,6 @@ import {
   ACTIVE_SOURCES,
   KEYLESS_SOURCES,
   clearRecentSearches,
-  cisTrends,
   core,
   pushRecentSearch,
   recentSearches,
@@ -25,15 +24,6 @@ import { AddToPlaylistSheet } from '../ui/AddToPlaylist';
 
 type SortKey = 'relevance' | 'duration' | 'source';
 
-const TREND_TAGS: Array<[string, string, string]> = [
-  ['', 'В тренде СНГ', 'Trending in CIS'],
-  ['tiktok', 'Тикток', 'TikTok'],
-  ['hit', 'Хиты', 'Hits'],
-  ['rap', 'Рэп', 'Rap'],
-  ['kz', 'Казахстан', 'Kazakhstan'],
-  ['rock', 'Рок', 'Rock'],
-  ['vibes', 'Фон', 'Background'],
-];
 
 const VARIANT_LABEL: Record<string, [string, string]> = {
   original: ['как ввели', 'as typed'],
@@ -70,8 +60,6 @@ export function SearchScreen({ initialQuery = '', onOpenSettings }: { initialQue
   const [sort, setSort] = useState<SortKey>('relevance');
   const [recent, setRecent] = useState<string[]>(() => recentSearches());
   const [sheetTrack, setSheetTrack] = useState<Track | null>(null);
-  const [trendTag, setTrendTag] = useState('');
-  const trendSeeds = useMemo(() => cisTrends({ count: 10, tag: trendTag }), [trendTag]);
   const requestId = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -465,43 +453,6 @@ export function SearchScreen({ initialQuery = '', onOpenSettings }: { initialQue
 
           <div className="panel">
             <div className="panel__head">
-              <Icon name="flame" size={13} /> {t('Тренды СНГ', 'CIS trends')}
-            </div>
-            <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
-              {TREND_TAGS.map(([id, ru, en]) => (
-                <button
-                  key={id || 'all'}
-                  className={`seed ${trendTag === id ? 'seed--on' : ''}`}
-                  style={{ height: 28, fontSize: 11.5, padding: '0 11px' }}
-                  onClick={() => setTrendTag(id)}
-                >
-                  {t(ru, en)}
-                </button>
-              ))}
-            </div>
-            <div className="chip-row" style={{ flexWrap: 'wrap', gap: 8 }}>
-              {trendSeeds.map((seed) => (
-                <Chip
-                  key={seed.query}
-                  onClick={() => {
-                    setQuery(seed.query);
-                    submit(seed.query);
-                  }}
-                >
-                  {seed.label}
-                </Chip>
-              ))}
-            </div>
-            <div className="muted small" style={{ marginTop: 10 }}>
-              {t(
-                'Тренды обновляются каждый день: тикток, хиты, рэп и казахстанская сцена.',
-                'Trends rotate daily: TikTok, hits, rap and the Kazakh scene.',
-              )}
-            </div>
-          </div>
-
-          <div className="panel">
-            <div className="panel__head">
               <Icon name="info" size={13} /> {t('Как ищет XLMusic', 'How XLMusic searches')}
             </div>
             <div className="stack" style={{ gap: 10 }}>
@@ -509,8 +460,8 @@ export function SearchScreen({ initialQuery = '', onOpenSettings }: { initialQue
                 <Icon name="globe" size={15} style={{ color: 'var(--gold)', marginTop: 2 }} />
                 <div className="small muted">
                   {t(
-                    'Четыре открытых каталога одновременно, каждый со своим статусом: полные треки, публичные записи и превью.',
-                    'Four open catalogues in parallel, each with its own status: full tracks, public recordings and previews.',
+                    'Один открытый каталог — SeFon: полные треки, без ключей, подписок и 30-секундных превью.',
+                    'One open catalogue — SeFon: full tracks, no keys, no subscriptions, no 30-second previews.',
                   )}
                 </div>
               </div>

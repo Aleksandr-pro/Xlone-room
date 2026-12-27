@@ -21,7 +21,6 @@ pub mod model;
 pub mod playlists;
 pub mod search;
 pub mod text;
-mod trends;
 
 #[cfg(target_os = "android")]
 mod jni_bridge;
@@ -264,47 +263,6 @@ pub fn dispatch(request: &str) -> String {
                 ("aliases", arr(aliases.into_iter().map(s).collect())),
                 ("artist", s(&artist)),
                 ("total", num(found.len() as f64)),
-            ]))
-        }
-
-        "trends.list" => {
-            let tag = payload.get("tag").map(|v| v.str_or("")).unwrap_or_default();
-            let count = payload
-                .get("count")
-                .map(|value| value.int_or(10).clamp(1, 40) as usize)
-                .unwrap_or(10);
-            let offset = match payload.get("offset") {
-                Some(value) => value.int_or(0).max(0) as usize,
-                None => {
-                    let now = payload.get("nowMs").map(|v| v.int_or(0)).unwrap_or(0);
-                    if now > 0 {
-                        trends::daily_offset(now)
-                    } else {
-                        0
-                    }
-                }
-            };
-            let picked = if tag.is_empty() {
-                trends::list(offset, count)
-            } else {
-                trends::by_tag(&tag, offset, count)
-            };
-            let items: Vec<Value> = picked
-                .into_iter()
-                .map(|trend| {
-                    obj(vec![
-                        ("query", s(trend.query)),
-                        ("label", s(trend.label)),
-                        ("kind", s(trend.kind)),
-                        ("tag", s(trend.tag)),
-                    ])
-                })
-                .collect();
-            ok(obj(vec![
-                ("items", arr(items)),
-                ("total", num(trends::total() as f64)),
-                ("offset", num(offset as f64)),
-                ("tags", arr(trends::tags().into_iter().map(s).collect())),
             ]))
         }
 
