@@ -160,59 +160,79 @@ jobs:
             exit $status
           fi
 
-      - name: Sefon probe
+      - name: Source probe
         run: |
           python3 - <<'PY'
-          import urllib.request, urllib.parse, re, base64, html as H, json, sys
-          UA = {"User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
-                "Accept": "text/html,application/xhtml+xml,*/*;q=0.8", "Accept-Language": "ru,en;q=0.9",
-                "Referer": "https://sefon.pro/"}
-          def get(url):
-              req = urllib.request.Request(url, headers=UA)
-              with urllib.request.urlopen(req, timeout=25) as r:
-                  return r.read().decode("utf-8", "replace")
+          import urllib.request, urllib.parse, re, json, sys
+
+          UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+          H = {"User-Agent": UA,
+               "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+               "Accept-Language": "ru,en;q=0.9", "Accept-Encoding": "identity",
+               "sec-ch-ua": '"Chromium";v="131", "Not_A Brand";v="24"',
+               "sec-ch-ua-mobile": "?0", "sec-ch-ua-platform": '"Windows"',
+               "Upgrade-Insecure-Requests": "1"}
+
           def say(tag, text):
               text = str(text).replace("%", "%25").replace("\r", " ").replace("\n", " ")
-              print(f"::warning title={tag}::{text[:6000]}")
+              print("::warning title=" + tag + "::" + text[:5500])
+
+          def get(url, extra=None, referer=None):
+              hh = dict(H)
+              if referer: hh["Referer"] = referer
+              if extra: hh.update(extra)
+              req = urllib.request.Request(url, headers=hh)
+              with urllib.request.urlopen(req, timeout=25) as r:
+                  return r.status, r.read().decode("utf-8", "replace")
+
+          targets = [
+              ("sefon", "https://sefon.pro/search/?" + urllib.parse.urlencode({"q": "miyagi"})),
+              ("mp3party", "https://mp3party.net/search?q=miyagi"),
+              ("hitmo", "https://hitmo.me/search?q=miyagi"),
+              ("zaycev", "https://zaycev.net/search?query=miyagi"),
+              ("muzofond", "https://web.muzofond.fm/search/miyagi"),
+              ("hotplayer", "https://hotplayer.ru/?s=miyagi"),
+              ("mp3zvuk", "https://mp3zvuk.net/search/miyagi"),
+          ]
+          for name, url in targets:
+              try:
+                  code, body = get(url)
+              except Exception as e:
+                  say(name, "ERR " + repr(e)[:300]); continue
+              low = body.lower()
+              say(name, json.dumps({"code": code, "len": len(body),
+                                    "mp3": low.count(".mp3"), "track": low.count("track"),
+                                    "cloudflare": "cf-chl" in low or "cloudflare" in low,
+                                    "head": re.sub(r"\s+", " ", body[:200])}, ensure_ascii=False))
+
+          # SoundCloud: client_id добывается из JS-бандлов сайта
           try:
-              page = get("https://sefon.pro/search/?" + urllib.parse.urlencode({"q": "miyagi"}))
-          except Exception as e:
-              say("SEFON-search-error", repr(e)); sys.exit(0)
-          say("SEFON-search-size", len(page))
-          m = re.search(r'<div class="mp3"[^>]*>', page)
-          say("SEFON-card-tag", m.group(0) if m else "NO card div")
-          if m:
-              start = m.start(); nxt = page.find('<div class="mp3"', start + 10)
-              block = page[start: nxt if nxt > 0 else start + 4000]
-              say("SEFON-card-html", H.unescape(block[:2500]))
-              href = re.search(r'href="(/mp3/[^"]+)"', block)
-              say("SEFON-href", href.group(1) if href else "NO href")
-              if href:
+              code, home = get("https://soundcloud.com/")
+              srcs = re.findall(r'src="(https://a-v2\.sndcdn\.com/assets/[^"]+\.js)"', home)
+              cid = ""
+              for src in srcs[-8:]:
                   try:
-                      tp = get("https://sefon.pro" + H.unescape(href.group(1)))
-                  except Exception as e:
-                      say("SEFON-track-error", repr(e)); sys.exit(0)
-                  say("SEFON-track-size", len(tp))
-                  anchors = re.findall(r'<a[^>]*url_protected[^>]*>', tp)
-                  say("SEFON-protected-count", len(anchors))
-                  for i, a in enumerate(anchors[:4]):
-                      say(f"SEFON-anchor-{i}", a[:600])
-                  ok = 0
-                  for a in anchors:
-                      key = re.search(r'data-key=["\']([^"\']+)', a)
-                      url = re.search(r'data-url=["\']([^"\']+)["\']', a) or re.search(r'href=["\'](#[^"\']+)["\']', a)
-                      if not (key and url): continue
-                      raw = H.unescape(url.group(1))
-                      raw = raw[1:] if raw.startswith("#") else raw
-                      for ch in reversed(key.group(1)):
-                          raw = ch.join(raw.split(ch)[::-1])
-                      try:
-                          dec = base64.b64decode(raw.encode()).decode("utf-8", "replace")
-                      except Exception as e:
-                          say(f"SEFON-decode-{ok}-error", repr(e)); continue
-                      say(f"SEFON-decoded-{ok}", dec)
-                      ok += 1
-                  say("SEFON-og", (re.search(r'property="og:audio"[^>]*>', tp) or [None]) and (re.search(r'property="og:audio"[^>]*>', tp).group(0) if re.search(r'property="og:audio"[^>]*>', tp) else "no og:audio"))
+                      _, js = get(src)
+                      m = re.search(r'client_id[:=]\s*"([A-Za-z0-9]{32})"', js)
+                      if m:
+                          cid = m.group(1); break
+                  except Exception:
+                      continue
+              if not cid:
+                  m = re.search(r'client_id=([A-Za-z0-9]{32})', home)
+                  cid = m.group(1) if m else ""
+              say("soundcloud-cid", json.dumps({"code": code, "cid": bool(cid), "assets": len(srcs)}))
+              if cid:
+                  api = ("https://api-v2.soundcloud.com/search/tracks?q=miyagi&limit=3&client_id=" + cid)
+                  c2, body2 = get(api, {"Accept": "application/json"})
+                  data = json.loads(body2)
+                  first = (data.get("collection") or [{}])[0]
+                  say("soundcloud-api", json.dumps({"code": c2, "total": data.get("total_results"),
+                        "title": first.get("title"), "user": (first.get("user") or {}).get("username"),
+                        "duration": first.get("duration"), "id": first.get("id")}, ensure_ascii=False))
+          except Exception as e:
+              say("soundcloud", "ERR " + repr(e)[:300])
           PY
 
       - name: Package & verify APK
