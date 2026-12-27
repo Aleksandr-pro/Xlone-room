@@ -117,10 +117,12 @@ class MediaEngine(private val context: Context) : AudioEngine {
             false
         }
         try {
+            // Заголовки передаём трёхаргументной перегрузкой: вариант
+            // (String, Map) в свежих SDK разрешается в (Context, Uri).
             if (headers.isEmpty()) {
-                mediaPlayer.setDataSource(url)
+                mediaPlayer.setDataSource(context, android.net.Uri.parse(url))
             } else {
-                mediaPlayer.setDataSource(url, headers)
+                mediaPlayer.setDataSource(context, android.net.Uri.parse(url), headers)
             }
             mediaPlayer.prepareAsync()
         } catch (t: Throwable) {
