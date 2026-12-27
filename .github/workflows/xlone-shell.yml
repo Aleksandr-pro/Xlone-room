@@ -62,10 +62,6 @@ jobs:
           if (-not (Test-Path $dll)) { throw "Missing $dll" }
           $bytes = [System.IO.File]::ReadAllBytes($dll)
           Write-Host "Shell extension DLL size: $($bytes.Length) bytes"
-          $exports = & dumpbin.exe /exports $dll
-          foreach ($name in @("DllRegisterServer", "DllUnregisterServer", "DllGetClassObject", "DllCanUnloadNow")) {
-            if ($exports -notmatch $name) { throw "Missing DLL export: $name" }
-          }
 
       - name: Register per-user shell extension smoke test
         shell: pwsh

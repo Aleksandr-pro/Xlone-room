@@ -1,0 +1,7 @@
+LIBRARY xlone_shell
+EXPORTS
+    DllMain
+    DllGetClassObject
+    DllCanUnloadNow
+    DllRegisterServer
+    DllUnregisterServer

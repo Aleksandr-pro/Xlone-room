@@ -5,6 +5,7 @@ edition = "2021"
 rust-version = "1.75"
 description = "Per-user Windows Explorer shell extension for Xlone Hub managed folders"
 publish = false
+build = "build.rs"
 
 [lib]
 name = "xlone_shell"
