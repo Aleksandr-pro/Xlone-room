@@ -1,5 +1,8 @@
 name: Build Xlone Hub
 
+permissions:
+  contents: write
+
 on:
   push:
     branches: [main, 'arena/**']
@@ -7,6 +10,12 @@ on:
       - 'xlone-hub/**'
       - '.github/workflows/xlone-hub.yml'
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Create a public GitHub Release with the Windows executable
+        required: false
+        default: false
+        type: boolean
 
 jobs:
   test-and-build:
@@ -32,3 +41,15 @@ jobs:
         with:
           name: Xlone-Hub-Windows
           path: xlone-hub/target/release/xlone-hub.exe
+
+      - name: Publish Windows release
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "xlone-hub-v0.1.0" \
+            "${{ github.workspace }}/xlone-hub/target/release/xlone-hub.exe" \
+            --repo "${{ github.repository }}" \
+            --target "${{ github.sha }}" \
+            --title "Xlone Hub v0.1.0" \
+            --notes "First native Rust release of Xlone Hub Folder Studio for Windows. Includes folder creation, renaming, search, and Windows filename validation."
