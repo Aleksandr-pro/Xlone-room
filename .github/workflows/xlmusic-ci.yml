@@ -23,25 +23,23 @@ jobs:
       - name: Playback audit (temporary)
         run: |
           python3 - <<'PY'
-          import json, re, urllib.request, urllib.parse, urllib.error, gzip
-          from collections import Counter
+          import json, re, urllib.request, urllib.parse, urllib.error, gzip, base64
 
           UA_MOB = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
           UA_DESK = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
           def say(tag, text):
               t = json.dumps(text, ensure_ascii=False).replace("%", "%25").replace("\n", " ").replace("\r", " ")
-              print("::warning title=" + tag + "::" + t[:3800])
+              print("::warning title=" + tag + "::" + t[:3700])
 
-          def http(url, ua=UA_MOB, extra=None, rng=None, limit=4096):
+          def get(url, ua=UA_MOB, extra=None, rng=None, limit=400_000, timeout=25):
               h = {"User-Agent": ua, "Accept": "*/*", "Accept-Encoding": "gzip"}
               if extra:
                   h.update(extra)
               if rng:
                   h["Range"] = rng
-              req = urllib.request.Request(url, headers=h)
               try:
-                  with urllib.request.urlopen(req, timeout=30) as r:
+                  with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=timeout) as r:
                       body = r.read(limit)
                       if "gzip" in (r.headers.get("Content-Encoding") or "").lower():
                           try:
@@ -52,115 +50,136 @@ jobs:
               except urllib.error.HTTPError as e:
                   return e.code, dict(e.headers), b""
               except Exception as e:
-                  return -1, {"err": str(e)}, b""
+                  return -1, {"err": str(e)[:90]}, b""
 
-          # 1. client_id
+          PROXIES = [
+              ("codetabs", "https://api.codetabs.com/v1/proxy?quest="),
+              ("allorigins", "https://api.allorigins.win/raw?url="),
+              ("corsproxy", "https://corsproxy.io/?url="),
+              ("direct", ""),
+          ]
+
+          def via_proxy(url, ua=UA_MOB, extra=None):
+              for name, prefix in PROXIES:
+                  target = url if not prefix else prefix + urllib.parse.quote(url, safe="")
+                  st, hd, body = get(target, ua, extra, limit=900_000)
+                  text = body.decode("utf-8", "replace")
+                  if st == 200 and len(text) > 500:
+                      return name, st, text
+              return "none", st, ""
+
+          # ---------- SoundCloud ----------
+          sc_name, sc_st, home = via_proxy("https://soundcloud.com/", UA_DESK, {"Accept": "text/html"})
+          say("p2-soundcloud-home", {"via": sc_name, "status": sc_st, "len": len(home)})
+          umbrella = re.findall(r'https://a-v2\.sndcdn\.com/assets/[A-Za-z0-9_.\-]+\.js', home)
+          say("p2-sc-assets", {"count": len(umbrella), "sample": umbrella[:3]})
           client = ""
-          st, hd, body = http("https://soundcloud.com/", UA_DESK, {"Accept": "text/html"})
-          html = body.decode("utf-8", "replace")
-          say("audit-root", {"status": st, "len": len(html)})
-          for asset in re.findall(r'src="(https://a-v2\.sndcdn\.com/assets/[^"]+\.js)"', html)[-8:]:
-              s2, _, js = http(asset, UA_DESK, limit=3_000_000)
-              m = re.search(r'client_id[:=]\s*"([A-Za-z0-9]{32})"', js.decode("utf-8", "replace"))
+          for asset in umbrella[-6:]:
+              _, _, js = get(asset, UA_DESK, limit=3_000_000)
+              txt = js.decode("utf-8", "replace")
+              m = re.search(r'client_id[:=]\s*"([A-Za-z0-9]{32})"', txt)
               if m:
                   client = m.group(1)
                   break
           if not client:
-              m = re.search(r'client_id=([A-Za-z0-9]{32})', html)
+              m = re.search(r'client_id=([A-Za-z0-9]{32})', home)
               client = m.group(1) if m else ""
-          say("audit-client", {"client_len": len(client)})
+          say("p2-sc-client", {"len": len(client), "assets_scanned": len(umbrella[-6:])})
 
-          QUERIES = ["миша марвин", "мэддисон", "инстасамка", "tiktok", "phonk", "каспийский груз"]
-          seen = set()
-          tracks = []
-          for q in QUERIES:
-              url = ("https://api-v2.soundcloud.com/search/tracks?q=" + urllib.parse.quote(q) +
-                     "&limit=8&client_id=" + client)
-              st, _, body = http(url, UA_MOB, {"Accept": "application/json"}, limit=2_000_000)
-              if st != 200:
-                  say("audit-search-" + q, {"status": st})
-                  continue
-              try:
-                  coll = json.loads(body.decode("utf-8", "replace")).get("collection", [])
-              except Exception as e:
-                  say("audit-search-json-" + q, {"err": str(e)})
-                  continue
-              for w in coll:
+          if client:
+              q = "миша марвин"
+              st, _, body = get("https://api-v2.soundcloud.com/search/tracks?q=" + urllib.parse.quote(q) +
+                                "&limit=6&client_id=" + client, UA_MOB, {"Accept": "application/json"})
+              coll = []
+              if st == 200:
+                  try:
+                      coll = json.loads(body.decode("utf-8", "replace")).get("collection", [])
+                  except Exception:
+                      pass
+              say("p2-sc-search", {"status": st, "count": len(coll)})
+              out = []
+              for w in coll[:6]:
                   t = w.get("track") or w
-                  tid = str(t.get("id", ""))
-                  if tid and tid not in seen:
-                      seen.add(tid)
-                      tracks.append(t)
-          say("audit-tracks", {"found": len(tracks)})
-
-          presets = Counter(); pol = Counter(); snipped = Counter(); stats = Counter(); samples = []
-          for t in tracks[:18]:
-              tid = str(t.get("id"))
-              pol[str(t.get("policy"))] += 1
-              st, _, body = http("https://api-v2.soundcloud.com/tracks/%s?client_id=%s" % (tid, client),
-                                 UA_MOB, {"Accept": "application/json"}, limit=2_000_000)
-              if st != 200:
-                  stats["track_json_%s" % st] += 1
-                  continue
-              try:
+                  tid = str(t.get("id"))
+                  st, _, body = get("https://api-v2.soundcloud.com/tracks/%s?client_id=%s" % (tid, client),
+                                    UA_MOB, {"Accept": "application/json"})
+                  if st != 200:
+                      out.append({"id": tid, "step": "track", "st": st})
+                      continue
                   full = json.loads(body.decode("utf-8", "replace"))
-              except Exception:
-                  stats["track_json_parse"] += 1
-                  continue
-              trs = ((full.get("media") or {}).get("transcodings") or [])
-              if not trs:
-                  stats["no_transcodings"] += 1
-                  continue
-              for tr in trs:
-                  presets["%s/%s" % ((tr.get("format") or {}).get("protocol"), tr.get("preset"))] += 1
-                  snipped[str(tr.get("snipped"))] += 1
-              # выбор как в приложении: первый progressive, иначе первый hls
-              prog = [x for x in trs if (x.get("format") or {}).get("protocol") == "progressive"]
-              hls = [x for x in trs if (x.get("format") or {}).get("protocol") == "hls"]
-              pick = (prog or hls)[0]
-              kind = "progressive" if prog else "hls"
-              st, _, body = http(pick["url"] + "?client_id=" + client, UA_MOB, {"Accept": "application/json"}, limit=200_000)
-              if st != 200:
-                  stats["resolve_%s_%s" % (kind, st)] += 1
-                  samples.append({"id": tid, "kind": kind, "step": "resolve", "status": st})
-                  continue
-              try:
-                  real = json.loads(body.decode("utf-8", "replace")).get("url", "")
-              except Exception:
-                  stats["resolve_json"] += 1
-                  continue
-              if not real:
-                  stats["resolve_empty"] += 1
-                  continue
-              st2, h2, b2 = http(real, UA_MOB, rng="bytes=0-1023", limit=4096)
-              ctype = (h2.get("Content-Type") or "").lower()
-              clen = h2.get("Content-Length") or h2.get("content-length") or "?"
-              if st2 in (200, 206):
-                  if b2.startswith(b"#EXTM3U"):
-                      stats["ok_hls_playlist"] += 1
-                      result = "playlist"
-                  elif "audio" in ctype or "octet-stream" in ctype or "mpeg" in ctype:
-                      stats["ok_audio"] += 1
-                      result = "audio"
-                  else:
-                      stats["ok_other_" + (ctype.split(";")[0] or "none")] += 1
-                      result = "other"
-              else:
-                  stats["stream_%s" % st2] += 1
-                  result = "fail"
-              if len(samples) < 14:
-                  samples.append({"id": tid, "kind": kind, "st": st2, "ct": ctype[:24], "len": str(clen)[:12], "res": result})
+                  trs = ((full.get("media") or {}).get("transcodings") or [])
+                  kinds = [{"p": (x.get("format") or {}).get("protocol"), "preset": x.get("preset"),
+                            "snipped": x.get("snipped")} for x in trs]
+                  prog = [x for x in trs if (x.get("format") or {}).get("protocol") == "progressive"]
+                  hls = [x for x in trs if (x.get("format") or {}).get("protocol") == "hls"]
+                  pick = (prog or hls)
+                  if not pick:
+                      out.append({"id": tid, "step": "no_transcodings", "policy": full.get("policy")})
+                      continue
+                  st, _, body = get(pick[0]["url"] + "?client_id=" + client, UA_MOB, {"Accept": "application/json"})
+                  real = ""
+                  if st == 200:
+                      try:
+                          real = json.loads(body.decode("utf-8", "replace")).get("url", "")
+                      except Exception:
+                          pass
+                  if not real:
+                      out.append({"id": tid, "step": "resolve", "st": st, "kinds": kinds[:4]})
+                      continue
+                  st2, h2, b2 = get(real, UA_MOB, rng="bytes=0-1023")
+                  out.append({"id": tid, "policy": full.get("policy"), "kind": "progressive" if prog else "hls",
+                              "st": st2, "ct": (h2.get("Content-Type") or "")[:20],
+                              "len": str(h2.get("Content-Range") or h2.get("Content-Length") or "?")[:26],
+                              "ext": b2[:4].decode("latin-1"), "kinds": kinds[:4]})
+              say("p2-sc-playback", out)
+          else:
+              say("p2-sc-playback", {"skipped": "no client_id"})
 
-          say("audit-presets", dict(presets))
-          say("audit-policy", dict(pol))
-          say("audit-snipped", dict(snipped))
-          say("audit-stats", dict(stats))
-          say("audit-samples", samples)
+          # ---------- SeFon ----------
+          q = "миша марвин"
+          sname, sst, shtml = via_proxy("https://sefon.pro/search/?q=" + urllib.parse.quote(q), UA_MOB,
+                                        {"Accept-Language": "ru-RU,ru;q=0.9", "Referer": "https://sefon.pro/"})
+          ids = re.findall(r'data-mp3_id="(\d+)"', shtml)
+          say("p2-sefon-search", {"via": sname, "status": sst, "len": len(shtml), "mp3_ids": len(ids),
+                                  "has_mp3class": 'class="mp3"' in shtml, "head": shtml[:120]})
+          if ids:
+              idx = shtml.find('data-mp3_id="' + ids[0] + '"')
+              card = shtml[idx - 200: idx + 1600]
+              say("p2-sefon-card", card)
+              page = ""
+              m = re.search(r'href="(/mp3/[^"]+)"', shtml[idx: idx + 3000])
+              if m:
+                  pname, pst, page = via_proxy("https://sefon.pro" + m.group(1), UA_MOB,
+                                               {"Referer": "https://sefon.pro/search/?q=" + urllib.parse.quote(q)})
+                  keys = re.findall(r'data-key="([^"]+)"', page)
+                  urls = re.findall(r'data-url="([^"]+)"', page)
+                  say("p2-sefon-track", {"via": pname, "status": pst, "len": len(page), "keys": keys[:2],
+                                         "url_heads": [u[:40] for u in urls[:2]],
+                                         "anchors": re.findall(r'<a[^>]*url_protected[^>]*>', page)[:1],
+                                         "mp3_download": re.findall(r'href="([^"]*mp3_download[^"]*)"', page)[:2],
+                                         "og_audio": re.findall(r'property="og:audio"\s+content="([^"]+)"', page)[:1]})
 
-          # sefon
-          st, h, b = http("https://sefon.pro/search/?q=" + urllib.parse.quote("миша марвин"), UA_MOB,
-                          {"Accept-Language": "ru-RU,ru;q=0.9", "Referer": "https://sefon.pro/"})
-          say("audit-sefon", {"status": st, "server": h.get("Server"), "len": len(b)})
+                  def sefon_decode(value, key):
+                      raw = value[1:] if value.startswith("#") else value
+                      for ch in reversed(key):
+                          raw = ch.join(reversed(raw.split(ch)))
+                      try:
+                          return base64.b64decode(raw + "=" * (-len(raw) % 4)).decode("utf-8", "replace")
+                      except Exception as e:
+                          return "ERR " + str(e)[:40]
+
+                  for a in re.findall(r'<a[^>]*url_protected[^>]*>', page)[:2]:
+                      key = re.search(r'data-key="([^"]+)"', a)
+                      raw = re.search(r'data-url="([^"]+)"', a)
+                      if key and raw:
+                          dec = sefon_decode(raw.group(1), key.group(1))
+                          info = {"decoded": dec[:120]}
+                          if dec.startswith("http"):
+                              st3, h3, b3 = get(dec, UA_MOB, {"Referer": "https://sefon.pro/"}, rng="bytes=0-1023")
+                              st4, h4, b4 = get(dec, UA_MOB, rng="bytes=0-1023")
+                              info.update({"with_ref": st3, "ct": (h3.get("Content-Type") or "")[:20],
+                                           "no_ref": st4, "len": str(h3.get("Content-Range") or "?")[:24]})
+                          say("p2-sefon-file", info)
 
           PY
 
