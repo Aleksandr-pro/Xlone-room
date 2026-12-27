@@ -13,3 +13,5 @@ apps/*/android/app/src/main/assets/public/
 *.keystore
 *.jks
 coverage/
+target/
+*.rs.bk
