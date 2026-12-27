@@ -8,6 +8,7 @@ import {
   networkCheck,
   openUrl,
   probeCatalogues,
+  searchMode,
   sourceHealth,
   toast,
   type ProbeResult,
@@ -33,6 +34,7 @@ export function CatalogPanel() {
 
   const connected = useMemo(() => connectedKeyedSources(), [keyForms, values]);
   const health = useMemo(() => sourceHealth(), [probe]);
+  const mode = searchMode();
 
   const toggleSource = (id: string, value: boolean) => {
     const next = value
@@ -69,7 +71,7 @@ export function CatalogPanel() {
     try {
       const check = await networkCheck();
       setNetwork(check.online ? t('Сеть доступна', 'Network is up') : `${t('Нет сети', 'No network')}: ${check.detail}`);
-      const results = await probeCatalogues(availableSources().filter((id) => settings.providers.includes(id)));
+      const results = await probeCatalogues(availableSources());
       setProbe(results);
       const live = results.filter((result) => result.ok && result.count > 0).length;
       toast(live ? `${t('Ответили каталогов', 'Catalogues responding')}: ${live}/${results.length}` : t('Ни один каталог не ответил', 'No catalogue responded'));
@@ -81,61 +83,7 @@ export function CatalogPanel() {
   return (
     <>
       <div className="section__head" style={{ marginTop: 22 }}>
-        <h2 className="h2">{t('Каталоги поиска', 'Search catalogues')}</h2>
-      </div>
-      <div className="card">
-        {SEARCH_SOURCES.filter((source) => !source.keyed).map((source) => {
-          const state = health[source.id];
-          return (
-            <div className="switch" key={source.id}>
-              <div>
-                <div className="switch__label">{source.label}</div>
-                <div className="switch__hint">
-                  {source.note}
-                  {state ? (
-                    <span className={`health ${state.ok ? 'health--ok' : 'health--bad'}`}>
-                      {state.ok ? t('отвечает', 'responding') : t('не отвечает', 'down')}
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-              <Toggle value={settings.providers.includes(source.id)} onChange={(value) => toggleSource(source.id, value)} />
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="row" style={{ gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-        <button className="btn btn--ghost" onClick={runProbe} disabled={probing}>
-          <Icon name={probing ? 'refresh' : 'signal'} size={15} />
-          {probing ? t('Проверяю…', 'Checking…') : t('Проверить каталоги', 'Test catalogues')}
-        </button>
-        {network ? <span className="muted small">{network}</span> : null}
-      </div>
-
-      {probe?.length ? (
-        <div className="card" style={{ marginTop: 12 }}>
-          {probe.map((result) => (
-            <div className="probe-row" key={result.id}>
-              <span className={`probe-dot ${result.ok && result.count > 0 ? 'probe-dot--ok' : 'probe-dot--bad'}`} />
-              <div className="probe-text">
-                <div className="probe-title">
-                  {SEARCH_SOURCES.find((source) => source.id === result.id)?.label ?? result.id}
-                  <span className="muted small">
-                    {result.ok ? ` · ${result.count} ${t('результатов', 'results')} · ${result.ms} ms` : ` · ${result.error ?? 'ошибка'}`}
-                  </span>
-                </div>
-                {result.ok && !result.count ? (
-                  <div className="probe-hint">{t('Отвечает, но по этому запросу пусто', 'Responds, but nothing for this query')}</div>
-                ) : null}
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : null}
-
-      <div className="section__head" style={{ marginTop: 22 }}>
-        <h2 className="h2">{t('Свои каталоги', 'Your own catalogues')}</h2>
+        <h2 className="h2">{t('Поиск: VK · Яндекс · Spotify', 'Search: VK · Yandex · Spotify')}</h2>
       </div>
       <div className="muted small" style={{ marginBottom: 10 }}>
         {keyedHint()}
@@ -211,6 +159,71 @@ export function CatalogPanel() {
           );
         })}
       </div>
+
+      <div className="section__head" style={{ marginTop: 22 }}>
+        <h2 className="h2">{t('Резервные каталоги', 'Fallback catalogues')}</h2>
+      </div>
+      <div className="muted small" style={{ marginBottom: 10 }}>
+        {mode === 'services'
+          ? t(
+              'Используются только если не подключён ни один сервис — или если включить их вручную.',
+              'Used only when no service is connected — or if you switch them on manually.',
+            )
+          : t(
+              'Пока ключей нет, поиск идёт по открытым каталогам. Полные треки — Audius и Archive, превью 30 c — Deezer и iTunes.',
+              'Without keys, search runs on open catalogues. Full tracks — Audius and Archive, 30s previews — Deezer and iTunes.',
+            )}
+      </div>
+      <div className="card">
+        {SEARCH_SOURCES.filter((source) => !source.keyed).map((source) => {
+          const state = health[source.id];
+          return (
+            <div className="switch" key={source.id}>
+              <div>
+                <div className="switch__label">{source.label}</div>
+                <div className="switch__hint">
+                  {source.note}
+                  {state ? (
+                    <span className={`health ${state.ok ? 'health--ok' : 'health--bad'}`}>
+                      {state.ok ? t('отвечает', 'responding') : t('не отвечает', 'down')}
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+              <Toggle value={settings.providers.includes(source.id)} onChange={(value) => toggleSource(source.id, value)} />
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="row" style={{ gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+        <button className="btn btn--ghost" onClick={runProbe} disabled={probing}>
+          <Icon name={probing ? 'refresh' : 'signal'} size={15} />
+          {probing ? t('Проверяю…', 'Checking…') : t('Проверить каталоги', 'Test catalogues')}
+        </button>
+        {network ? <span className="muted small">{network}</span> : null}
+      </div>
+
+      {probe?.length ? (
+        <div className="card" style={{ marginTop: 12 }}>
+          {probe.map((result) => (
+            <div className="probe-row" key={result.id}>
+              <span className={`probe-dot ${result.ok && result.count > 0 ? 'probe-dot--ok' : 'probe-dot--bad'}`} />
+              <div className="probe-text">
+                <div className="probe-title">
+                  {SEARCH_SOURCES.find((source) => source.id === result.id)?.label ?? result.id}
+                  <span className="muted small">
+                    {result.ok ? ` · ${result.count} ${t('результатов', 'results')} · ${result.ms} ms` : ` · ${result.error ?? 'ошибка'}`}
+                  </span>
+                </div>
+                {result.ok && !result.count ? (
+                  <div className="probe-hint">{t('Отвечает, но по этому запросу пусто', 'Responds, but nothing for this query')}</div>
+                ) : null}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
     </>
   );
 }

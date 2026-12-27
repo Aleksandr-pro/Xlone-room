@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useT } from '../lib/i18n';
-import { cisTrends, searchTracks, storageRead, storageWrite, type TrendSeed } from '../lib/platform';
+import {
+  cisTrends,
+  searchMode,
+  searchTracks,
+  storageRead,
+  storageWrite,
+  trendCandidates,
+  type TrendSeed,
+} from '../lib/platform';
 import {
   allTracks,
   createPlaylist,
@@ -82,6 +90,8 @@ export function HomeScreen({
   const trendKey = `${providersKey}|${seedQuery}`;
   const [trends, setTrends] = useState<Track[]>(() => cachedTrends(trendKey).items);
   const [trendsStale, setTrendsStale] = useState(false);
+  const [trendCause, setTrendCause] = useState<'network' | 'empty' | null>(null);
+  const mode = searchMode();
   const [loadingTrends, setLoadingTrends] = useState(false);
   const [trendAttempt, setTrendAttempt] = useState(0);
 
@@ -102,24 +112,35 @@ export function HomeScreen({
     }
     let cancelled = false;
     setLoadingTrends(true);
-    searchTracks(seedQuery, providersKey.split(','))
-      .then((run) => {
+    setTrendCause(null);
+    const candidates = trendCandidates(seedQuery, seeds);
+    (async () => {
+      let lastStats: { state: string }[] = [];
+      for (const candidate of candidates) {
+        const run = await searchTracks(candidate, app.library.settings.providers);
         if (cancelled) return;
+        lastStats = run.stats;
         const full = run.items.filter((track) => !track.preview).slice(0, 12);
         const next = full.length >= 3 ? full : run.items.slice(0, 12);
-        if (!next.length) return;
-        rememberTrends(trendKey, next);
-        setTrends(next);
-        setTrendsStale(false);
-      })
-      .catch(() => undefined)
+        if (next.length) {
+          rememberTrends(trendKey, next);
+          setTrends(next);
+          setTrendsStale(false);
+          return;
+        }
+      }
+      // Ничего не нашли: различаем «нет сети» и «по подборке пусто».
+      const dead = lastStats.length > 0 && lastStats.every((status) => status.state === 'error');
+      setTrendCause(dead ? 'network' : 'empty');
+    })()
+      .catch(() => !cancelled && setTrendCause('network'))
       .finally(() => {
         if (!cancelled) setLoadingTrends(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [trendKey, seedQuery, providersKey, trendAttempt]);
+  }, [trendKey, seedQuery, providersKey, trendAttempt, seeds]);
 
   return (
     <div>
@@ -281,11 +302,22 @@ export function HomeScreen({
         }
       >
         <div className="muted small" style={{ marginBottom: 10 }}>
-          {t(
-            'Тикток, хиты и Казахстан — из открытых каталогов. Нажмите имя, чтобы сменить подборку.',
-            'TikTok, hits and Kazakhstan — from open catalogues. Tap a name to switch the selection.',
-          )}
+          {mode === 'fallback'
+            ? t(
+                'Тикток, хиты и Казахстан. Сейчас ищем в резервных открытых каталогах — подключите VK, Яндекс Музыку или Spotify в настройках.',
+                'TikTok, hits and Kazakhstan. Right now searching the fallback open catalogues — connect VK, Yandex Music or Spotify in settings.',
+              )
+            : t(
+                'Тикток, хиты и Казахстан — из VK, Яндекс Музыки и Spotify. Нажмите имя, чтобы сменить подборку.',
+                'TikTok, hits and Kazakhstan — from VK, Yandex Music and Spotify. Tap a name to switch the selection.',
+              )}
         </div>
+        {mode === 'fallback' ? (
+          <button className="trends-note trends-note--link" onClick={onGoSettings}>
+            <Icon name="link" size={12} />
+            {t('Подключить VK / Яндекс / Spotify', 'Connect VK / Yandex / Spotify')}
+          </button>
+        ) : null}
 
         <div className="seed-row">
           {seeds.map((seed) => (
@@ -341,13 +373,13 @@ export function HomeScreen({
               </div>
             ) : null}
           </>
-        ) : (
+        ) : trendCause === 'network' ? (
           <Empty
             icon="globe"
             title={t('Каталоги не ответили', 'Catalogues did not respond')}
             text={t(
-              'Похоже, сеть недоступна. XLMusic ищет по Audius, Internet Archive, iTunes и Deezer — попробуйте ещё раз через минуту.',
-              'Looks like the network is down. XLMusic searches Audius, Internet Archive, iTunes and Deezer — try again in a minute.',
+              'Похоже, сеть недоступна. Нажмите «Повторить» — или проверьте каталоги в настройках, там видно, кто именно упал и почему.',
+              'Looks like the network is down. Tap Retry — or test the catalogues in settings, where you can see which one failed and why.',
             )}
             action={
               <div className="row" style={{ gap: 8 }}>
@@ -360,7 +392,34 @@ export function HomeScreen({
                 >
                   <Icon name="refresh" size={16} /> {t('Повторить', 'Retry')}
                 </button>
-                <button className="btn btn--primary" onClick={() => onGoSearch()}>
+                <button className="btn btn--primary" onClick={onGoSettings}>
+                  <Icon name="signal" size={16} /> {t('Проверить каталоги', 'Test catalogues')}
+                </button>
+              </div>
+            }
+          />
+        ) : (
+          <Empty
+            icon="disc"
+            title={t('По этой подборке пусто', 'Nothing for this selection')}
+            text={t(
+              'Каталоги ответили, но по этому запросу ничего не нашли. Возьмите другую подборку или откройте поиск и введите исполнителя.',
+              'The catalogues responded but found nothing for this query. Pick another selection or open search and type an artist.',
+            )}
+            action={
+              <div className="row" style={{ gap: 8 }}>
+                <button
+                  className="btn btn--ghost"
+                  onClick={() => {
+                    const index = seeds.findIndex((seed) => seed.query === seedQuery);
+                    const next = seeds[(index + 1) % Math.max(seeds.length, 1)];
+                    if (next) setSeedQuery(next.query);
+                    else setTrendAttempt((value) => value + 1);
+                  }}
+                >
+                  <Icon name="refresh" size={16} /> {t('Другая подборка', 'Another selection')}
+                </button>
+                <button className="btn btn--primary" onClick={() => onGoSearch(seedQuery)}>
                   <Icon name="search" size={16} /> {t('Открытый поиск', 'Open search')}
                 </button>
               </div>

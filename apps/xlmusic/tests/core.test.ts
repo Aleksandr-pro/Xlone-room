@@ -24,12 +24,15 @@ import type { Track } from '../src/lib/types';
 import {
   availableSources,
   canUseKeyedSources,
+  searchMode,
+  searchSources,
   healthyFirst,
   httpGet,
   probeCatalogues,
   recordSourceHealth,
   searchTracks,
   sourceHealth,
+  trendCandidates,
 } from '../src/lib/platform';
 
 function track(partial: Partial<Track>): Track {
@@ -307,14 +310,39 @@ describe('тренды СНГ и каталог исполнителя', () => {
 });
 
 describe('каталоги по ключу и диагностика', () => {
-  it('без подключённых ключей доступны только открытые каталоги', () => {
+  it('без ключей поиск идёт по резервным открытым каталогам', () => {
     localStorage.clear();
     delete (window as any).AndroidBridge;
     expect(canUseKeyedSources()).toBe(false);
-    expect(availableSources()).toEqual(['audius', 'archive', 'itunes', 'deezer']);
+    expect(searchMode()).toBe('fallback');
+    expect([...searchSources()].sort()).toEqual(['archive', 'audius', 'deezer', 'itunes']);
   });
 
-  it('подключённые ключи добавляют Spotify, Яндекс и VK', () => {
+  it('с подключёнными сервисами поиск идёт только через них', () => {
+    localStorage.clear();
+    localStorage.setItem(
+      'xlmusic.keyed.v1',
+      JSON.stringify({ yandex: { token: 'y' }, vk: { token: 'v' } }),
+    );
+    (window as any).AndroidBridge = { callAsync: () => undefined };
+    expect(searchMode()).toBe('services');
+    const active = searchSources();
+    expect([...active].sort()).toEqual(['vk', 'yandex']);
+    expect(active).not.toContain('deezer');
+    delete (window as any).AndroidBridge;
+    localStorage.clear();
+  });
+
+  it('если сервис один, а в настройках выбран другой — ищем через подключённый', () => {
+    localStorage.clear();
+    localStorage.setItem('xlmusic.keyed.v1', JSON.stringify({ spotify: { clientId: 'i', clientSecret: 's' } }));
+    (window as any).AndroidBridge = { callAsync: () => undefined };
+    expect(searchSources(['vk'])).toEqual(['spotify']);
+    delete (window as any).AndroidBridge;
+    localStorage.clear();
+  });
+
+  it('доступные источники включают подключённые сервисы', () => {
     localStorage.setItem(
       'xlmusic.keyed.v1',
       JSON.stringify({ spotify: { clientId: 'id', clientSecret: 'secret' }, vk: { token: 'vk-token' } }),
@@ -367,5 +395,29 @@ describe('каталоги по ключу и диагностика', () => {
     expect(rows[1].error).toBe('HTTP 503');
     delete (window as any).AndroidBridge;
     localStorage.clear();
+  });
+});
+
+describe('подборки главной', () => {
+  const seeds = [
+    { query: 'q-pop', label: 'q-pop', kind: 'vibe' as const, tag: 'kz' },
+    { query: 'Кино', label: 'Кино', kind: 'artist' as const, tag: 'rock' },
+    { query: 'Скриптонит', label: 'Скриптонит', kind: 'artist' as const, tag: 'rap' },
+  ];
+
+  it('если подборка пустая, пробуем следующие подборки', () => {
+    const list = trendCandidates('q-pop', seeds);
+    expect(list[0]).toBe('q-pop');
+    expect(list).toContain('Кино');
+    expect(list.length).toBe(3);
+  });
+
+  it('без подборок остаются проверенные фон-запросы', () => {
+    expect(trendCandidates('q-pop', [])).toEqual(['q-pop', 'lofi', 'phonk']);
+  });
+
+  it('кандидаты не дублируются', () => {
+    const list = trendCandidates('lofi', seeds, ['lofi', 'phonk']);
+    expect(new Set(list.map((item) => item.toLowerCase())).size).toBe(list.length);
   });
 });

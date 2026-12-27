@@ -2,14 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../lib/i18n';
 import {
   SEARCH_SOURCES,
-  availableSources,
+  KEYLESS_SOURCES,
   clearRecentSearches,
   cisTrends,
   core,
   probeCatalogues,
   pushRecentSearch,
   recentSearches,
+  searchMode,
   searchOpen,
+  searchSources,
   toast,
   type ProbeResult,
 } from '../lib/platform';
@@ -54,11 +56,9 @@ export function SearchScreen({ initialQuery = '', onOpenSettings }: { initialQue
   const app = useApp();
 
   const [query, setQuery] = useState(initialQuery);
-  const [sources, setSources] = useState<string[]>(() => {
-    const allowed = availableSources();
-    const picked = (app.library.settings.providers ?? []).filter((id) => allowed.includes(id));
-    return picked.length ? picked : allowed;
-  });
+  const mode = searchMode();
+  const [sources, setSources] = useState<string[]>(() => searchSources(app.library.settings.providers ?? []));
+  const activeIds = useMemo(() => searchSources(app.library.settings.providers ?? []), [app.library.settings.providers, mode]);
   const [probeRows, setProbeRows] = useState<ProbeResult[] | null>(null);
   const [probing, setProbing] = useState(false);
   const [items, setItems] = useState<Track[]>([]);
@@ -205,11 +205,29 @@ export function SearchScreen({ initialQuery = '', onOpenSettings }: { initialQue
     <div>
       <h1 className="h1">{t('Поиск', 'Search')}</h1>
       <div className="muted small" style={{ marginBottom: 14 }}>
-        {t(
-          'Открытый поиск: Audius, Internet Archive, iTunes и Deezer. Ядро само пробует латиницу и склеивает дубликаты.',
-          'Open search across Audius, Internet Archive, iTunes and Deezer. The core tries Latin spelling and merges duplicates.',
-        )}
+        {mode === 'services'
+          ? t(
+              'Поиск идёт через VK, Яндекс Музыку и Spotify — ядро пробует латиницу, склеивает дубликаты и объясняет выдачу.',
+              'Searching through VK, Yandex Music and Spotify — the core tries Latin spelling, merges duplicates and explains results.',
+            )
+          : t(
+              'Сейчас ищем в резервных открытых каталогах (Audius, Deezer, iTunes, Archive). Подключите VK, Яндекс Музыку или Spotify — качество выдачи будет выше.',
+              'Searching the fallback open catalogues (Audius, Deezer, iTunes, Archive). Connect VK, Yandex Music or Spotify for better results.',
+            )}
       </div>
+
+      {mode === 'fallback' && onOpenSettings ? (
+        <button className="connect-banner" onClick={onOpenSettings}>
+          <Icon name="link" size={15} />
+          <span>
+            {t('Подключить VK / Яндекс Музыку / Spotify', 'Connect VK / Yandex Music / Spotify')}
+            <span className="connect-banner__hint">
+              {t('ключи хранятся на телефоне', 'keys stay on your phone')}
+            </span>
+          </span>
+          <Icon name="arrowRight" size={15} />
+        </button>
+      ) : null}
 
       <div className="search-dock">
         <div className="search-field">
@@ -237,7 +255,7 @@ export function SearchScreen({ initialQuery = '', onOpenSettings }: { initialQue
         </div>
 
         <div className="src-row">
-          {SEARCH_SOURCES.filter((source) => availableSources().includes(source.id)).map((source) => {
+          {SEARCH_SOURCES.filter((source) => activeIds.includes(source.id)).map((source) => {
             const status = stats.find((item) => item.id === source.id);
             const on = sources.includes(source.id);
             const failed = status?.state === 'error';

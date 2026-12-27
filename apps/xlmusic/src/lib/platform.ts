@@ -298,16 +298,19 @@ export interface SearchSource {
 }
 
 export const SEARCH_SOURCES: SearchSource[] = [
-  { id: 'audius', label: 'Audius', note: 'полные треки', full: true },
-  { id: 'archive', label: 'Archive', note: 'публичное аудио', full: true },
-  { id: 'itunes', label: 'iTunes', note: 'превью 30 c', full: false },
+  // Основной поиск — музыкальные сервисы, к которым у пользователя есть доступ.
+  { id: 'vk', label: 'VK', note: 'прямые ссылки на треки', full: true, keyed: true },
+  { id: 'yandex', label: 'Яндекс Музыка', note: 'каталог и ссылка в сервис', full: false, keyed: true },
+  { id: 'spotify', label: 'Spotify', note: 'превью 30 c', full: false, keyed: true },
+  // Резерв: открытые каталоги без ключей.
+  { id: 'audius', label: 'Audius', note: 'открытая сеть', full: true },
   { id: 'deezer', label: 'Deezer', note: 'превью 30 c', full: false },
-  { id: 'spotify', label: 'Spotify', note: 'превью 30 c, ваши ключи', full: false, keyed: true },
-  { id: 'yandex', label: 'Яндекс', note: 'каталог и ссылка в сервис', full: false, keyed: true },
-  { id: 'vk', label: 'VK', note: 'прямые ссылки, ваш токен', full: false, keyed: true },
+  { id: 'itunes', label: 'iTunes', note: 'превью 30 c', full: false },
+  { id: 'archive', label: 'Archive', note: 'публичное аудио', full: false },
 ];
 
 export const KEYLESS_SOURCES = SEARCH_SOURCES.filter((source) => !source.keyed).map((source) => source.id);
+export const KEYED_IDS = SEARCH_SOURCES.filter((source) => source.keyed).map((source) => source.id);
 
 export function sourceMeta(id: string): SearchSource {
   return SEARCH_SOURCES.find((item) => item.id === id) ?? { id, label: id, note: '', full: false };
@@ -414,7 +417,28 @@ async function keyedSecretsFor(sources: string[]): Promise<Record<string, string
 /** Какие источники реально доступны сейчас: без ключа + подключённые по ключу. */
 export function availableSources(): string[] {
   const keyed = canUseKeyedSources() ? connectedKeyedSources() : [];
-  return [...KEYLESS_SOURCES, ...keyed];
+  return [...keyed, ...KEYLESS_SOURCES];
+}
+
+export type SearchMode = 'services' | 'fallback';
+
+/**
+ * Чем искать: если подключён хотя бы один музыкальный сервис — ищем только
+ * через него (VK / Яндекс Музыка / Spotify). Открытые каталоги остаются
+ * резервом для тех, у кого ключей нет.
+ */
+export function searchSources(enabled: string[] = []): string[] {
+  const keyed = canUseKeyedSources() ? connectedKeyedSources() : [];
+  if (keyed.length) {
+    const chosen = enabled.filter((id) => keyed.includes(id));
+    return healthyFirst(chosen.length ? chosen : keyed);
+  }
+  const open = enabled.filter((id) => KEYLESS_SOURCES.includes(id));
+  return healthyFirst(open.length ? open : KEYLESS_SOURCES);
+}
+
+export function searchMode(): SearchMode {
+  return canUseKeyedSources() && connectedKeyedSources().length ? 'services' : 'fallback';
 }
 
 const AUDIUS_HOSTS = ['https://discoveryprovider.audius.co', 'https://api.audius.co'];
@@ -608,9 +632,9 @@ export async function searchTracks(
   const trimmed = query.trim();
   if (!trimmed) return { items: [], stats: emptyStats(sources) };
 
-  // Сторонние каталоги участвуют только если подключены и мы в приложении.
   const allowed = new Set(availableSources());
-  const active = healthyFirst(sources.filter((source) => allowed.has(source)));
+  const ordered = searchSources(sources.filter((source) => allowed.has(source)));
+  const active = ordered.length ? ordered : healthyFirst(sources.filter((source) => allowed.has(source)));
   if (!active.length) return { items: [], stats: emptyStats(sources, 'error') };
 
   if (window.AndroidBridge) {
@@ -836,6 +860,21 @@ export async function networkCheck(): Promise<{ online: boolean; detail: string 
   } catch (error) {
     return { online: false, detail: error instanceof Error ? error.message : 'нет ответа' };
   }
+}
+
+/** Куда идти, если по выбранной подборке каталоги ничего не нашли. */
+export function trendCandidates(seed: string, seeds: TrendSeed[], extra: string[] = ['lofi', 'phonk']): string[] {
+  const out: string[] = [];
+  const push = (value: string) => {
+    const trimmed = value.trim();
+    if (!trimmed) return;
+    if (out.some((item) => item.toLowerCase() === trimmed.toLowerCase())) return;
+    if (out.length < 3) out.push(trimmed);
+  };
+  push(seed);
+  seeds.forEach((item) => push(item.query));
+  extra.forEach(push);
+  return out;
 }
 
 export interface ArtistCatalogue {
