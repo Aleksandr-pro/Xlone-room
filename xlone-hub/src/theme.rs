@@ -13,25 +13,24 @@ pub fn panel_fill() -> Color32 {
     Color32::from_rgb(27, 32, 48)
 }
 
-/// Opaque modal surface with a subtle animated highlight. This is a normal
-/// window, not a permanent transparent desktop overlay.
-pub fn modal_fill(opacity: f32) -> Color32 {
+/// Translucent rounded surface of the floating desktop island.
+pub fn island_fill(opacity: f32) -> Color32 {
     let opacity = opacity.clamp(0.0, 1.0);
     Color32::from_rgba_unmultiplied(
         20,
         25,
         40,
-        (225.0 + 30.0 * opacity).round() as u8,
+        (215.0 + 35.0 * opacity).round() as u8,
     )
 }
 
-pub fn modal_border(opacity: f32) -> Color32 {
+pub fn island_border(opacity: f32) -> Color32 {
     let opacity = opacity.clamp(0.0, 1.0);
     Color32::from_rgba_unmultiplied(
         139,
         126,
         255,
-        (80.0 + 70.0 * opacity).round() as u8,
+        (70.0 + 80.0 * opacity).round() as u8,
     )
 }
 

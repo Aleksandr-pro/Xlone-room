@@ -11,9 +11,6 @@ use std::path::PathBuf;
 
 fn startup() -> Startup {
     let arguments: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
-    if arguments.iter().any(|argument| argument == "--install") {
-        return Startup::Install;
-    }
     if arguments.iter().any(|argument| argument == "--create-area") {
         return Startup::CreateArea;
     }
@@ -33,23 +30,25 @@ fn startup() -> Startup {
 
 fn main() -> eframe::Result<()> {
     let startup = startup();
-    // A normal, opaque modal window. There is no transparent always-on-top
-    // desktop overlay and no background helper process.
+    // The only window is the floating island itself. It is borderless,
+    // transparent outside its rounded surface, always on top, and has no
+    // taskbar entry. Areas open inside it instead of opening dialogs.
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("Xlone")
-            .with_inner_size([760.0, 560.0])
-            .with_min_inner_size([600.0, 440.0])
-            .with_resizable(true)
-            .with_decorations(true)
+            .with_title("Xlone Island")
+            .with_inner_size([780.0, 260.0])
+            .with_position([24.0, 24.0])
+            .with_decorations(false)
+            .with_resizable(false)
+            .with_transparent(true)
             .with_always_on_top()
-            .with_taskbar(true)
+            .with_taskbar(false)
             .with_active(true),
         ..Default::default()
     };
 
     eframe::run_native(
-        "Xlone",
+        "Xlone Island",
         options,
         Box::new(move |creation_context| {
             fonts::install(&creation_context.egui_ctx);
