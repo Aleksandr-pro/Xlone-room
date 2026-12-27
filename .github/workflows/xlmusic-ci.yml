@@ -127,7 +127,16 @@ jobs:
             -keypass "$KEY_PASS" \
             -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=XLMusic, O=Xlone-room, C=KZ"
-          gradle assembleRelease --no-daemon
+          set +e
+          gradle assembleRelease --no-daemon > /tmp/gradle.log 2>&1
+          status=$?
+          tail -40 /tmp/gradle.log
+          if [ $status -ne 0 ]; then
+            grep -E "^e: |^w: .*(error)|error:|FAILURE:|What went wrong|Caused by|Execution failed" /tmp/gradle.log | head -30 | while IFS= read -r line; do
+              echo "::error::GRADLE ${line//$'\n'/ }"
+            done
+            exit $status
+          fi
 
       - name: Package & verify APK
         run: |
