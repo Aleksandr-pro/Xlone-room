@@ -78,6 +78,20 @@ jobs:
         shell: pwsh
         run: python ./scripts/dll_smoke.py unregister ./target/release/xlone_shell.dll
 
+      - name: Register with 64-bit regsvr32 smoke test
+        shell: pwsh
+        run: |
+          $dll = (Resolve-Path "./target/release/xlone_shell.dll").Path
+          & "$env:SystemRoot\System32\regsvr32.exe" /s $dll
+          if ($LASTEXITCODE -ne 0) { throw "64-bit DllRegisterServer failed with $LASTEXITCODE" }
+
+      - name: Unregister with 64-bit regsvr32 smoke test
+        shell: pwsh
+        run: |
+          $dll = (Resolve-Path "./target/release/xlone_shell.dll").Path
+          & "$env:SystemRoot\System32\regsvr32.exe" /u /s $dll
+          if ($LASTEXITCODE -ne 0) { throw "64-bit DllUnregisterServer failed with $LASTEXITCODE" }
+
       - name: Upload Windows shell-extension DLL
         uses: actions/upload-artifact@v4
         with:
