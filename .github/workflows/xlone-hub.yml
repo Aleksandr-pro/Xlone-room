@@ -31,15 +31,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Run unit tests
-        shell: bash
-        run: |
-          set +e
-          cargo test --message-format short 2>&1 | tee /tmp/xlone-cargo-test.log
-          status=${PIPESTATUS[0]}
-          if [ "$status" -ne 0 ]; then
-            grep -E -A3 -B1 'error(\[|:)|-->' /tmp/xlone-cargo-test.log | sed -E 's/%/%25/g; s/^/::error::/' || true
-          fi
-          exit "$status"
+        run: cargo test
 
       - name: Build Windows executable
         run: cargo build --release
