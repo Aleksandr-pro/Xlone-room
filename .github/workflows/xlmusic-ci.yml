@@ -189,7 +189,8 @@ jobs:
               exit 1
             fi
           else
-            echo "::warning::apksigner не найден — подпись не проверена"
+            echo "::error::apksigner не найден — подпись не проверена, обновление может не установиться"
+            exit 1
           fi
 
       - name: Upload APK artifact
