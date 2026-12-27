@@ -746,6 +746,20 @@ mod tests {
     use std::ffi::CStr;
 
     #[test]
+    fn exported_registration_entry_points_round_trip() {
+        unsafe {
+            let instance = GetModuleHandleW(ptr::null());
+            assert!(!instance.is_null());
+            assert_eq!(DllMain(instance, 1, ptr::null_mut()), 1);
+            assert!(module_path().is_ok(), "could not determine the DLL path");
+            let hr = DllRegisterServer();
+            assert_eq!(hr, S_OK, "DllRegisterServer returned {hr:08X}");
+            let hr = DllUnregisterServer();
+            assert_eq!(hr, S_OK, "DllUnregisterServer returned {hr:08X}");
+        }
+    }
+
+    #[test]
     fn registry_keys_round_trip() {
         let result = register_keys("C:\\xlone-shell-smoke.dll");
         assert!(result.is_ok(), "registry registration failed: {result:?}");

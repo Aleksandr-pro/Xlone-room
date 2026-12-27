@@ -52,6 +52,9 @@ jobs:
       - name: Run registry smoke test
         run: cargo test com::tests::registry_keys_round_trip -- --exact --nocapture
 
+      - name: Run exported registration smoke test
+        run: cargo test com::tests::exported_registration_entry_points_round_trip -- --exact --nocapture
+
       - name: Build Windows shell-extension DLL
         run: cargo build --release
 

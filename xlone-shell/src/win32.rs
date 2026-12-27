@@ -265,6 +265,7 @@ extern "system" {
     pub fn GlobalLock(hmem: HGLOBAL) -> *mut c_void;
     pub fn GlobalUnlock(hmem: HGLOBAL) -> BOOL;
     pub fn GetModuleFileNameW(hmodule: HMODULE, filename: PWSTR, size: u32) -> u32;
+    pub fn GetModuleHandleW(module: PCWSTR) -> HMODULE;
     pub fn GetFileAttributesW(path: PCWSTR) -> u32;
     pub fn SetFileAttributesW(path: PCWSTR, attributes: u32) -> BOOL;
 }
