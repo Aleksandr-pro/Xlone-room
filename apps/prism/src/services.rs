@@ -163,17 +163,27 @@ pub const CHATS_ONLY_JS: &str = r###"
   // каком правиле.
   // Чат может называться «Настройки», «Archive bot» или «Call of Duty», и скан
   // по левой панели WhatsApp (это #side вместе со списком) вырезал бы его.
-  const CHAT_AREA = ['#pane-side', '#pane-list', '[aria-label="Chat list" i]', '[role="grid"]',
-    '[role="log"]', '.chat-list', '[class*="chat-list" i]', '[class*="message-list" i]',
-    '[class*="messages" i]'];
+  const CHAT_AREA = ['#pane-side', '#pane-list', '#main', '[aria-label="Chat list" i]',
+    '[role="grid"]', '[role="log"]', '.chat-list', '[class*="chat-list" i]',
+    '[class*="message-list" i]', '[class*="messages" i]'];
 
   // Селекторы, не зависящие от языка интерфейса: у Telegram имена классов и id
   // читаемые (сторис, вкладки панели).
-  const STATIC = ['[class*="stories" i]', '[data-story-menu]', '[aria-label*="story" i]',
+  const STATIC = [
+    // Telegram Web: читаемые id вкладок и сторис.
+    '[class*="stories" i]', '[data-story-menu]', '[aria-label*="story" i]',
     '[aria-label*="stories" i]', '[aria-label*="стори" i]', '[aria-label*="истори" i]',
     '#tab-contacts', '#tab-settings', '#tab-premium', '#tab-stars', '#tab-members',
-    '#tab-botstore', '#tab-archive', '#tab-archived', '[data-tab="contacts"]',
-    '[data-tab="settings"]', '[data-tab="archive"]', '[data-tab="premium"]'];
+    '#tab-botstore', '#tab-archive', '#tab-archived',
+    // WhatsApp: data-tab и data-testid не зависят от языка интерфейса.
+    // «chats»/«profile» здесь нет намеренно — это и есть переписка.
+    '[data-tab="contacts"]', '[data-tab="settings"]', '[data-tab="archive"]',
+    '[data-tab="premium"]', '[data-tab="updates"]', '[data-tab="status"]',
+    '[data-tab="communities"]', '[data-tab="channels"]', '[data-tab="notifications"]',
+    '[data-tab="bots"]', '[data-testid*="status" i]', '[data-testid*="update" i]',
+    '[data-testid*="communit" i]', '[data-testid*="call" i]', '[data-testid*="channel" i]',
+    '#photostatus-EntryPoint',
+  ];
 
   let enabled = true;
   const hidden = [];
@@ -182,7 +192,11 @@ pub const CHATS_ONLY_JS: &str = r###"
   // Подпись ищем широко: у свёрнутой ленты WhatsApp в самой кнопке текста нет,
   // доступное имя лежит во вложенном span с aria-label.
   const label = (node) => {
-    const parts = [node.getAttribute('aria-label'), node.getAttribute('title')];
+    if (!node || node.nodeType !== 1) return '';
+    // data-tab участвует в подписи: его значения («chats», «updates») не
+    // переводятся, поэтому правило узнаёт вкладку чатов даже при русском
+    // интерфейсе и наоборот.
+    const parts = [node.getAttribute('aria-label'), node.getAttribute('title'), node.getAttribute('data-tab')];
     for (const child of node.querySelectorAll('[aria-label], [title]')) {
       parts.push(child.getAttribute('aria-label'), child.getAttribute('title'));
     }
@@ -227,9 +241,28 @@ pub const CHATS_ONLY_JS: &str = r###"
   // document не заходит. Список корней считается один раз за проход и живёт до
   // ближайшего изменения DOM — иначе обход дерева на каждый селектор стоил бы
   // кадры, которых мы как раз и избегаем.
+
+  // Заявка на пересканирование: мутаций бывает десятки за кадр, а rules-движок
+  // должен работать один раз на кадр. Объявлена до roots() — наблюдатели теней
+  // ссылаются на неё, а const-стрелка всплывает только как имя.
+  let queued = false;
+  const schedule = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      scan();
+    });
+  };
+
   let shadowRoots = null;
+  let rootsAt = 0;
+  const watched = new WeakSet();
   const roots = () => {
-    if (shadowRoots) return shadowRoots;
+    // Теневые мутации наружный наблюдатель не видит: компонент, поднявшийся
+    // позже, не породил бы ни одной заявки на сканирование. Поэтому каждый
+    // найденный корень получает своего наблюдателя, а у кэша есть срок жизни.
+    if (shadowRoots && Date.now() - rootsAt < 250) return shadowRoots;
     const found = [document];
     let budget = 20000;
     const walk = (scope) => {
@@ -241,14 +274,24 @@ pub const CHATS_ONLY_JS: &str = r###"
       }
       for (const el of all) {
         if (budget-- <= 0) return;
-        if (el.shadowRoot) {
-          found.push(el.shadowRoot);
-          walk(el.shadowRoot);
+        const root = el.shadowRoot;
+        if (root) {
+          found.push(root);
+          if (!watched.has(root)) {
+            watched.add(root);
+            try {
+              new MutationObserver(() => schedule()).observe(root, { childList: true, subtree: true });
+            } catch (e) {
+              /* закрытая тень — наблюдаем через общий срок жизни кэша */
+            }
+          }
+          walk(root);
         }
       }
     };
     walk(document);
     shadowRoots = found;
+    rootsAt = Date.now();
     return found;
   };
   const collect = (selector) => {
@@ -262,6 +305,24 @@ pub const CHATS_ONLY_JS: &str = r###"
     }
     return out;
   };
+
+  // Перехват attachShadow: инициализирующий скрипт ставится раньше скриптов
+  // страницы, поэтому удаётся увидеть само рождение теневого корня и
+  // пересобрать список корней в следующем кадре, не дожидаясь пульса.
+  if (typeof Element !== 'undefined' && Element.prototype.attachShadow && !Element.prototype.__prismShadowHook) {
+    const native = Element.prototype.attachShadow;
+    Element.prototype.__prismShadowHook = true;
+    Element.prototype.attachShadow = function (init) {
+      const root = native.call(this, init);
+      shadowRoots = null;
+      try {
+        schedule();
+      } catch (e) {
+        /* страница сломала планировщик — подстрахует пульс */
+      }
+      return root;
+    };
+  }
 
   const hide = (node) => {
     if (!node || node.nodeType !== 1) return;
@@ -323,7 +384,10 @@ pub const CHATS_ONLY_JS: &str = r###"
     }
 
     for (const items of collectGroups()) {
-      const named = items.map((item) => ({ item, row: rowOf(item), text: label(item.row) }));
+      const named = items.map((item) => {
+        const row = rowOf(item);
+        return { item, row, text: label(row) };
+      });
       const chats = named.filter((entry) => CHATS_RE.test(entry.text));
 
       // Инверсия: если в группе есть вкладка чатов, оставляем только её — любое
@@ -360,19 +424,20 @@ pub const CHATS_ONLY_JS: &str = r###"
     }
   }, true);
 
-  let queued = false;
-  const schedule = () => {
-    if (queued) return;
-    queued = true;
-    requestAnimationFrame(() => { queued = false; scan(); });
-  };
-
   const start = () => {
     scan();
     new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
     // Пересборка по завершении загрузки: тяжёлые вкладки дорисовываются после
-    // DOMContentLoaded, а наблюдатель ловит не всё (атрибуты он не видит).
+    // DOMContentLoaded, а наблюдатель ловит не всё: он слушает только смену
+    // детей, но не атрибуты, и не видит теневые деревья до тех пор, пока не
+    // узнает об их существовании.
     window.addEventListener('load', schedule);
+    // Редкий пульс закрываетоставшиеся случаи. Один проход на 4 секунды дешевле,
+    // чем раздел, который пользователь видит как «не сработало».
+    setInterval(() => {
+      shadowRoots = null;
+      schedule();
+    }, 4000);
   };
 
   const report = () => {
@@ -388,8 +453,8 @@ pub const CHATS_ONLY_JS: &str = r###"
       hidden: hidden.length,
       groups: seenGroups.slice(0, 10).join('|'),
       items: items.join('|'),
-      nav: document.querySelectorAll('[role="tablist"], nav, [role="navigation"]').length,
-      tabs: document.querySelectorAll('[data-tab]').length,
+      nav: collect('[role="tablist"], nav, [role="navigation"]').length,
+      tabs: collect('[data-tab]').length,
     };
     // Обратный канал в Rust: команд удалённая страница вызвать не может (ACL),
     // а навигацию мы перехватываем в on_navigation — она же и есть ответ.

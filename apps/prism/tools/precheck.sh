@@ -32,3 +32,15 @@ node "$RF/fmt.mjs" $WRITE src/*.rs || exit 1
 echo "== синтаксис JS =="
 for f in ui/*.js; do node --check "$f" || exit 1; done
 echo "js ok"
+
+# Правила режима «только чаты» исполняются в DOM страницы; без jsdom их не
+# проверить, а без проверки они молча падают (сборка 1.0.0).
+echo "== правила «только чаты» =="
+out=$(NODE_PATH="${NODE_PATH:-/tmp/jstest/node_modules}" node tools/test-chats-only.js 2>&1)
+code=$?
+if [ "$code" -eq 2 ]; then
+  echo "jsdom недоступен — пропускаю (npm i --no-save jsdom)"
+else
+  echo "$out" | grep -E "^FAIL|прошли|провалов" || echo "$out" | tail -3
+  [ "$code" -eq 0 ] || exit 1
+fi

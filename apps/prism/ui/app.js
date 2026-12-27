@@ -89,7 +89,6 @@ let selectedIndex = 0;
 let resetArmedUntil = 0;
 let statusTimer = 0;
 let diagTimer = 0;
-let diagDeadline = 0;
 const diagSeen = new Set();
 const lastActionAt = new Map();
 
@@ -284,6 +283,8 @@ async function subscribe() {
     const { service, hidden, tabs, groups, items } = event.payload;
     diagSeen.add(service);
     setDiag(service, hidden, tabs, groups, items);
+    // Ответ запоздалый уже не нужен: если ответили обе страницы, таймер аутпута гасим.
+    if (diagSeen.size >= Object.keys(ui.diagRows).length) window.clearTimeout(diagTimer);
   });
   await listen('prism:viewer', (event) => {
     const { label, title, url, open } = event.payload;
@@ -817,7 +818,6 @@ function runDiag() {
   diagSeen.clear();
   run('diag_chats');
   window.clearTimeout(diagTimer);
-  diagDeadline = Date.now() + 2600;
   diagTimer = window.setTimeout(() => {
     for (const [service, row] of Object.entries(ui.diagRows)) {
       if (!row || diagSeen.has(service)) continue;

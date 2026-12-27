@@ -46,6 +46,17 @@ jobs:
       - name: Tauri CLI
         run: npm install --no-save @tauri-apps/cli@^2
 
+      # Правила «только чаты» — эвристики по чужому DOM, и проверить их без
+      # браузера можно только на синтетической разметке. Но ровно так же ловится
+      # падение скрипта на первом же проходе: сборка 1.0.0 ничего не прятала
+      # именно потому, что label(undefined) бросал TypeError и обнулял весь скан.
+      - name: Chats-only rules test
+        working-directory: apps/prism
+        shell: bash
+        run: |
+          npm install --no-save --silent jsdom
+          node tools/test-chats-only.js
+
       - name: Build installers
         id: build
         working-directory: apps/prism
