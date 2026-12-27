@@ -368,3 +368,14 @@ describe('фотографии товаров', () => {
     expect(restored.items[0].photos).toEqual(['data:old']);
   });
 });
+
+describe('чистый старт после установки', () => {
+  it('без демо: категории и поля есть, товаров и движений нет', () => {
+    const s = createEmptyState(false);
+    expect(s.items.length).toBe(0);
+    expect(s.movements.length).toBe(0);
+    expect(s.categories.length).toBeGreaterThan(0);
+    expect(s.fields.length).toBeGreaterThan(0);
+    expect(s.clients.length).toBe(0);
+  });
+});

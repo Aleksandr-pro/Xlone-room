@@ -117,7 +117,8 @@ function openConfirm(title: string, text: string, label: string, cb: () => void,
 export function mountApp(root: HTMLElement): void {
   rootEl = root;
   const loaded = loadState();
-  state = loaded ?? createEmptyState(true);
+  // Чистый старт: без демо-товаров — только категории и поля, дальше человек добавляет своё.
+  state = loaded ?? createEmptyState(false);
   if (!loaded) persist();
   filter = defaultFilter(state.settings.defaultSort);
   listMode = state.settings.catalogView;
@@ -209,6 +210,27 @@ function homeHtml(): string {
   const lowItems = state.items.filter((i) => !i.archived && stockStatus(i).level !== 'ok');
   const maxCatTotal = Math.max(1, ...stats.byCategory.map((c) => c.sellTotal));
   const recent = state.movements.slice(0, 5);
+  if (state.items.length === 0) {
+    return `
+  <div class="view-enter">
+    <h2 class="screen-title">Привет!</h2>
+    <p class="screen-sub">${esc(state.settings.orgName)} • ${new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+    ${pendingUpdate ? `<button class="update-banner" data-action="open-update">${icon('package-check', 20)}<span><b>Вышло обновление ${esc(pendingUpdate.tag.replace('xlone1c-v', 'v'))}</b><small>Нажмите, чтобы посмотреть и установить. Данные не пострадают.</small></span>${icon('chevron-right', 18)}</button>` : ''}
+    <div class="card">
+      <h3>${icon('package-plus', 20)} Склад пока пуст — и это правильно</h3>
+      <p class="hint-text" style="margin-top:6px">Категории и поля уже настроены под сантехнику. Осталось только добавить свои настоящие товары:</p>
+      <ol class="welcome-steps">
+        <li>Нажмите «Добавить товар» ниже — или плюс на нижнем экране</li>
+        <li>Укажите остаток, цены и штуки в коробке, если товар в упаковках</li>
+        <li>Нужны другие характеристики — диаметр, резьба, материал, давление? Это в Настройки → Поля товара</li>
+      </ol>
+      <div class="btnrow">
+        <button class="btn primary" data-action="add-item">${icon('plus', 18)} Добавить товар</button>
+        <button class="btn" data-action="goto" data-view="settings">${icon('settings', 18)} Категории и поля</button>
+      </div>
+    </div>
+  </div>`;
+  }
   return `
   <div class="view-enter">
     <h2 class="screen-title">Привет!</h2>
