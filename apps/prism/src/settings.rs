@@ -66,6 +66,9 @@ pub struct Settings {
     /// Чем открывать ссылки из чатов: `in-app` (окно Prism — по умолчанию),
     /// `default` (системный браузер) или id конкретного браузера.
     pub links_browser: String,
+    /// Только чаты: из страниц мессенджеров вырезаются статусы/обновления,
+    /// звонки, сообщества, каналы, архив, контакты и настройки.
+    pub chats_only: bool,
     /// Компактная боковая панель (иконки без подписей).
     pub mini: bool,
     /// Поверх всех окон.
@@ -91,6 +94,7 @@ impl Default for Settings {
             startup: STARTUP_LAST.to_string(),
             messenger_browser: crate::browser::EMBEDDED.to_string(),
             links_browser: crate::browser::IN_APP.to_string(),
+            chats_only: true,
             mini: false,
             always_on_top: false,
             welcome_seen: false,

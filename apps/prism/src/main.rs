@@ -70,6 +70,7 @@ fn main() {
             commands::focus_viewer,
             commands::close_viewer,
             commands::close_viewers,
+            commands::set_chats_only,
             commands::welcome_done,
             commands::switch_service,
             commands::set_mini,
@@ -157,6 +158,7 @@ fn context() -> tauri::Context {
         "focus_viewer",
         "close_viewer",
         "close_viewers",
+        "set_chats_only",
         "welcome_done",
         "switch_service",
         "set_mini",
@@ -346,6 +348,7 @@ fn create_service_webviews(window: &Window, data_dir: &Path, app: &AppHandle) {
 
         let load_window = window.clone();
         let load_service = service.id.to_string();
+        let flags_app = app.clone();
         let title_window = window.clone();
         let title_service = service.id.to_string();
         let title_app = app.clone();
@@ -370,7 +373,10 @@ fn create_service_webviews(window: &Window, data_dir: &Path, app: &AppHandle) {
             // в страницах не срабатывает: фотографии и документы нельзя перетащить
             // прямо в чат.
             .disable_drag_drop_handler()
-            .on_page_load(move |_webview, payload| {
+            // Режим «только чаты» ставится до скриптов страницы: иначе лента
+            // обновлений успевает нарисоваться и мигает при перерисовке.
+            .initialization_script(services::CHATS_ONLY_JS)
+            .on_page_load(move |webview, payload| {
                 let loading = matches!(payload.event(), PageLoadEvent::Started);
                 let _ = load_window.emit(
                     "prism:loading",
@@ -379,6 +385,12 @@ fn create_service_webviews(window: &Window, data_dir: &Path, app: &AppHandle) {
                         loading,
                     },
                 );
+                // После загрузки синхронизируем флаг с настройкой: страница
+                // перезагружалась, а значение могли поменять из панели.
+                if !loading {
+                    let enabled = flags_app.state::<AppState>().read().chats_only;
+                    let _ = webview.eval(&services::chats_only_sync(enabled));
+                }
             })
             .on_document_title_changed(move |_webview, title| {
                 let unread = services::unread_from_title(&title);

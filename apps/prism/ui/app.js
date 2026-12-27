@@ -24,6 +24,8 @@ const ICONS = {
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.8 3.8v4.4h-4.4"/></svg>',
   reset:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4.5h5v15h-5"/><path d="M4 12h10"/><path d="M10.5 8 6.5 12l4 4"/></svg>',
+  chat:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v10.5H12.5L8 20v-4H4z"/></svg>',
   viewers:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5.5" width="13" height="11" rx="2.2"/><path d="M8.5 3.5h9a3 3 0 0 1 3 3v9" stroke-opacity=".55"/></svg>',
   settings:
@@ -43,6 +45,8 @@ const state = {
   startup: 'last',
   browsers: [],
   browserError: null,
+  // Только чаты: скрывать ли статусы/звонки/каналы в страницах мессенджеров.
+  chatsOnly: true,
   // Окна просмотра, открытые из ссылок чатов: label -> {title, url}.
   viewers: [],
   browserName: '',
@@ -59,6 +63,13 @@ const ACTIONS = [
   { id: 'top', icon: ICONS.top, title: 'Поверх всех окон', hint: 'Ctrl+Shift+P', run: toggleTop },
   { id: 'reload', icon: ICONS.reload, title: 'Перезагрузить страницу', hint: 'Ctrl+R', run: reload },
   { id: 'reset', icon: ICONS.reset, title: 'Сбросить сессию', hint: 'Ctrl+Shift+R', run: resetSession },
+  {
+    id: 'chatsonly',
+    icon: ICONS.chat,
+    title: 'Только чаты: включить / выключить',
+    hint: '',
+    run: toggleChatsOnly,
+  },
   {
     id: 'viewers',
     icon: ICONS.viewers,
@@ -126,6 +137,7 @@ async function init() {
   ui.viewersCount = $('#viewers-count');
   ui.viewers = $('#viewers');
   ui.viewersList = $('#viewers-list');
+  ui.optChats = $('#opt-chats');
 
   bindControls();
   bindPalette();
@@ -182,6 +194,7 @@ function bindControls() {
     setStatus('При запуске будет открываться ' + (state.startup === 'last' ? 'последний сервис' : nameOf(state.startup)));
   });
   ui.optMessenger.addEventListener('change', () => setMessengerBrowser(ui.optMessenger.value));
+  ui.optChats.addEventListener('click', toggleChatsOnly);
   ui.optLinks.addEventListener('change', async () => {
     state.linksBrowser = ui.optLinks.value;
     await run('set_links_browser', { browserId: state.linksBrowser });
@@ -290,6 +303,7 @@ function applySettings(settings) {
   state.messengerBrowser = settings.messenger_browser || 'embedded';
   state.linksBrowser = settings.links_browser || 'default';
   state.browserError = settings.browser_error ?? null;
+  state.chatsOnly = settings.chats_only !== false;
 }
 
 // ------------------------------ Рендер ------------------------------
@@ -657,6 +671,15 @@ function dispatchAction(action) {
   }
 }
 
+// Режим применяются на лету: скрипт уже стоит на странице, мы только дёргаем
+// его переключатель — поэтому ничего не перезагружается.
+async function toggleChatsOnly() {
+  const value = !state.chatsOnly;
+  state.chatsOnly = value;
+  ui.optChats.setAttribute('aria-checked', value ? 'true' : 'false');
+  await run('set_chats_only', { value });
+}
+
 // ------------------------------ Настройки ------------------------------
 
 // Панель настроек рисуется в родительском окне, а webview мессенджеров лежат
@@ -684,6 +707,7 @@ function closeSettings() {
 
 function fillSettings() {
   ui.optStartup.value = state.startup;
+  ui.optChats.setAttribute('aria-checked', state.chatsOnly ? 'true' : 'false');
 
   // Первый пункт — «внутри Prism»: он есть всегда, даже если браузеров нет.
   ui.optMessenger.innerHTML = '';

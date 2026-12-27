@@ -216,7 +216,7 @@ webview не получают `withGlobalTauri`.
 `set_links_browser`, `set_startup`, `retry_browser`, `get_viewers`,
 `focus_viewer`, `close_viewer`, `close_viewers`, `welcome_done`,
 `switch_service`, `set_mini`, `set_always_on_top`, `reload_service`,
-`reset_session`, `set_stage_enabled`, `focus_stage`, `minimize`,
+`reset_session`, `set_stage_enabled`, `focus_stage`, `set_chats_only`, `minimize`,
 `toggle_maximize`, `close_app`, `quit_app`.
 
 ## 7. События Rust → UI
@@ -287,6 +287,7 @@ webview не получают `withGlobalTauri`.
 | `startup` | `last`, `whatsapp`, `telegram` | какой мессенджер показывать на старте |
 | `messenger_browser` | `embedded` или id браузера | внутри Prism (webview) или окно браузера `--app=` |
 | `links_browser` | `in-app`, `default` или id браузера | чем открывать ссылки: окно Prism (по умолчанию), системный браузер или выбранный |
+| `chats_only` | `true` / `false` | режим «только чаты» в страницах мессенджеров |
 
 Значения меняются из панели настроек (шестерёнка) и применяются сразу, без
 перезапуска: `set_messenger_browser` сохраняет выбор и вызывает
@@ -318,6 +319,38 @@ webview не получают `withGlobalTauri`.
 Наивная реализация с `Mutex<Settings>` внутри `#[derive(Clone)]` дала бы две
 независимые копии: `Resized` записывал бы устаревший снапшот и на диске
 откатывались `active_service` и `welcome_seen`.
+
+### Режим «только чаты»
+
+`services::CHATS_ONLY_JS` приходит как `initialization_script` на оба webview
+мессенджеров — то есть выполняется до скриптов страницы и не успевает показать
+лишние разделы. Работает он по меткам, а не по классам: `aria-label`, `title` и
+текст кнопки навигации против списка слов (русские и английские варианты), плюс
+префиксы `data-icon` внутри навигации. Классы вида `x1n8o6lx` переименовываются
+каждый релиз, подписи — нет.
+
+Три защиты от собственных ошибок:
+
+1. **Список чатов неприкосновенен.** `#pane-side`, `[role="grid"]`,
+   `[class*="chat-list"]` и `[role="log"]` исключены целиком: чат может
+   называться «Настройки», «Archive bot» или «Call of Duty», и скан по левой
+   панели WhatsApp (это и есть `#side` — вместе со списком) вырезал бы его из
+   переписок.
+2. **Вкладка чатов защищена по имени** (`KEEP`), и проверяется раньше иконок,
+   поэтому не исчезает, даже если помечена `data-icon="chats"`.
+3. **Иконки смотрятся только префиксом и только в навигации:** глобальный
+   селектор `[data-icon*="status"]` снял бы и галочки прочтения — они называются
+   `status-dblcheck`.
+
+Перерисовка навигации в SPA бесконечна, поэтому за изменениями следит один
+`MutationObserver`, а пересканирование собирается в кадре
+(`requestAnimationFrame`), а не на каждой мутации.
+
+Переключение не перезагружает страницу: `set_chats_only` вызывает из Rust
+`window.__prismChatsOnly(false)` — скрипт сам помнит, что скрыл, и возвращает это
+на место. На каждой загрузке страницы флаг синхронизируется с настройкой в
+`on_page_load(Finished)`, иначе `Ctrl+R` вернул бы старое значение из
+инициализирующего скрипта.
 
 ## 7.5 Скорость: что именно ускорено
 

@@ -148,6 +148,7 @@
               <ul class="welcome__list">
                 <li><span class="dot"></span><span>Вход выполняется один раз: сессии сохраняются автоматически</span></li>
                 <li><span class="dot"></span><span>Мессенджеры переключаются мгновенно, без перезагрузки</span></li>
+                <li><span class="dot"></span><span>Только чаты: статусы, звонки и каналы скрыты</span></li>
                 <li><span class="dot"></span><span>Счётчик непрочитанного — прямо на панели</span></li>
                 <li><span class="dot"></span><span>Горячие клавиши работают из любого окна</span></li>
               </ul>
@@ -212,6 +213,19 @@
               </header>
 
               <div class="settings__group">
+                <div class="field field--row">
+                  <div class="field__copy">
+                    <span class="field__title">Только чаты</span>
+                    <span class="field__hint">
+                      Скрыть в страницах мессенджеров всё кроме переписок: статусы и
+                      обновления, звонки, сообщества, каналы, архив, контакты и настройки
+                    </span>
+                  </div>
+                  <button class="switch" id="opt-chats" role="switch" aria-checked="true" aria-label="Только чаты">
+                    <span class="switch__dot"></span>
+                  </button>
+                </div>
+
                 <label class="field" for="opt-startup">
                   <span class="field__title">Мессенджер при запуске</span>
                   <span class="field__hint">Каким окном встречает Prism после старта</span>

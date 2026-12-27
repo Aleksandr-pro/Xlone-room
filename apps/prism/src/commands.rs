@@ -519,3 +519,38 @@ pub fn close_viewers(app: AppHandle) -> usize {
     }
     closed
 }
+
+// ---------------- Режим «только чаты» ----------------
+
+/// Включает или выключает режим «только чаты» — без перезагрузки страниц.
+///
+/// Скрипт `services::CHATS_ONLY_JS` уже стоит на обеих страницах (он приходит
+/// как initialization script), поэтому достаточно вызвать его переключатель:
+/// выключение возвращает все скрытые элементы на место, включение пересканирует
+/// навигацию заново.
+#[tauri::command]
+pub fn set_chats_only(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    value: bool,
+) -> Result<(), String> {
+    state.update(|settings| settings.chats_only = value);
+    let window = main_window(&app)?;
+    let script = services::chats_only_sync(value);
+    for webview in window.webviews() {
+        if is_service_webview(webview.label()) {
+            let _ = webview.eval(&script);
+        }
+    }
+    let _ = window.emit(
+        "prism:status",
+        StatusUpdate {
+            message: if value {
+                "Только чаты: включено".to_string()
+            } else {
+                "Только чаты: выключено".to_string()
+            },
+        },
+    );
+    Ok(())
+}

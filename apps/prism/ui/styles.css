@@ -1182,3 +1182,51 @@ body.mini .service__label {
   line-height: 1.5;
   color: var(--muted-2);
 }
+
+
+/* Переключатель режима «только чаты» */
+.field--row {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 14px;
+}
+
+.field__copy {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.switch {
+  position: relative;
+  flex: 0 0 auto;
+  width: 46px;
+  height: 26px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--stroke);
+  cursor: pointer;
+  transition: background 0.16s var(--ease), border-color 0.16s var(--ease);
+}
+
+.switch[aria-checked='true'] {
+  background: rgba(244, 244, 246, 0.86);
+  border-color: transparent;
+}
+
+.switch__dot {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: rgba(244, 244, 246, 0.72);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  transition: transform 0.16s var(--ease), background 0.16s var(--ease);
+}
+
+.switch[aria-checked='true'] .switch__dot {
+  transform: translateX(20px);
+  background: #0a0a0e;
+}

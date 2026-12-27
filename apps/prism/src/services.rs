@@ -107,6 +107,210 @@ pub fn unread_from_title(title: &str) -> u32 {
 /// JavaScript, который полностью очищает сессию выбранного сервиса:
 /// локальные и сеансовые хранилища, IndexedDB (в нём WhatsApp хранит ключ
 /// сессии) и cookie. После очистки страница перезагружается и снова
+/// «Только чаты»: скрипт, который вырезает из страниц мессенджеров всё, кроме
+/// переписок — статусы/обновления, звонки, сообщества, каналы, архив, контакты,
+/// настройки, сторис и промо-плитки.
+///
+/// Почему JS, а не CSS-правило: разметка у WhatsApp и Telegram переименовывается
+/// от релиза к релизу (классы вида `x1n8o6lx`), а подписи кнопок навигации живут
+/// в `aria-label`/`title` и в тексте — это единственное, за что можно держаться.
+/// Поэтому режем по меткам внутри навигационных контейнеров, а не по классам:
+/// глобальный селектор вида `[data-icon*="status"]` вырезал бы и галочки
+/// прочтения сообщений, они называются `status-dblcheck`.
+///
+/// Скрипт идемпотентен и включается/выключается на лету:
+/// `window.__prismChatsOnly(false)` возвращает скрытое обратно без перезагрузки.
+pub const CHATS_ONLY_JS: &str = r###"
+(() => {
+  if (window.__prismChatsOnlyInstalled) return;
+  window.__prismChatsOnlyInstalled = true;
+
+  // Слова в подписях навигации. Отдельным словом, чтобы не задеть «Chat with
+  // Archive bot» и подобные имена переписок.
+  const WORDS = [
+    'статус', 'статусы', 'обновления', 'сообщество', 'сообщества', 'канал',
+    'каналы', 'звонки', 'звонок', 'архив', 'контакты', 'настройки', 'премиум',
+    'bots', 'bot store', 'участники',
+    'status', 'statuses', 'updates', 'communities', 'community', 'channels',
+    'channel', 'calls', 'call', 'archive', 'contacts', 'settings', 'premium',
+    'members', 'story', 'stories',
+  ];
+  const WORD_RE = new RegExp('(^|[^a-zа-я])(' + WORDS.join('|') + ')($|[^a-zа-я])', 'i');
+
+  // Иконки навигации: префиксные совпадения, только внутри навигации.
+  // `comment` сюда намеренно не включён: такой иконкой WhatsApp помечает и
+  // вкладку чатов, а у иконки-без-подписи не было бы шанса спастись по KEEP.
+  const ICONS = [
+    'status', 'updates', 'community', 'communities', 'channels',
+    'channel', 'call', 'phon', 'stori', 'settings', 'contact', 'archive',
+    'premium', 'star', 'bots',
+  ];
+
+  // Кандидаты в навигацию: элементы, которые НЕ могут быть перепиской.
+  // `data-tab` носит лента WhatsApp и вкладки Telegram; остальные селекторы —
+  // читаемые классы Telegram Web A и контейнеры навигации WhatsApp.
+  const NAV_ITEM = [
+    '[data-tab]',
+    'nav [role="button"]',
+    'nav button',
+    '[role="navigation"] [role="button"]',
+    '[aria-label="Main navigation"] [role="button"]',
+    '[class*="sidebar-toolbar" i] button',
+    '[class*="sidebar-item" i]',
+  ].join(',');
+
+  // А это список чатов и лента сообщений: их не трогаем ни при каких условиях.
+  // Именно здесь живёт главная ловушка — чат может называться «Настройки»,
+  // «Archive bot» или «Call of Duty», и naive-скан по #side (левая панель
+  // WhatsApp целиком) вырезал бы его из переписок.
+  const CHAT_AREA = [
+    '#pane-side',
+    '#pane-list',
+    '[aria-label="Chat list" i]',
+    '[role="grid"]',
+    '[role="log"]',
+    '.chat-list',
+    '[class*="chat-list" i]',
+    '[class*="message-list" i]',
+    '[class*="messages" i]',
+  ].join(',');
+
+  const KEEP = /^(chats?|чаты|переписки|all chats|все чаты|unread|непрочитанные|favorites|избранное)$/i;
+
+  let enabled = true;
+  const hidden = [];
+
+  const text = (node) => {
+    const raw = [node.getAttribute('aria-label'), node.getAttribute('title'), node.textContent]
+      .filter(Boolean)
+      .join(' ');
+    return raw.replace(/\s+/g, ' ').trim().slice(0, 120);
+  };
+
+  const iconHit = (node) => {
+    const icons = node.querySelectorAll('[data-icon]');
+    for (const icon of icons) {
+      const name = (icon.getAttribute('data-icon') || '').toLowerCase();
+      if (ICONS.some((part) => name.startsWith(part))) return true;
+    }
+    return false;
+  };
+
+  const blocked = (node) => {
+    // Строка списка чатов или лента сообщений — не навигация, как бы она ни
+    // называлась.
+    if (node.closest(CHAT_AREA)) return false;
+    const label = text(node);
+    if (!label || KEEP.test(label.trim())) return false;
+    return WORD_RE.test(label) || iconHit(node);
+  };
+
+  // Строка навигации может быть обёрнута в [data-tab] или в list-item: режем
+  // внешний контейнер, чтобы не остался пустой отступ.
+  const rowOf = (item) => {
+    const row = item.closest('[data-tab]') || item.parentElement;
+    return row && row !== document.body ? row : item;
+  };
+
+  const hide = (node) => {
+    if (node.style.getPropertyValue('display') === 'none') return;
+    node.setAttribute('data-prism-hidden', '1');
+    node.style.setProperty('display', 'none', 'important');
+    hidden.push(node);
+  };
+
+  const restore = () => {
+    while (hidden.length) {
+      const node = hidden.pop();
+      node.style.removeProperty('display');
+      node.removeAttribute('data-prism-hidden');
+    }
+  };
+
+  const scan = () => {
+    if (!enabled) return;
+    const seen = new Set();
+    for (const selector of STATIC) {
+      document.querySelectorAll(selector).forEach((node) => {
+        if (node.closest(CHAT_AREA)) return;
+        const row = rowOf(node);
+        if (seen.has(row)) return;
+        seen.add(row);
+        hide(row);
+      });
+    }
+    document.querySelectorAll(NAV_ITEM).forEach((item) => {
+      if (!blocked(item)) return;
+      const row = rowOf(item);
+      if (seen.has(row) || row.closest(CHAT_AREA)) return;
+      seen.add(row);
+      hide(row);
+    });
+  };
+
+  // Клик по скрытому элементу всё равно возможен из горячих клавиш страницы или
+  // из меню, которое появилось позже: глушим в фазе захвата.
+  document.addEventListener(
+    'click',
+    (event) => {
+      if (!enabled) return;
+      let node = event.target;
+      for (let depth = 0; node && node !== document.body && depth < 6; depth += 1) {
+        if (node.getAttribute && node.getAttribute('data-prism-hidden') === '1') {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+        node = node.parentElement;
+      }
+      if (node && node.closest && node.closest('[data-prism-hidden="1"]')) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    },
+    true,
+  );
+
+  // SPA перерисовывает навигацию на каждый чих: пересканируем на кадре, а не на
+  // каждой мутации, иначе наблюдатель съест тот самый бюджет быстродействия.
+  let queued = false;
+  const schedule = () => {
+    if (queued || !enabled) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      scan();
+    });
+  };
+
+  const start = () => {
+    scan();
+    new MutationObserver(schedule).observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+    });
+  };
+
+  window.__prismChatsOnly = (flag) => {
+    enabled = flag !== false;
+    if (!enabled) restore();
+    else schedule();
+    return enabled;
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start, { once: true });
+  } else {
+    start();
+  }
+})();
+"###;
+
+/// Команда включения/выключения режима для уже загруженной страницы.
+pub fn chats_only_sync(enabled: bool) -> String {
+    format!("window.__prismChatsOnly && window.__prismChatsOnly({enabled});")
+}
+
 /// предлагает войти.
 pub const RESET_SCRIPT: &str = r#"
 (() => {
