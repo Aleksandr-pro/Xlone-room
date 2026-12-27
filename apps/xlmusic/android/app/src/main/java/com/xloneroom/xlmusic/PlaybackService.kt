@@ -70,6 +70,9 @@ class PlaybackService : Service() {
     private var skipBudget: Int = 0
     /** Текущий поток — только превью (30 c), а не полный трек. */
     private var currentPreview: Boolean = false
+    /** Фоновое разрешение ссылок для соседних треков: «дальше» без ожидания. */
+    private val prefetchExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val prefetching = java.util.Collections.synchronizedSet(HashSet<String>())
     private var shuffleEnabled: Boolean = false
     private var prepared: Boolean = false
     private var playing: Boolean = false
@@ -260,6 +263,7 @@ class PlaybackService : Service() {
             }
             updateMetadata(track)
             broadcastState()
+            prefetchNeighbours()
         }
         engine.onBuffering = { active ->
             buffering = active
@@ -281,6 +285,11 @@ class PlaybackService : Service() {
             playing = false
             lastError = "Ошибка воспроизведения: $message"
             broadcastState()
+            // Битый или недоступный поток не должен останавливать музыку.
+            if (queue.length() > 1 && skipBudget > 0) {
+                skipBudget -= 1
+                handler.postDelayed({ moveStep(forward = true, manual = false) }, 400)
+            }
         }
         try {
             engine.open(url, streamHeaders(url), autoplay)
@@ -288,6 +297,41 @@ class PlaybackService : Service() {
             buffering = false
             lastError = "Не удалось открыть поток: ${t.message}"
             broadcastState()
+        }
+    }
+
+    /**
+     * Прогреваем ссылки на следующие треки, пока играет текущий. Тогда кнопка
+     * «дальше» и авто-переход срабатывают сразу: prepareCurrent находит готовый
+     * streamUrl и не ждёт сеть.
+     */
+    private fun prefetchNeighbours() {
+        val targets = listOf(index + 1, index + 2)
+        for (target in targets) {
+            if (target < 0 || target >= queue.length()) continue
+            val track = queue.optJSONObject(target) ?: continue
+            if (track.optString("streamUrl", "").isNotEmpty()) continue
+            val key = track.optString("id", "") + "#" + target
+            if (!prefetching.add(key)) continue
+            prefetchExecutor.execute {
+                try {
+                    val response = JSONObject(Net.resolveStream(track.toString()))
+                    if (response.optBoolean("ok", false)) {
+                        val url = response.optString("url", "")
+                        val preview = response.optBoolean("preview", false)
+                        if (url.isNotEmpty()) {
+                            handler.post {
+                                track.put("streamUrl", url)
+                                track.put("preview", preview)
+                            }
+                        }
+                    }
+                } catch (t: Throwable) {
+                    // прогреем при следующем переходе
+                } finally {
+                    prefetching.remove(key)
+                }
+            }
         }
     }
 
@@ -672,6 +716,7 @@ class PlaybackService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(ticker)
+        prefetchExecutor.shutdownNow()
         releasePlayer()
         try {
             session.isActive = false

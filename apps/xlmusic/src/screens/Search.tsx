@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../lib/i18n';
 import {
-  SEARCH_SOURCES,
+  ACTIVE_SOURCES,
   KEYLESS_SOURCES,
   clearRecentSearches,
   cisTrends,
@@ -162,7 +162,7 @@ export function SearchScreen({ initialQuery = '', onOpenSettings }: { initialQue
         .finally(() => {
           if (requestId.current === id) setLoading(false);
         });
-    }, 420);
+    }, 150);
 
     return () => clearTimeout(timer);
   }, [query, sources.join(','), fullOnly, t]);
@@ -255,7 +255,7 @@ export function SearchScreen({ initialQuery = '', onOpenSettings }: { initialQue
         </div>
 
         <div className="src-row">
-          {SEARCH_SOURCES.filter((source) => activeIds.includes(source.id)).map((source) => {
+          {ACTIVE_SOURCES.filter((source) => activeIds.includes(source.id)).map((source) => {
             const status = stats.find((item) => item.id === source.id);
             const on = sources.includes(source.id);
             const failed = status?.state === 'error';

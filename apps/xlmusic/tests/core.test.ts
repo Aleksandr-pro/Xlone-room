@@ -315,74 +315,53 @@ describe('тренды СНГ и каталог исполнителя', () => {
 });
 
 describe('каталоги по ключу и диагностика', () => {
-  it('без ключей поиск всё равно идёт через сервис — гостевую Яндекс Музыку', () => {
+  it('по умолчанию поиск идёт только по каталогам полных треков', () => {
     localStorage.clear();
     delete (window as any).AndroidBridge;
-    expect(canUseKeyedSources()).toBe(false);
-    expect(searchMode()).toBe('guest');
-    // в браузере гостевой сервис не проходит CORS — остаются открытые каталоги
-    expect([...searchSources()].sort()).toEqual(['archive', 'audius', 'deezer', 'itunes', 'sefon', 'soundcloud']);
+    expect([...searchSources()].sort()).toEqual(['sefon', 'soundcloud']);
 
-    // на телефоне к гостевому Яндексу добавляются каталоги полных треков без ключа
     (window as any).AndroidBridge = { callAsync: () => undefined };
-    expect(searchMode()).toBe('guest');
-    expect(searchSources()).toEqual(['yandex', 'soundcloud', 'sefon']);
-    expect(searchSources(['deezer', 'itunes'])).toEqual(['yandex', 'soundcloud', 'sefon']);
+    expect(searchSources()).toEqual(['soundcloud', 'sefon']);
+    // выбор пользователя уважается, если источник активен
+    expect(searchSources(['sefon'])).toEqual(['sefon']);
     delete (window as any).AndroidBridge;
     localStorage.clear();
   });
 
-  it('ключи сервисов не отменяют гостевой Яндекс, но открытые каталоги не попадают в основной поиск', () => {
-    localStorage.clear();
-    localStorage.setItem('xlmusic.keyed.v1', JSON.stringify({ vk: { token: 'v' } }));
-    (window as any).AndroidBridge = { callAsync: () => undefined };
-    const active = searchSources();
-    expect(active).toContain('vk');
-    expect(active).toContain('yandex');
-    expect(active).not.toContain('deezer');
-    delete (window as any).AndroidBridge;
-    localStorage.clear();
-  });
-
-  it('с подключёнными сервисами поиск идёт через них и полные каталоги', () => {
+  it('Spotify, VK и Яндекс отключены и не возвращаются даже с ключами', () => {
     localStorage.clear();
     localStorage.setItem(
       'xlmusic.keyed.v1',
-      JSON.stringify({ yandex: { token: 'y' }, vk: { token: 'v' } }),
+      JSON.stringify({ yandex: { token: 'y' }, vk: { token: 'v' }, spotify: { clientId: 'i', clientSecret: 's' } }),
     );
     (window as any).AndroidBridge = { callAsync: () => undefined };
-    expect(searchMode()).toBe('services');
+    // режим сервисов не включается: в поиске только полные каталоги без ключей
+    expect(searchMode()).toBe('guest');
     const active = searchSources();
-    // сервисы пользователя + каталоги, которые отдают полные треки без подписки
-    expect([...active].sort()).toEqual(['sefon', 'soundcloud', 'vk', 'yandex']);
-    expect(active).not.toContain('deezer');
+    expect([...active].sort()).toEqual(['sefon', 'soundcloud']);
+    for (const id of ['spotify', 'vk', 'yandex']) {
+      expect(availableSources()).not.toContain(id);
+      expect(sourceMeta(id).disabled).toBe(true);
+    }
     delete (window as any).AndroidBridge;
     localStorage.clear();
   });
 
-  it('если в настройках выбран недоступный сервис — ищем через доступные', () => {
+  it('отключённый источник не попадает в поиск, даже если выбран в настройках', () => {
     localStorage.clear();
-    localStorage.setItem('xlmusic.keyed.v1', JSON.stringify({ spotify: { clientId: 'i', clientSecret: 's' } }));
     (window as any).AndroidBridge = { callAsync: () => undefined };
-    // vk в настройках включён, но ключа нет: остаются подключённый Spotify и гостевой Яндекс
-    expect(searchSources(['vk'])).toEqual(['spotify', 'yandex', 'soundcloud', 'sefon']);
+    expect(searchSources(['vk', 'spotify', 'yandex'])).toEqual(['soundcloud', 'sefon']);
     delete (window as any).AndroidBridge;
     localStorage.clear();
   });
 
-  it('доступные источники включают подключённые сервисы', () => {
-    localStorage.setItem(
-      'xlmusic.keyed.v1',
-      JSON.stringify({ spotify: { clientId: 'id', clientSecret: 'secret' }, vk: { token: 'vk-token' } }),
-    );
-    (window as any).AndroidBridge = { callAsync: () => undefined };
-    expect(canUseKeyedSources()).toBe(true);
-    const list = availableSources();
-    expect(list).toContain('spotify');
-    expect(list).toContain('vk');
-    // Яндекс доступен и без ключа — гостевым запросом
-    expect(list).toContain('yandex');
+  it('резервные каталоги остаются доступными, но не в основной выдаче', () => {
+    localStorage.clear();
     delete (window as any).AndroidBridge;
+    const available = availableSources();
+    expect(available).toContain('audius');
+    expect(available).toContain('itunes');
+    expect(available).not.toContain('archive');
     localStorage.clear();
   });
 

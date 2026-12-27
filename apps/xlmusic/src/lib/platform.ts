@@ -315,32 +315,44 @@ export interface SearchSource {
    * что отдаёт веб-плеер неавторизованному слушателю). Ключ не обязателен.
    */
   guest?: boolean;
+  /**
+   * Сервис отключён: код, ключи и настройки остаются на месте, но в поиске и
+   * в плеере он не участвует. Вернуть — снять флаг.
+   */
+  disabled?: boolean;
 }
 
 export const SEARCH_SOURCES: SearchSource[] = [
-  // Полные треки без подписки и без ключей — основная выдача.
+  // Основная выдача: полные треки без подписки, без ключей и без задержек.
   { id: 'soundcloud', label: 'SoundCloud', note: 'полные треки', full: true },
   { id: 'sefon', label: 'SeFon', note: 'полные mp3 320', full: true },
-  // Музыкальные сервисы, к которым у пользователя есть доступ.
-  { id: 'vk', label: 'VK', note: 'прямые ссылки на треки', full: true, keyed: true },
-  { id: 'yandex', label: 'Яндекс Музыка', note: 'каталог; ищет и без ключа', full: false, keyed: true, guest: true },
-  { id: 'spotify', label: 'Spotify', note: 'превью 30 c', full: false, keyed: true },
-  // Резерв: открытые каталоги без ключей.
+  // Резерв, если основные каталоги не ответили.
   { id: 'audius', label: 'Audius', note: 'открытая сеть', full: true },
-  { id: 'deezer', label: 'Deezer', note: 'превью 30 c', full: false },
   { id: 'itunes', label: 'iTunes', note: 'превью 30 c', full: false },
-  { id: 'archive', label: 'Archive', note: 'публичное аудио', full: false },
+  // Отключены по просьбе: интеграции и ключи на месте, в поиске не участвуют.
+  { id: 'spotify', label: 'Spotify', note: 'превью 30 c', full: false, keyed: true, disabled: true },
+  { id: 'vk', label: 'VK', note: 'прямые ссылки на треки', full: true, keyed: true, disabled: true },
+  { id: 'yandex', label: 'Яндекс Музыка', note: 'каталог', full: false, keyed: true, guest: true, disabled: true },
+  { id: 'deezer', label: 'Deezer', note: 'превью 30 c', full: false, disabled: true },
+  { id: 'archive', label: 'Archive', note: 'публичное аудио', full: false, disabled: true },
 ];
 
-export const KEYLESS_SOURCES = SEARCH_SOURCES.filter((source) => !source.keyed).map((source) => source.id);
-export const KEYED_IDS = SEARCH_SOURCES.filter((source) => source.keyed).map((source) => source.id);
+/** Активные источники: участвуют в поиске и показываются в интерфейсе. */
+export const ACTIVE_SOURCES = SEARCH_SOURCES.filter((source) => !source.disabled);
+/** Отключённые сервисы — только для настроек и справки. */
+export const DISABLED_SOURCES = SEARCH_SOURCES.filter((source) => source.disabled);
+
+export const KEYLESS_SOURCES = ACTIVE_SOURCES.filter((source) => !source.keyed).map((source) => source.id);
+export const KEYED_IDS = ACTIVE_SOURCES.filter((source) => source.keyed).map((source) => source.id);
 /** Полные треки без ключей: подключаются к выдаче вместе с сервисами. */
 export const FULL_KEYLESS_SOURCES = ['soundcloud', 'sefon'];
 /** Сервисы, доступные без ключа: сейчас это Яндекс Музыка (гостевой поиск). */
-export const GUEST_SOURCES = SEARCH_SOURCES.filter((source) => source.guest).map((source) => source.id);
+export const GUEST_SOURCES = ACTIVE_SOURCES.filter((source) => source.guest).map((source) => source.id);
 
 export function sourceMeta(id: string): SearchSource {
-  return SEARCH_SOURCES.find((item) => item.id === id) ?? { id, label: id, note: '', full: false };
+  return (
+    SEARCH_SOURCES.find((item) => item.id === id) ?? { id, label: id, note: '', full: false }
+  );
 }
 
 const HEALTH_KEY = 'xlmusic.sourceHealth.v1';
@@ -412,7 +424,8 @@ export function connectedKeyedSources(): string[] {
     if (config?.spotify?.clientId && config?.spotify?.clientSecret) out.push('spotify');
     if (config?.yandex?.token) out.push('yandex');
     if (config?.vk?.token) out.push('vk');
-    return out;
+    // Отключённый сервис не возвращается в поиск, даже если ключ сохранён.
+    return out.filter((id) => KEYED_IDS.includes(id));
   } catch {
     return [];
   }
@@ -473,7 +486,10 @@ export function searchSources(enabled: string[] = []): string[] {
     return healthyFirst(chosen.length ? chosen : [...services, ...full]);
   }
   const open = enabled.filter((id) => KEYLESS_SOURCES.includes(id) && available.has(id));
-  return healthyFirst(open.length ? open : KEYLESS_SOURCES.filter((id) => available.has(id)));
+  if (open.length) return healthyFirst(open);
+  // По умолчанию — только каталоги полных треков: остальные подключаются
+  // вторым проходом, если эти не ответили.
+  return healthyFirst(full.length ? full : KEYLESS_SOURCES.filter((id) => available.has(id)));
 }
 
 export function searchMode(): SearchMode {
@@ -681,7 +697,7 @@ async function runSearch(
         ? await nativeAsync(
             'search',
             JSON.stringify({ query: trimmed, sources: active.join(','), secrets: JSON.stringify(secrets) }),
-            26_000,
+            15_000,
           )
         : window.AndroidBridge.search(trimmed, active.filter((source) => KEYLESS_SOURCES.includes(source)).join(',') || KEYLESS_SOURCES.join(','));
       let payload: any;

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useT } from '../lib/i18n';
 import {
-  SEARCH_SOURCES,
+  ACTIVE_SOURCES,
   availableSources,
   canUseKeyedSources,
   connectedKeyedSources,
@@ -81,13 +81,16 @@ export function CatalogPanel() {
   return (
     <>
       <div className="section__head" style={{ marginTop: 22 }}>
-        <h2 className="h2">{t('Поиск: VK · Яндекс · Spotify', 'Search: VK · Yandex · Spotify')}</h2>
+        <h2 className="h2">{t('Поиск: SoundCloud · SeFon', 'Search: SoundCloud · SeFon')}</h2>
       </div>
       <div className="muted small" style={{ marginBottom: 10 }}>
-        {keyedHint()}
+        {t(
+          'Поиск идёт по каталогам, которые отдают полные треки без ключей и подписки. Сервисы по ключу отключены — их настройки сохранены.',
+          'Search runs on catalogues that return full tracks with no key and no subscription. Key-based services are switched off, their settings are kept.',
+        )}
       </div>
       <div className="card">
-        {KEYED_SOURCES.map((source) => {
+        {KEYED_SOURCES.filter((source) => !source.disabled).map((source) => {
           const linked = connected.includes(source.id);
           const open = keyForms[source.id] ?? false;
           return (
@@ -171,7 +174,7 @@ export function CatalogPanel() {
         )}
       </div>
       <div className="card">
-        {SEARCH_SOURCES.filter((source) => !source.keyed).map((source) => {
+        {ACTIVE_SOURCES.filter((source) => !source.keyed).map((source) => {
           const state = health[source.id];
           return (
             <div className="switch" key={source.id}>
@@ -207,7 +210,7 @@ export function CatalogPanel() {
               <span className={`probe-dot ${result.ok && result.count > 0 ? 'probe-dot--ok' : 'probe-dot--bad'}`} />
               <div className="probe-text">
                 <div className="probe-title">
-                  {SEARCH_SOURCES.find((source) => source.id === result.id)?.label ?? result.id}
+                  {ACTIVE_SOURCES.find((source) => source.id === result.id)?.label ?? result.id}
                   <span className="muted small">
                     {result.ok ? ` · ${result.count} ${t('результатов', 'results')} · ${result.ms} ms` : ` · ${result.error ?? 'ошибка'}`}
                   </span>

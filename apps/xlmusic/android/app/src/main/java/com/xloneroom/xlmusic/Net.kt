@@ -123,9 +123,14 @@ object Net {
         val requested = sourcesRaw.split(',')
             .map { it.trim().lowercase() }
             .filter { it.isNotEmpty() }
-            .ifEmpty { listOf("audius", "archive", "itunes", "deezer") }
-        val known = listOf("audius", "archive", "itunes", "deezer", "spotify", "yandex", "vk")
-        val sources = requested.filter { known.contains(it) }.ifEmpty { known }
+            .ifEmpty { listOf("soundcloud", "sefon") }
+        // Без soundcloud/sefon здесь они молча выпадали из запроса и поиск
+        // уходил в отключённые сервисы.
+        val known = listOf(
+            "soundcloud", "sefon", "audius", "itunes",
+            "audius", "archive", "deezer", "spotify", "yandex", "vk",
+        ).distinct()
+        val sources = requested.filter { known.contains(it) }.ifEmpty { listOf("soundcloud", "sefon") }
 
         val executor = Executors.newFixedThreadPool(sources.size.coerceAtLeast(1))
         val tasks = sources.map { id ->
@@ -214,6 +219,16 @@ object Net {
             }
             val source = track.optString("source", "")
             val sourceId = track.optString("sourceId", "")
+            val cacheKey = "$source:$sourceId"
+            val hit = if (source == "soundcloud" || source == "sefon") cachedStream(cacheKey) else null
+            if (hit != null) {
+                return JSONObject()
+                    .put("ok", true)
+                    .put("url", hit.url)
+                    .put("preview", hit.preview)
+                    .put("cached", true)
+                    .toString()
+            }
             var stream = when (source) {
                 "archive" -> ResolvedStream(archiveStreamUrl(sourceId), false)
                 "audius" -> {
@@ -242,6 +257,9 @@ object Net {
                     full.url.isNotEmpty() -> stream = full
                     stream.url.isEmpty() -> stream = ResolvedStream(previewFallback(track), true)
                 }
+            }
+            if (stream.url.isNotEmpty() && (source == "soundcloud" || source == "sefon")) {
+                streamCache[cacheKey] = CachedStream(stream.url, stream.preview, System.currentTimeMillis())
             }
             JSONObject()
                 .put("ok", stream.url.isNotEmpty())
@@ -847,6 +865,23 @@ object Net {
     /** SeFon за Cloudflare: если сеть получила отказ, 10 минут не дёргаем его. */
     @Volatile
     private var sefonBlockedUntil: Long = 0L
+
+    /**
+     * Кэш прямых ссылок. Ссылки SoundCloud и SeFon живут часами, поэтому
+     * повторное включение трека и предзагрузка не ходят в сеть второй раз.
+     */
+    private data class CachedStream(val url: String, val preview: Boolean, val at: Long)
+
+    private val streamCache = java.util.concurrent.ConcurrentHashMap<String, CachedStream>()
+
+    private fun cachedStream(key: String): CachedStream? {
+        val hit = streamCache[key] ?: return null
+        if (System.currentTimeMillis() - hit.at > 10 * 60_000L) {
+            streamCache.remove(key)
+            return null
+        }
+        return hit
+    }
 
     private fun sefonAvailable(): Boolean = System.currentTimeMillis() > sefonBlockedUntil
 

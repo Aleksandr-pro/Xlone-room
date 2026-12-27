@@ -351,10 +351,6 @@ platformPlayer.onState((next) => {
   // Честно объясняем, почему трек оборвался на 30-й секунде.
   if (next.preview && next.track && next.track.id !== lastPreviewNotice) {
     lastPreviewNotice = next.track.id;
-    toast(
-      next.track.source === 'yandex'
-        ? 'Яндекс отдал 30 секунд — полный трек требует Я.Плюс, VK-ключ играет целиком'
-        : 'Играет 30-секундное превью',
-    );
+    toast('Играет 30-секундное превью — полной версии в каталогах не нашлось');
   }
 });

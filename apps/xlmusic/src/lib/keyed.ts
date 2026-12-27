@@ -16,13 +16,16 @@ export interface KeyedSource {
   fields: Array<{ key: 'clientId' | 'clientSecret' | 'token'; label: string; hint: string; secret?: boolean }>;
   helpUrl: string;
   helpText: string;
-  /** Сервис отвечает и без ключа — гостевым запросом (сейчас это Яндекс Музыка). */
+  /** Сервис отвечает и без ключа — гостевым запросом. */
   guest?: boolean;
+  /** Отключён: интеграция и ключи остаются, но в поиске сервис не участвует. */
+  disabled?: boolean;
 }
 
 export const KEYED_SOURCES: KeyedSource[] = [
   {
     id: 'spotify',
+    disabled: true,
     label: 'Spotify',
     note: 'только по ключу: без него Spotify поиск не отдаёт',
     fields: [
@@ -34,6 +37,7 @@ export const KEYED_SOURCES: KeyedSource[] = [
   },
   {
     id: 'yandex',
+    disabled: true,
     label: 'Яндекс Музыка',
     note: 'ищет без ключа, играет 30 c; с токеном — целый трек',
     guest: true,
@@ -43,6 +47,7 @@ export const KEYED_SOURCES: KeyedSource[] = [
   },
   {
     id: 'vk',
+    disabled: true,
     label: 'VK',
     note: 'только по токену: без сессии VK отвечает ошибкой 28',
     fields: [{ key: 'token', label: 'Access token', hint: 'права audio, версия API 5.199', secret: true }],
