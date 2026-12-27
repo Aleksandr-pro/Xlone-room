@@ -98,9 +98,13 @@ export function nativeAsync(method: string, payload: string, timeoutMs = 20_000)
 
 const listeners = new Set<(state: PlayerState) => void>();
 let lastState: PlayerState = EMPTY_PLAYER;
+/** Последний известный срез очереди: next/prev отправляют его вместе с командой. */
+let lastQueue: Track[] = [];
+let lastIndex = 0;
 
 function emit(state: PlayerState) {
   lastState = state;
+  if (state.index >= 0) lastIndex = state.index;
   listeners.forEach((listener) => listener(state));
 }
 
@@ -1306,16 +1310,20 @@ const webPlayer = new WebPlayer();
 
 export const player = {
   playQueue(tracks: Track[], index = 0) {
+    lastQueue = tracks;
+    lastIndex = index;
     sendPlayerCommand({ action: 'play', queue: tracks, index });
   },
   toggle() {
     sendPlayerCommand({ action: 'toggle' });
   },
   next() {
-    sendPlayerCommand({ action: 'next' });
+    // Срез очереди едет вместе с командой: даже если сервис перезапустился,
+    // «дальше» найдёт следующий трек, а не промолчит.
+    sendPlayerCommand({ action: 'next', queue: lastQueue.length ? lastQueue : undefined, index: lastIndex });
   },
   prev() {
-    sendPlayerCommand({ action: 'prev' });
+    sendPlayerCommand({ action: 'prev', queue: lastQueue.length ? lastQueue : undefined, index: lastIndex });
   },
   seek(positionMs: number) {
     sendPlayerCommand({ action: 'seek', positionMs });
@@ -1330,6 +1338,8 @@ export const player = {
     sendPlayerCommand({ action: 'stop' });
   },
   syncQueue(tracks: Track[], index: number) {
+    lastQueue = tracks;
+    lastIndex = index;
     sendPlayerCommand({ action: 'queue', queue: tracks, index });
   },
   state(): PlayerState {

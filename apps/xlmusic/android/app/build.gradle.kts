@@ -26,6 +26,9 @@ android {
             val ksPath = System.getenv("KEYSTORE_PATH")
             if (!ksPath.isNullOrBlank()) {
                 storeFile = file(ksPath)
+                // Постоянный ключ лежит как PKCS12: подпись не меняется от сборки
+                // к сборке, поэтому обновление ставится поверх без удаления.
+                storeType = System.getenv("KEYSTORE_TYPE") ?: "JKS"
                 storePassword = System.getenv("KEYSTORE_PASS") ?: "xloneroom"
                 keyAlias = System.getenv("KEY_ALIAS") ?: "xlmusic"
                 keyPassword = System.getenv("KEY_PASS") ?: "xloneroom"

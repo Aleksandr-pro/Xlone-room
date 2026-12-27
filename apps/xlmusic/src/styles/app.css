@@ -28,7 +28,7 @@
   --hair-soft: rgba(255, 255, 255, 0.07);
   --hair-strong: rgba(255, 255, 255, 0.2);
 
-  --blur: blur(26px) saturate(150%);
+  --blur: blur(14px) saturate(130%);
   --shadow-glass: 0 20px 48px rgba(0, 0, 0, 0.5);
   --shadow-float: 0 26px 70px rgba(0, 0, 0, 0.66);
   --inner-top: inset 0 1px 0 rgba(255, 255, 255, 0.16);
@@ -381,8 +381,8 @@ select {
   color: var(--text-2);
   background: var(--glass);
   border: 1px solid var(--hair-soft);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
-  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(130%);
+  backdrop-filter: blur(12px) saturate(130%);
   box-shadow: var(--inner-top);
   transition: transform 0.14s ease, border-color 0.2s ease, color 0.2s ease, background 0.2s ease;
 }
@@ -2289,4 +2289,23 @@ select {
   font-size: 11px;
   font-weight: 500;
   color: var(--muted-2);
+}
+
+/* --- отзывчивость: длинные списки не заставляют браузер пересчитывать всё --- */
+.list-item {
+  contain: content;
+}
+.list-item__text,
+.track-row__index {
+  min-width: 0;
+}
+.row-scroll,
+.stack {
+  contain: layout style;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

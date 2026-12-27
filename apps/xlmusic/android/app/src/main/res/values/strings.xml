@@ -10,4 +10,7 @@
     <string name="widget_empty">Нет треков</string>
     <string name="widget_pick">Плейлисты не найдены</string>
     <string name="widget_mix">Микс</string>
+    <string name="widget_now_playing">СЕЙЧАС ИГРАЕТ</string>
+    <string name="widget_playlists_title">ПЛЕЙЛИСТЫ</string>
+    <string name="widget_tracks">Треки</string>
 </resources>

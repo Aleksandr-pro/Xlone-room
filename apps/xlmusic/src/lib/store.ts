@@ -212,6 +212,32 @@ export function recordPlay(trackId: string): void {
   commitLibrary({ ...state.library, history, tracks });
 }
 
+/**
+ * Восстановление библиотеки из резервной копии (JSON из «Бэкап»).
+ * Возвращает число треков или 0, если файл не наш.
+ */
+export function restoreLibrary(raw: string): number {
+  let parsed: any;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return 0;
+  }
+  const incoming = parsed?.library ?? parsed;
+  const tracks = incoming?.tracks;
+  if (!tracks || typeof tracks !== 'object') return 0;
+  const playlists = Array.isArray(incoming.playlists) ? incoming.playlists : [];
+  const liked = Array.isArray(incoming.liked) ? incoming.liked.map(String) : [];
+  const library: LibraryState = {
+    ...state.library,
+    tracks: { ...state.library.tracks, ...tracks },
+    playlists: playlists.length ? playlists : state.library.playlists,
+    liked: [...new Set([...state.library.liked, ...liked])],
+  };
+  commitLibrary(library);
+  return Object.keys(tracks).length;
+}
+
 /** Импорт: создаёт плейлист из готовых треков (сопоставленных). */
 export function saveImportedPlaylist(name: string, tracks: Track[], source: string, description = ''): Playlist {
   addTracks(tracks);
@@ -227,7 +253,21 @@ export function playTracks(tracks: Track[], startIndex = 0): void {
   // Spotify — превью). В браузер за этим больше не уводим.
   addTracks(tracks);
   const ids = tracks.map((track) => track.id);
-  commit({ queue: ids, queueIndex: startIndex });
+  // Мгновенный отклик: строка подсвечивается и плеер показывает трек сразу,
+  // не дожидаясь, пока нативная часть достанет поток.
+  commit({
+    queue: ids,
+    queueIndex: startIndex,
+    player: {
+      ...state.player,
+      track: tracks[startIndex],
+      playing: true,
+      buffering: true,
+      positionMs: 0,
+      durationMs: tracks[startIndex].durationMs || 0,
+      index: startIndex,
+    },
+  });
   platformPlayer.setRepeat(state.player.repeat);
   platformPlayer.setShuffle(state.player.shuffle);
   platformPlayer.playQueue(tracks, startIndex);
@@ -282,8 +322,27 @@ export function smartMixIds(options: { seedId?: string; count?: number } = {}): 
   return (result?.ids as string[]) ?? [];
 }
 
+/**
+ * Позиция приходит несколько раз в секунду. Раньше каждый такой пакет
+ * пересобирал состояние и перерисовывал весь экран со списками — отсюда
+ * «тяжёлый» интерфейс. Теперь прогресс квантуется по 500 мс, а смена
+ * трека/паузы/буферизации по-прежнему приходит мгновенно.
+ */
+let lastPlayerKey = '';
 platformPlayer.onState((next) => {
   const previousTrackId = state.player.track?.id;
+  const key = [
+    next.track?.id ?? '',
+    next.playing ? 1 : 0,
+    next.buffering ? 1 : 0,
+    next.error ?? '',
+    next.repeat,
+    next.shuffle ? 1 : 0,
+    next.durationMs,
+    Math.round(next.positionMs / 500),
+  ].join('|');
+  if (key === lastPlayerKey) return;
+  lastPlayerKey = key;
   commit({ player: next, queueIndex: next.index >= 0 ? next.index : state.queueIndex });
   if (next.track && next.track.id !== previousTrackId && next.playing) {
     recordPlay(next.track.id);

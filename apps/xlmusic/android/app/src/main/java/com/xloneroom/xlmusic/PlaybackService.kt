@@ -67,6 +67,8 @@ class PlaybackService : Service() {
     private var queue: JSONArray = JSONArray()
     private var index: Int = -1
     private var repeatMode: String = "off"
+    /** Сколько треков подряд можно пропустить из-за отсутствия потока. */
+    private var skipBudget: Int = 0
     private var shuffleEnabled: Boolean = false
     private var prepared: Boolean = false
     private var playing: Boolean = false
@@ -113,12 +115,15 @@ class PlaybackService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         ensureForeground()
         val raw = intent?.getStringExtra(EXTRA_COMMAND)
-        if (raw.isNullOrEmpty()) {
+        val fallbackAction = intent?.action ?: ""
+        if (raw.isNullOrEmpty() && fallbackAction.isEmpty()) {
             broadcastState()
             return START_NOT_STICKY
         }
         try {
-            val command = JSONObject(raw)
+            // Команда приходит либо JSON-ом в extra, либо обычным action интента
+            // (кнопки уведомления и виджетов) — второй путь раньше терялся.
+            val command = if (!raw.isNullOrEmpty()) JSONObject(raw) else JSONObject().put("action", fallbackAction)
             when (command.optString("action")) {
                 "play" -> {
                     val list = command.optJSONArray("queue")
@@ -130,11 +135,18 @@ class PlaybackService : Service() {
                     if (command.has("repeat")) repeatMode = command.optString("repeat", repeatMode)
                     if (command.has("shuffle")) shuffleEnabled = command.optBoolean("shuffle", shuffleEnabled)
                     lastError = null
+                    skipBudget = queue.length()
                     prepareCurrent(autoplay = true)
                 }
                 "toggle" -> togglePlayback()
-                "next" -> moveStep(forward = true)
-                "prev" -> moveStep(forward = false)
+                "next" -> {
+                    adoptQueue(command)
+                    moveStep(forward = true)
+                }
+                "prev" -> {
+                    adoptQueue(command)
+                    moveStep(forward = false)
+                }
                 "seek" -> {
                     val position = command.optInt("positionMs", 0)
                     if (prepared) player?.seekTo(position)
@@ -208,7 +220,14 @@ class PlaybackService : Service() {
                     buffering = false
                     lastError = "Сервис не отдал поток — добавьте ключ в настройках или выберите другой трек"
                     broadcastState()
+                    // Один «битый» трек не должен останавливать очередь:
+                    // пробуем следующий, но не больше длины очереди подряд.
+                    if (queue.length() > 1 && skipBudget > 0) {
+                        skipBudget -= 1
+                        moveStep(forward = true, manual = false)
+                    }
                 } else {
+                    skipBudget = queue.length()
                     track.put("streamUrl", resolved)
                     startStream(resolved, track, autoplay)
                 }
@@ -295,11 +314,34 @@ class PlaybackService : Service() {
         broadcastState()
     }
 
-    private fun moveStep(forward: Boolean) {
-        if (queue.length() == 0) return
-        val next = nextIndex(forward)
+    /**
+     * Оболочка присылает срез очереди вместе с next/prev. Если сервис успел
+     * перезапуститься и очередь в памяти разошлась с интерфейсом — принимаем
+     * присланную, чтобы кнопка не «не работала».
+     */
+    private fun adoptQueue(command: JSONObject) {
+        val list = command.optJSONArray("queue") ?: return
+        if (list.length() == 0) return
+        if (list.length() == queue.length()) return
+        queue = list
+        val requested = command.optInt("index", index)
+        index = requested.coerceIn(0, list.length() - 1)
+    }
+
+    private fun moveStep(forward: Boolean, manual: Boolean = true) {
+        if (queue.length() == 0) {
+            lastError = "Очередь пуста — включите трек заново"
+            broadcastState()
+            return
+        }
+        var next = nextIndex(forward)
+        // Ручное «дальше» в конце списка начинает список заново, а не молчит.
+        if (next < 0 && manual && queue.length() > 1) {
+            next = if (forward) 0 else queue.length() - 1
+        }
         if (next < 0) {
             pauseInternal()
+            broadcastState()
             return
         }
         index = next

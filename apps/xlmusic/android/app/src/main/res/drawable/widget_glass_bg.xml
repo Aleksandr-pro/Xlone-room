@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Стеклянная карточка виджета: почти чёрная основа, светлый кант и золотая искра сверху. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="28dp" />
+            <gradient
+                android:angle="270"
+                android:startColor="#E60E0E11"
+                android:centerColor="#F209090B"
+                android:endColor="#FA070708" />
+            <stroke android:width="1dp" android:color="#1FFFFFFF" />
+        </shape>
+    </item>
+    <item android:gravity="top" android:height="1dp" android:top="1dp">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="0"
+                android:startColor="#00FFD60A"
+                android:centerColor="#73FFD60A"
+                android:endColor="#00FFD60A" />
+        </shape>
+    </item>
+</layer-list>

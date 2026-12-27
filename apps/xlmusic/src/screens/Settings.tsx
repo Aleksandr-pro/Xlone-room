@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../lib/i18n';
-import { core, exportFile, isNative, openUrl, platformInfo, storageWrite, toast } from '../lib/platform';
-import { allTracks, updateSettings, useApp } from '../lib/store';
+import { core, exportFile, isNative, onNativeEvent, openUrl, pickFile, platformInfo, storageWrite, toast } from '../lib/platform';
+import { allTracks, updateSettings, useApp, restoreLibrary } from '../lib/store';
 import { formatLongDuration, trackCountLabel } from '../lib/format';
 import { Icon, Sheet, Toggle, gradientFor } from '../ui/kit';
 import { CatalogPanel } from '../ui/CatalogPanel';
@@ -14,6 +14,27 @@ export function SettingsScreen() {
   const [about, setAbout] = useState(false);
   const [coreInfo, setCoreInfo] = useState<string>('');
   const shell = platformInfo();
+  // «Восстановить»: файл выбирается системным диалогом, содержимое приходит событием.
+  const restorePending = useRef(false);
+  useEffect(
+    () =>
+      onNativeEvent('filePicked', (payload) => {
+        if (!restorePending.current) return;
+        restorePending.current = false;
+        try {
+          const file = JSON.parse(payload);
+          const count = restoreLibrary(String(file?.content ?? ''));
+          toast(
+            count
+              ? t(`Восстановлено треков: ${count}`, `Restored tracks: ${count}`)
+              : t('Это не резервная копия XLMusic', 'This is not an XLMusic backup'),
+          );
+        } catch {
+          toast(t('Не удалось прочитать файл', 'Could not read the file'));
+        }
+      }),
+    [t],
+  );
 
   const totalMs = tracks.reduce((sum, track) => sum + track.durationMs, 0);
 
@@ -130,11 +151,15 @@ export function SettingsScreen() {
             className="btn btn--ghost"
             style={{ flex: 1 }}
             onClick={() => {
-              storageWrite('xlmusic.library.v1', JSON.stringify({ ...app.library }));
-              toast(t('Сохранено', 'Saved'));
+              restorePending.current = true;
+              pickFile();
+              if (!isNative) {
+                restorePending.current = false;
+                toast(t('Восстановление доступно в приложении на телефоне', 'Restore works in the Android app'));
+              }
             }}
           >
-            <Icon name="check" size={16} /> {t('Сохранить', 'Save')}
+            <Icon name="import" size={16} /> {t('Восстановить', 'Restore')}
           </button>
         </div>
       </div>

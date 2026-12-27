@@ -35,7 +35,7 @@ import {
   sourceHealth,
   trendCandidates,
 } from '../src/lib/platform';
-import { playTracks, getState } from '../src/lib/store';
+import { playTracks, getState, restoreLibrary } from '../src/lib/store';
 
 function track(partial: Partial<Track>): Track {
   return {
@@ -501,5 +501,19 @@ describe('воспроизведение треков сервисов', () => {
     expect(state.library.tracks['yandex:123']).toBeTruthy();
     // ни один браузер/сервис не открывался: трек играет внутри приложения
     expect(opened).toEqual([]);
+  });
+});
+
+describe('резервная копия библиотеки', () => {
+  it('восстанавливает треки и отвергает посторонний файл', () => {
+    const backup = JSON.stringify({
+      tracks: { 'backup:1': { id: 'backup:1', source: 'local', sourceId: '1', title: 'Из бэкапа', artist: 'X', album: '', durationMs: 1000, artworkUrl: '', streamUrl: '', preview: false, year: 0, genre: '', addedAt: 0, playCount: 0 } },
+      playlists: [],
+      liked: [],
+    });
+    expect(restoreLibrary(backup)).toBe(1);
+    expect(getState().library.tracks['backup:1']?.title).toBe('Из бэкапа');
+    expect(restoreLibrary('{"hello":1}')).toBe(0);
+    expect(restoreLibrary('не json')).toBe(0);
   });
 });
