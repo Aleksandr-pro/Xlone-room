@@ -194,6 +194,11 @@ pub const CHATS_ONLY_JS: &str = r###"
     fatal = String((e && e.message) || e).slice(0, 120);
   };
   const hidden = [];
+  // Витрина правой панели убирается целиком, но её контейнер тот же, в который
+  // страница потом рисует открытую переписку. Поэтому эти элементы помечены
+  // отдельно и возвращаются на место, как только в панели появляются признаки
+  // живого чата: иначе скрытая витрина означала бы пустой экран вместо чата.
+  const emptyHidden = [];
   const seenGroups = [];
 
   // Подпись ищем широко: у свёрнутой ленты WhatsApp в самой кнопке текста нет,
@@ -359,7 +364,17 @@ pub const CHATS_ONLY_JS: &str = r###"
     hidden.push(node);
   };
 
+  const unhide = (node) => {
+    if (!node || node.nodeType !== 1) return;
+    node.style.removeProperty('display');
+    node.removeAttribute('data-prism-hidden');
+    const at = hidden.indexOf(node);
+    if (at >= 0) hidden.splice(at, 1);
+  };
+
   const restore = () => {
+    emptyHidden.length = 0;
+    rails.length = 0;
     while (hidden.length) {
       const node = hidden.pop();
       node.style.removeProperty('display');
@@ -524,6 +539,7 @@ pub const CHATS_ONLY_JS: &str = r###"
   // мероприятиями», «Спросить Meta AI», «Новый звонок». Признак витрины
   // структурный и не зависит ни от классов, ни от подписей: у настоящего
   // чата в панели есть шапка. Нет шапки — показывать там нечего.
+  const LIVE = 'header, [role="log"], [contenteditable="true"], [role="textbox"], [class*="copyable-text" i], [class*="chat-list" i]';
   const emptyRule = () => {
     let main = null;
     for (const scope of roots()) {
@@ -537,20 +553,30 @@ pub const CHATS_ONLY_JS: &str = r###"
         /* корень без #main */
       }
     }
-    if (!main) return 0;
+    if (!main) {
+      while (emptyHidden.length) unhide(emptyHidden.pop());
+      return 0;
+    }
+    let live = true;
     try {
-      // Признаки живой переписки. Пустой шапки недостаточно: в момент перехода
-      // между чатами она могла ещё не смонтироваться, а лента уже есть — и если
-      // ориентироваться только на неё, панель на кадр опустела бы.
-      const LIVE = 'header, [role="log"], [contenteditable="true"], [role="textbox"], [class*="copyable-text" i], [class*="chat-list" i]';
-      if (main.querySelector(LIVE)) return 0;
+      // Признаки живой переписки. Одно только `header` не годится: в момент
+      // перехода между чатами шапка ещё не смонтирована, а лента уже есть.
+      live = !!main.querySelector(LIVE);
     } catch (e) {
+      live = true;
+    }
+    if (live) {
+      // Чат открыт — возвращаем панель: то, что секунду назад было витриной,
+      // теперь и есть переписка.
+      while (emptyHidden.length) unhide(emptyHidden.pop());
       return 0;
     }
     let count = 0;
     for (const child of Array.from(main.children)) {
       if (child.nodeType !== 1) continue;
+      if (child.style.getPropertyValue('display') === 'none') continue;
       hide(child);
+      emptyHidden.push(child);
       count += 1;
     }
     return count;

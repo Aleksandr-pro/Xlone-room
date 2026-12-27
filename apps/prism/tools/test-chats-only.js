@@ -365,6 +365,24 @@ const MAIN = async () => {
   const shotReport = shot.__prismChatsOnlyReport();
   check('Скриншот: отчёт видит скрытые разделы', shotReport.hidden >= 8 && shotReport.rails >= 1);
 
+  // 13. Витрина и открытый чат живут в одном контейнере: скрытая витрина
+  //     обязана вернуться, когда страница рисует в панели переписку, иначе
+  //     пользователь вместо чата увидит пустой экран.
+  const reuse = await run(`
+    <div id="side" data-rect="0,0,356,755"><div id="pane-side" data-rect="0,0,356,755">
+      <div class="chat-list" role="grid" data-rect="0,60,356,690"><div role="row">чат</div></div>
+    </div></div>
+    <div id="main" data-rect="356,0,839,755">
+      <div class="pane" data-rect="356,0,839,755"><div class="promo" data-rect="500,60,500,400">Создать мероприятие</div></div>
+    </div>`);
+  check('Витрина: панель скрыта', hidden(reuse, '.promo'));
+  const pane = reuse.document.querySelector('.pane');
+  pane.innerHTML = '<header data-rect="356,0,839,64"><span>Юлия РАБОТА</span></header><div role="log" data-rect="356,64,839,600">привет</div>';
+  for (let i = 0; i < 4; i += 1) reuse.__prismChatsOnlyScan();
+  check('Чат открылся: панель снова видна', visible(reuse, '#main > div'));
+  check('Чат открылся: шапка видна', visible(reuse, '#main header'));
+  check('Чат открылся: лента сообщений видна', visible(reuse, '[role="log"]'));
+
   // 13. Тот же макет, но чат открыт: в #main появляется шапка — и правило
   //     витрины обязано отключиться, иначе переписка исчезнет.
   const opened = await run('<div id="side"><div id="pane-side"><div class="chat-list" role="grid"><div>чат</div></div></div></div><div id="main" data-rect="420,0,775,755"><header data-rect="420,0,775,64"><div role="button" data-rect="1000,12,40,40"><svg/></div></header><div role="log" data-rect="420,64,775,600">сообщение</div></div>');
