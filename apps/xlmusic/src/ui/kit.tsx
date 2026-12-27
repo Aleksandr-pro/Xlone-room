@@ -475,7 +475,6 @@ export function TrackRow({
             </button>
           ) : null}
           {track.preview ? <span className="badge badge--preview">30 c</span> : null}
-          {!track.streamUrl && track.externalUrl ? <span className="badge">каталог</span> : null}
           {why?.map((item) => (
             <span className="why-tag" key={item}>
               {item}

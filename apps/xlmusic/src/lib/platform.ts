@@ -1261,7 +1261,7 @@ class WebPlayer {
     const url = await resolveStream(track);
     this.loading = false;
     if (!url) {
-      this.emit('Нет доступного аудиопотока для этого трека');
+      this.emit('Сервис не отдал поток — добавьте ключ в настройках или выберите другой трек');
       return;
     }
     const audio = this.ensureAudio();

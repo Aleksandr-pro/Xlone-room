@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useT } from '../lib/i18n';
 import { toast } from '../lib/platform';
-import { addToPlaylist, createPlaylist, useApp } from '../lib/store';
+import { addToPlaylist, createPlaylist, openInService, useApp } from '../lib/store';
 import { trackCountLabel } from '../lib/format';
 import type { Track } from '../lib/types';
 import { Icon, Sheet, gradientFor } from './kit';
@@ -47,6 +47,19 @@ export function AddToPlaylistSheet({
             <div className="list-item__sub">{track.artist}</div>
           </div>
         </div>
+      ) : null}
+
+      {track?.externalUrl ? (
+        <button
+          className="btn btn--ghost"
+          style={{ marginBottom: 12 }}
+          onClick={() => {
+            openInService(track);
+            onClose();
+          }}
+        >
+          <Icon name="external" size={14} /> {t('Открыть в сервисе', 'Open in the service')}
+        </button>
       ) : null}
 
       <div className="row" style={{ marginBottom: 12 }}>

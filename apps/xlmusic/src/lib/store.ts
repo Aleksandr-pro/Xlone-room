@@ -222,14 +222,9 @@ export function saveImportedPlaylist(name: string, tracks: Track[], source: stri
 
 export function playTracks(tracks: Track[], startIndex = 0): void {
   if (!tracks.length) return;
-  const first = tracks[startIndex];
-  // Каталог без прямого потока (например, Яндекс Музыка) — открываем трек
-  // в самом сервисе, вместо того чтобы показывать «нет аудиопотока».
-  if (first && !first.streamUrl && first.externalUrl) {
-    openUrl(first.externalUrl);
-    toast(`${sourceLabel(first.source)} — открываем трек в сервисе`);
-    return;
-  }
+  // Треки сервисов играют внутри приложения: нативная часть сама достаёт
+  // поток (Яндекс Музыка — mp3 через download-info, VK — прямая ссылка,
+  // Spotify — превью). В браузер за этим больше не уводим.
   addTracks(tracks);
   const ids = tracks.map((track) => track.id);
   commit({ queue: ids, queueIndex: startIndex });
@@ -237,6 +232,15 @@ export function playTracks(tracks: Track[], startIndex = 0): void {
   platformPlayer.setShuffle(state.player.shuffle);
   platformPlayer.playQueue(tracks, startIndex);
   recordPlay(ids[startIndex]);
+}
+
+/** Явное действие: открыть трек в самом сервисе (не вместо прослушивания). */
+export function openInService(track: Track): void {
+  if (!track.externalUrl) {
+    toast('У этого трека нет ссылки в сервис');
+    return;
+  }
+  openUrl(track.externalUrl);
 }
 
 export function playMix(ids: string[]): void {

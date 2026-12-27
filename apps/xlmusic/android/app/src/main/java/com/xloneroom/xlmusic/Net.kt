@@ -1,10 +1,12 @@
 package com.xloneroom.xlmusic
 
+import android.content.Context
 import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.security.MessageDigest
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -19,7 +21,29 @@ import java.util.zip.GZIPInputStream
  */
 object Net {
 
+    /** Контекст приложения: нужен, чтобы прочитать сохранённые ключи сервисов. */
+    @Volatile
+    private var appContext: Context? = null
+
+    fun attach(context: Context) {
+        appContext = context.applicationContext
+    }
+
+    /** Токен Яндекс Музыки из настроек (если пользователь его ввёл). */
+    private fun yandexToken(): String {
+        val context = appContext ?: return ""
+        val raw = Storage.read(context, "xlmusic.keyed.v1") ?: return ""
+        return try {
+            JSONObject(raw).optJSONObject("yandex")?.optString("token", "") ?: ""
+        } catch (t: Throwable) {
+            ""
+        }
+    }
+
     private const val USER_AGENT = "XLMusic/1.0 (Android; Rust core)"
+
+    /** Соль подписи прямых ссылок Яндекс Музыки (как в веб-плеере). */
+    private const val YANDEX_SIGN_SALT = "XGRlBW9FXlekgbPrRHuSiA"
 
     @Volatile
     private var audiusHost: String? = null
@@ -184,12 +208,108 @@ object Net {
                     val host = audiusHost() ?: ""
                     if (host.isEmpty()) "" else "$host/v1/tracks/$sourceId/stream?app_name=XLMusic"
                 }
+                // Яндекс: прямой mp3-поток через download-info — гость получает
+                // 30 секунд, с токеном пользователя приходит полный трек.
+                "yandex" -> yandexStream(sourceId, track.optString("albumId", ""))
+                    .ifEmpty { previewFallback(track) }
+                // Spotify в приложении не отдаёт поток: играем превью-подборку.
+                "spotify" -> previewFallback(track)
                 else -> ""
             }
             JSONObject().put("ok", url.isNotEmpty()).put("url", url).toString()
         } catch (t: Throwable) {
             JSONObject().put("ok", false).put("error", t.message ?: "resolve failed").toString()
         }
+    }
+
+    // --------------------------------------------------------- Яндекс Музыка
+
+    /**
+     * Прямая mp3-ссылка Яндекс Музыки.
+     *
+     * 1. `GET /tracks/{id}/download-info` → список вариантов (codec, bitrate, downloadInfoUrl);
+     * 2. по `downloadInfoUrl` приходит XML с host / path / ts / s;
+     * 3. подпись = md5("XGRlBW9FXlekgbPrRHuSiA" + path без первого символа + s),
+     *    итог — `https://{host}/get-mp3/{sign}/{ts}{path}`.
+     *
+     * Гостевая выдача помечена `preview: true` — это те же первые 30 секунд,
+     * что играет веб-плеер без аккаунта. Токен в настройках включает полный трек.
+     */
+    private fun yandexStream(sourceId: String, albumId: String): String {
+        if (sourceId.isEmpty()) return ""
+        val token = yandexToken()
+        val headers = linkedMapOf(
+            "X-Yandex-Music-Client" to "YandexMusicAndroid/24023621",
+            "User-Agent" to "Yandex-Music-API",
+            "Accept-Language" to "ru",
+        )
+        if (token.isNotEmpty()) headers["Authorization"] = "OAuth $token"
+
+        val candidates = listOfNotNull(sourceId.takeIf { it.isNotEmpty() }, ("$sourceId:$albumId").takeIf { albumId.isNotEmpty() })
+        var infoUrl = ""
+        var bestCodec = ""
+        var bestBitrate = 0
+        for (trackKey in candidates) {
+            val info = try {
+                JSONObject(fetch("https://api.music.yandex.net/tracks/$trackKey/download-info", headers))
+            } catch (t: Throwable) {
+                continue
+            }
+            val list = info.optJSONArray("result") ?: continue
+            for (i in 0 until list.length()) {
+                val item = list.optJSONObject(i) ?: continue
+                val codec = item.optString("codec", "")
+                if (codec != "mp3") continue
+                val bitrate = item.optInt("bitrateInKbps", 0)
+                val url = item.optString("downloadInfoUrl", "")
+                if (url.isEmpty()) continue
+                if (infoUrl.isEmpty() || bitrate > bestBitrate) {
+                    infoUrl = url
+                    bestCodec = codec
+                    bestBitrate = bitrate
+                }
+            }
+            if (infoUrl.isNotEmpty()) break
+        }
+        if (infoUrl.isEmpty() || bestCodec.isEmpty()) return ""
+
+        val xml = try {
+            fetch(infoUrl, headers)
+        } catch (t: Throwable) {
+            return ""
+        }
+        val host = xmlTag(xml, "host")
+        val path = xmlTag(xml, "path")
+        val ts = xmlTag(xml, "ts")
+        val s = xmlTag(xml, "s")
+        if (host.isEmpty() || path.isEmpty() || ts.isEmpty() || s.isEmpty()) return ""
+        val sign = md5Hex(YANDEX_SIGN_SALT + path.substring(1) + s)
+        return "https://$host/get-mp3/$sign/$ts$path"
+    }
+
+    /** Превью 30 c из iTunes — чтобы тап по треку всегда что-то включал. */
+    private fun previewFallback(track: JSONObject): String {
+        val term = (track.optString("artist", "") + " " + track.optString("title", "")).trim()
+        if (term.length < 2) return ""
+        val items = try {
+            itunesSearch(term)
+        } catch (t: Throwable) {
+            return ""
+        }
+        return items.firstOrNull { it.optString("streamUrl", "").isNotEmpty() }
+            ?.optString("streamUrl", "") ?: ""
+    }
+
+    private fun xmlTag(xml: String, tag: String): String {
+        val match = Regex("<$tag>([\\s\\S]*?)</$tag>").find(xml) ?: return ""
+        return match.groupValues[1].trim()
+    }
+
+    private fun md5Hex(value: String): String {
+        val digest = MessageDigest.getInstance("MD5").digest(value.toByteArray(Charsets.UTF_8))
+        val builder = StringBuilder(digest.size * 2)
+        digest.forEach { byte -> builder.append("%02x".format(byte.toInt() and 0xFF)) }
+        return builder.toString()
     }
 
     // ------------------------------------------------------------- Audius
@@ -605,6 +725,7 @@ object Net {
             track.put("artworkUrl", artwork)
             track.put("streamUrl", "")
             track.put("externalUrl", external)
+            track.put("albumId", albumId)
             track.put("preview", false)
             track.put("year", 0)
             track.put("genre", "")

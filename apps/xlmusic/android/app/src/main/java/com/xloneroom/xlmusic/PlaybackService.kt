@@ -101,6 +101,7 @@ class PlaybackService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        Net.attach(this)
         audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
         createChannel()
         setupSession()
@@ -205,7 +206,7 @@ class PlaybackService : Service() {
             handler.post {
                 if (resolved.isEmpty()) {
                     buffering = false
-                    lastError = "Не удалось получить аудиопоток"
+                    lastError = "Сервис не отдал поток — добавьте ключ в настройках или выберите другой трек"
                     broadcastState()
                 } else {
                     track.put("streamUrl", resolved)

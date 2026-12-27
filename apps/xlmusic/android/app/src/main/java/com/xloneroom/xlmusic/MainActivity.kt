@@ -72,6 +72,9 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Ключи сервисов лежат в файловом хранилище — Net читает их сам,
+        // чтобы плеер мог получить полный поток без участия интерфейса.
+        Net.attach(this)
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         rootContainer = FrameLayout(this)

@@ -12,6 +12,8 @@ export interface Track {
   streamUrl: string;
   /** Ссылка на трек в исходном сервисе: Spotify, Яндекс Музыка, VK. */
   externalUrl?: string;
+  /** id альбома сервиса — нужен для прямого потока Яндекс Музыки. */
+  albumId?: string;
   preview: boolean;
   year: number;
   genre: string;

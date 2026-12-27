@@ -35,6 +35,7 @@ import {
   sourceHealth,
   trendCandidates,
 } from '../src/lib/platform';
+import { playTracks, getState } from '../src/lib/store';
 
 function track(partial: Partial<Track>): Track {
   return {
@@ -466,5 +467,39 @@ describe('мост оболочки', () => {
     expect(JSON.parse(asString).error).toBe('boom');
 
     delete (window as any).AndroidBridge;
+  });
+});
+
+describe('воспроизведение треков сервисов', () => {
+  it('тап по треку без прямого потока ставит его в очередь, а не открывает сайт', () => {
+    const opened: string[] = [];
+    (window as any).open = (url: string) => {
+      opened.push(String(url));
+      return null;
+    };
+    const track = {
+      id: 'yandex:123',
+      source: 'yandex',
+      sourceId: '123',
+      albumId: '456',
+      title: 'Madkid',
+      artist: 'Test',
+      album: 'X',
+      durationMs: 180000,
+      artworkUrl: '',
+      streamUrl: '',
+      externalUrl: 'https://music.yandex.ru/album/456/track/123',
+      preview: false,
+      year: 0,
+      genre: '',
+      addedAt: 0,
+      playCount: 0,
+    };
+    playTracks([track as any], 0);
+    const state = getState();
+    expect(state.queue).toContain('yandex:123');
+    expect(state.library.tracks['yandex:123']).toBeTruthy();
+    // ни один браузер/сервис не открывался: трек играет внутри приложения
+    expect(opened).toEqual([]);
   });
 });
