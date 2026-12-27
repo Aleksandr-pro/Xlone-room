@@ -59,12 +59,28 @@ const check = (name, ok) => {
   if (!ok) failed += 1;
 };
 
+// jsdom не считает layouts: getBoundingClientRect у всех нулевой. Поэтому
+// геометрия страницы задаётся атрибутом data-rect="x,y,ширина,высота" — так
+// структурное правило (узкая полоса кнопок) можно проверить так же честно, как
+// иправила по подписям.
+const layout = (window) => {
+  window.Element.prototype.getBoundingClientRect = function rect() {
+    const parts = (this.getAttribute('data-rect') || '').split(',').map(Number);
+    const left = parts[0] || 0;
+    const top = parts[1] || 0;
+    const width = parts[2] || 0;
+    const height = parts[3] || 0;
+    return { left, top, width, height, right: left + width, bottom: top + height };
+  };
+};
+
 const run = async (html) => {
   const dom = new JSDOM(`<!doctype html><html><body>${html}</body></html>`, {
     pretendToBeVisual: true,
     runScripts: 'dangerously',
   });
   const window = dom.window;
+  layout(window);
   window.eval(SCRIPT);
   // Скан собирается в кадре, поэтому сразу после вставки DOM ничего ещё не
   // скрыто — даём два кадра, как это делает наблюдатель в браузере.
@@ -243,7 +259,55 @@ const MAIN = async () => {
   check('Большой список чатов не пострадал', visible(big, '[role="row"]'));
   check('Лишние вкладки скрыты и в большом DOM', hidden(big, '[data-tab="calls"]'));
 
-  console.log(failed ? `\n${failed} провалов из ${ran}` : `\nвсе проверки прошли (${ran})`);
+  // 10. Структурное правило: узкая вертикальная полоса кнопок у верхнего левого
+  //     края — это рельс разделов, и остаётся в нём только переписка. Подписей
+  //     в этом макете нет намеренно: правило работает без названий и классов.
+  const railHTML = `
+    <nav data-rect="0,60,64,540">
+      <div data-rect="8,68,48,48"><div data-tab="chats" role="button"><svg/></div></div>
+      <div data-rect="8,132,48,48"><div data-tab="updates" role="button"><svg/></div></div>
+      <div data-rect="8,196,48,48"><div data-tab="communities" role="button"><svg/></div></div>
+      <div data-rect="8,260,48,48"><div data-tab="calls" role="button"><svg/></div></div>
+      <div data-rect="8,324,48,48"><div data-tab="settings" role="button"><svg/></div></div>
+    </nav>
+    <div id="side" data-rect="64,0,356,600">
+      <div class="chat-list" role="grid" data-rect="64,120,356,480"><div role="row">чат</div></div>
+    </div>
+    <div id="main" data-rect="420,0,700,600"><div role="log">лента</div></div>
+    <div class="composer" data-rect="420,540,700,60" role="toolbar">
+      <button data-rect="424,544,40,40">😊</button>
+      <button data-rect="468,544,40,40">📎</button>
+      <button data-rect="512,544,40,40">🎤</button>
+    </div>`;
+  const railWin = await run(railHTML);
+  check('Рельс без подписей: updates скрыта', hidden(railWin, '[data-tab="updates"]'));
+  check('Рельс без подписей: communities скрыта', hidden(railWin, '[data-tab="communities"]'));
+  check('Рельс без подписей: calls скрыта', hidden(railWin, '[data-tab="calls"]'));
+  check('Рельс без подписей: settings скрыта', hidden(railWin, '[data-tab="settings"]'));
+  check('Рельс без подписей: чаты живы', visible(railWin, '[data-tab="chats"]'));
+  check('Рельс: отчёт считает полосы', railWin.__prismChatsOnlyReport().rails >= 1);
+  check('Рельс: сводка разметки не пустая', railWin.__prismChatsOnlyReport().dump.length > 0);
+  check('Панель ввода внизу не тронута', visible(railWin, '.composer button:nth-child(2)'));
+  check('Список чатов не тронут', visible(railWin, '[role="row"]'));
+
+  // 11. Замок разделов: в не-чатовый раздел нельзя попасть по адресу.
+  const hash = await run('<div id="side"><div class="chat-list"><div>чат</div></div></div>');
+  hash.location.hash = '#/chats';
+  await frame(hash);
+  hash.location.hash = '#/settings';
+  hash.__prismChatsOnlyScan();
+  check('Замок: #/settings возвращает на переписки', hash.location.hash === '#/chats');
+  hash.location.hash = '#/contacts';
+  hash.__prismChatsOnlyScan();
+  check('Замок: #/contacts тоже возвращает', hash.location.hash === '#/chats');
+  hash.location.hash = '#/@durov';
+  hash.__prismChatsOnlyScan();
+  check('Замок: открытый чат не трогается', hash.location.hash === '#/@durov');
+  hash.location.hash = '#/archive';
+  hash.__prismChatsOnlyScan();
+  check('Замок: архив возвращает на последний чат', hash.location.hash === '#/@durov');
+
+    console.log(failed ? `\n${failed} провалов из ${ran}` : `\nвсе проверки прошли (${ran})`);
   process.exit(failed ? 1 : 0);
 };
 

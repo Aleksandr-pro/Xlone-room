@@ -141,6 +141,12 @@ async function init() {
   ui.viewersList = $('#viewers-list');
   ui.optChats = $('#opt-chats');
   ui.version = $('#version');
+  ui.diagFile = $('#diag-file');
+  if (ui.diagFile) {
+    ui.diagFile.addEventListener('click', () => {
+      if (navigator.clipboard && ui.diagPath) navigator.clipboard.writeText(ui.diagPath).catch(() => {});
+    });
+  }
   ui.diagRows = {
     whatsapp: document.querySelector('[data-diag="whatsapp"]'),
     telegram: document.querySelector('[data-diag="telegram"]'),
@@ -280,9 +286,14 @@ async function subscribe() {
   });
   await listen('prism:status', (event) => setStatus(event.payload.message));
   await listen('prism:diag', (event) => {
-    const { service, hidden, tabs, groups, items, err } = event.payload;
+    const { service, hidden, tabs, groups, items, err, rails, path: filePath } = event.payload;
     diagSeen.add(service);
-    setDiag(service, hidden, tabs, groups, items, err);
+    setDiag(service, hidden, tabs, groups, items, err, rails);
+    if (filePath && ui.diagFile) {
+      ui.diagFile.hidden = false;
+      ui.diagFile.textContent = `отчёт сохранён: ${filePath}`;
+      ui.diagPath = filePath;
+    }
     // Ответ запоздалый уже не нужен: если ответили обе страницы, таймер аутпута гасим.
     if (diagSeen.size >= Object.keys(ui.diagRows).length) window.clearTimeout(diagTimer);
   });
@@ -789,7 +800,7 @@ async function setMessengerBrowser(id) {
 
 // --------------------- Диагностика «только чаты» ---------------------
 
-function setDiag(service, hidden, tabs, groups, items, err) {
+function setDiag(service, hidden, tabs, groups, items, err, rails) {
   const row = ui.diagRows[service];
   if (!row) return;
   const out = row.querySelector('[data-diag-out]');
@@ -805,7 +816,9 @@ function setDiag(service, hidden, tabs, groups, items, err) {
   }
   if (hidden > 0) {
     row.classList.add('is-ok');
-    out.textContent = `скрыто ${hidden} · всего вкладок: ${tabs} · ${tags}`;
+    // «полос» — сколько navigation-полос распознано геометрией, то есть правилом,
+    // которое не зависит от названий вкладок.
+    out.textContent = `скрыто ${hidden} · полос: ${rails || 0} · вкладок: ${tabs} · ${tags}`;
   } else if (tabs > 0) {
     row.classList.add('is-empty');
     out.textContent = `скрыто 0 · вкладок: ${tabs} · найдены: ${tags}`;

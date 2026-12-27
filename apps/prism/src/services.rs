@@ -384,6 +384,122 @@ pub const CHATS_ONLY_JS: &str = r###"
     return groups;
   };
 
+  // ---------------- структура вместо названий ----------------
+  //
+  // Подписи вкладок — последняя опора, на которую можно положиться: интерфейс
+  // локализуют, переименовывают и перекрашивают каждый релиз. Поэтому ниже
+  // идёт правило, которое вообще не смотрит на текст: полоса навигации — это
+  // узкая вертикальная колоночка кнопок у верхнего края окна (новый рельс
+  // WhatsApp) или низкая горизонтальная строка вверху сайдбара (вкладки
+  // Telegram K). Внутри такой полосы остаётся одна кнопка — чаты.
+
+  const rectOf = (node) => {
+    try {
+      return node.getBoundingClientRect();
+    } catch (e) {
+      return null;
+    }
+  };
+
+  const sizeOf = (node) => {
+    const rect = rectOf(node);
+    const width = (rect && rect.width) || node.clientWidth || 0;
+    const height = (rect && rect.height) || node.clientHeight || 0;
+    const top = (rect && rect.top) || 0;
+    const left = (rect && rect.left) || 0;
+    return { width, height, top, left };
+  };
+
+  // Полосы, которые навигацией не являются ни при какой геометрии.
+  const NOT_NAV = '[role="menu"], [role="dialog"], [role="listbox"], [role="tree"], [role="toolbar"], [aria-modal="true"], [class*="composer" i], [class*="emoji" i], [class*="picker" i], [class*="dropdown" i]';
+
+  const isStrip = (box, items) => {
+    // Нулевой размер значит, что элемент не разложен (скрыт, ещё не вставлен в
+    // поток) — судить о геометрии не по чему, и правило само себя выключает.
+    if (box.width <= 0 || box.height <= 0) return false;
+    if (items.length < 2 || items.length > 8) return false;
+    const first = sizeOf(items[0]);
+    // Кнопки навигации — маленькие и примерно квадратные.
+    if (first.height > 72 || first.width > 96) return false;
+    const vertical = box.width <= 100 && box.height >= first.height * items.length * 0.7;
+    const horizontal = box.height <= 72 && box.width >= first.width * items.length * 0.7;
+    if (!vertical && !horizontal) return false;
+    // Полоса навигации живёт у верхнего края: композер сообщений и панели
+    // инструментов ввода — внизу, их правило не касается.
+    return box.top <= 160 && box.left <= 160;
+  };
+
+  const stripItems = (node) => {
+    try {
+      return Array.from(node.querySelectorAll(GROUP_ITEMS)).filter((item) => {
+        if (item.matches('[role="menuitem"], [role="checkbox"], [role="switch"]')) return false;
+        return !!item.querySelector('svg, i, [data-icon], img, [role="img"]') || !!item.getAttribute('data-tab');
+      });
+    } catch (e) {
+      return [];
+    }
+  };
+
+  const rails = [];
+  const stripRule = () => {
+    let count = 0;
+    for (const node of collect('nav, [role="navigation"], [role="tablist"], [class*="sidebar" i], [class*="drawer" i], [class*="rail" i]')) {
+      if (inChatArea(node)) continue;
+      let bad = false;
+      try {
+        bad = !!node.closest(NOT_NAV);
+      } catch (e) {
+        bad = false;
+      }
+      if (bad) continue;
+      const items = stripItems(node);
+      if (items.length < 2) continue;
+      const box = sizeOf(node);
+      if (!isStrip(box, items)) continue;
+      const rows = items.map((item) => ({ item, row: rowOf(item), text: label(rowOf(item)) }));
+      const chats = rows.filter((entry) => CHATS_RE.test(entry.text));
+      // Есть подпись чатов — оставляем её. Нет — оставляем первую кнопку: и в
+      // рельсе WhatsApp, и в строке вкладок Telegram переписки стоят первыми.
+      const keep = new Set((chats.length > 0 ? chats : [rows[0]]).map((entry) => entry.row));
+      for (const entry of rows) {
+        if (keep.has(entry.row)) continue;
+        hide(entry.row);
+        rails.push(entry.text || '·');
+        count += 1;
+      }
+      if (count > 0) count += 0;
+    }
+    return count;
+  };
+
+  // ---------------- замок разделов ----------------
+  //
+  // Даже если прятать нечего (разметка оказалась другой), в раздел нельзя
+  // войти: адресная строка страницы — факт, который не зависит ни от классов, ни
+  // от подписей. Telegram K переключает разделы хешем, поэтому уводим хеш
+  // обратно, как только он указывает не на переписку.
+  const DENY_HASH = /^(settings|setting|contacts|contact|archive|saved|stories|story|premium|botstore|bots|members|profile|calls|call|stickers|wallpaper|folders)$/i;
+  let lastChatHash = '';
+  const lockHash = () => {
+    let hash = '';
+    try {
+      hash = window.location.hash || '';
+    } catch (e) {
+      return false;
+    }
+    const first = hash.replace(/^#\/?/, '').split(/[/?#&]/)[0] || '';
+    if (first && DENY_HASH.test(first)) {
+      try {
+        window.location.hash = lastChatHash || '#/chats';
+      } catch (e) {
+        /* страница закрыла hash — тогда раздел хотя бы не спрятан */
+      }
+      return true;
+    }
+    if (hash) lastChatHash = hash;
+    return false;
+  };
+
   const scan = () => {
     if (!enabled) return 0;
     seenGroups.length = 0;
@@ -393,6 +509,9 @@ pub const CHATS_ONLY_JS: &str = r###"
         if (!inChatArea(node)) hide(rowOf(node));
       }
     }
+
+    lockHash();
+    stripRule();
 
     for (const items of collectGroups()) {
       const named = items.map((item) => {
@@ -447,6 +566,7 @@ pub const CHATS_ONLY_JS: &str = r###"
     // детей, но не атрибуты, и не видит теневые деревья до тех пор, пока не
     // узнает об их существовании.
     window.addEventListener('load', schedule);
+    window.addEventListener('hashchange', schedule);
     // Редкий пульс закрываетоставшиеся случаи. Один проход на 4 секунды дешевле,
     // чем раздел, который пользователь видит как «не сработало».
     setInterval(() => {
@@ -464,8 +584,27 @@ pub const CHATS_ONLY_JS: &str = r###"
       items.push(text.slice(0, 40) + (node.getAttribute('data-prism-hidden') === '1' ? '·x' : ''));
       if (items.length >= 14) break;
     }
+    const dump = [];
+    for (const node of collect('nav, [role="navigation"], [role="tablist"], [class*="sidebar" i]')) {
+      const box = sizeOf(node);
+      for (const item of stripItems(node).slice(0, 8)) {
+        const mark = item.getAttribute('data-prism-hidden') === '1' ? 'x' : '-';
+        dump.push(mark + ' ' + (label(item) || '·').slice(0, 28) + '~' + (item.getAttribute('data-tab') || '') + '~' + Math.round(box.width) + 'x' + Math.round(box.height));
+        if (dump.length >= 24) break;
+      }
+      if (dump.length >= 24) break;
+    }
+    let href = '';
+    try {
+      href = (window.location.hash || '').slice(0, 60);
+    } catch (e) {
+      href = '';
+    }
     const payload = {
       err: fatal,
+      rails: rails.length,
+      href,
+      dump: dump.join('|'),
       hidden: hidden.length,
       groups: seenGroups.slice(0, 10).join('|'),
       items: items.join('|'),
@@ -515,6 +654,16 @@ pub struct ChatsDiag {
     pub items: String,
     pub nav: u32,
     pub tabs: u32,
+    /// Сколько полос навигации распознаны геометрией (правило без названий).
+    pub rails: u32,
+    /// Адрес страницы на момент отчёта — по нему видно, в каком разделе сейчас
+    /// находится webview.
+    pub href: String,
+    /// Сводка разметки навигации: `x/–  подпись~data-tab~ширинаxвысота`.
+    pub dump: String,
+    /// Куда на диске сохранён полный отчёт — путь показывает интерфейс, чтобы
+    /// пользователя не просили ничего переписывать руками.
+    pub path: String,
 }
 
 /// Разбирает отчёт из query-строки `https://prism.report/?...`.
@@ -527,6 +676,10 @@ pub fn parse_chats_diag(service: &str, url: &tauri::Url) -> ChatsDiag {
         items: String::new(),
         nav: 0,
         tabs: 0,
+        rails: 0,
+        href: String::new(),
+        dump: String::new(),
+        path: String::new(),
     };
     for (key, value) in url.query_pairs() {
         match key.as_ref() {
@@ -536,15 +689,71 @@ pub fn parse_chats_diag(service: &str, url: &tauri::Url) -> ChatsDiag {
             "items" => diag.items = value.to_string(),
             "nav" => diag.nav = value.parse().unwrap_or(0),
             "tabs" => diag.tabs = value.parse().unwrap_or(0),
+            "rails" => diag.rails = value.parse().unwrap_or(0),
+            "href" => diag.href = value.to_string(),
+            "dump" => diag.dump = value.to_string(),
             _ => {}
         }
     }
     diag
 }
 
+/// Сохраняет отчёт режима в файл рядом с настройками.
+///
+/// Просить пользователя переписывать подписи со словами «пришли как есть» —
+/// способ ничего не узнать: он пришлёт то, что понял сам. Файл он может просто
+/// приложить, и в нём будет вся разметка навигации, а не пересказ.
+pub fn save_chats_diag(diag: &ChatsDiag, dir: &std::path::Path) -> String {
+    let file = dir.join("prism-diag.txt");
+    let line = format!(
+        "{} {}: скрыто={}, полос={}, вкладок={}, nav={}, хеш={}, ошибка={:?}\n  элементы: {}\n  разметка: {}\n",
+        chrono_stub(),
+        diag.service,
+        diag.hidden,
+        diag.rails,
+        diag.tabs,
+        diag.nav,
+        diag.href,
+        diag.err,
+        diag.items,
+        diag.dump,
+    );
+    let mut body = std::fs::read_to_string(&file).unwrap_or_default();
+    body.push_str(&line);
+    // Файл не должен разрастаться: держим последние ~40 отчётов.
+    let keep: Vec<&str> = body.lines().rev().collect();
+    if keep.len() > 200 {
+        let head = keep
+            .iter()
+            .take(200)
+            .rev()
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n");
+        body = format!("{head}\n");
+    }
+    if std::fs::write(&file, body).is_err() {
+        return String::new();
+    }
+    file.display().to_string()
+}
+
+/// Время в названии отчёта без зависимости от `chrono`.
+fn chrono_stub() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|value| value.as_secs())
+        .unwrap_or(0);
+    format!("@ {secs}")
+}
+
 /// Команда включения/выключения режима для уже загруженной страницы.
 pub fn chats_only_sync(enabled: bool) -> String {
-    format!("window.__prismChatsOnly && window.__prismChatsOnly({enabled});")
+    // Полный текст скрипта перед вызовом: `initialization_script` — основной
+    // путь, но если по какой-то причине он не выполнился (поведение WebView2 на
+    // конкретной машине), скрипт ставится этим eval'ом. Сам скрипт защищён
+    // флагом `__prismChatsOnlyInstalled`, поэтому повторная вставка — no-op.
+    format!("{CHATS_ONLY_JS}\nwindow.__prismChatsOnly && window.__prismChatsOnly({enabled});")
 }
 
 /// предлагает войти.

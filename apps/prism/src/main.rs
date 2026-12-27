@@ -414,7 +414,15 @@ fn create_service_webviews(window: &Window, data_dir: &Path, app: &AppHandle) {
                 // чужого домена (ACL), поэтому отвечает навигацией на служебный
                 // хост: мы читаем параметры и отменяем переход, сеть не трогая.
                 if host == services::REPORT_HOST {
-                    let diag = services::parse_chats_diag(&diag_service, url);
+                    let mut diag = services::parse_chats_diag(&diag_service, url);
+                    // Тот же отчёт — на диск: пусть пользователь пришлёт файл,
+                    // а не пересказ слов из панели.
+                    let dir = diag_window
+                        .app_handle()
+                        .path()
+                        .app_config_dir()
+                        .unwrap_or_default();
+                    diag.path = services::save_chats_diag(&diag, &dir);
                     let _ = diag_window.emit("prism:diag", diag);
                     return false;
                 }

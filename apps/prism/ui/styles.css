@@ -1255,6 +1255,22 @@ body.mini .service__label {
   flex: 0 0 auto;
 }
 
+.diag__file {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.12));
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted, rgba(255, 255, 255, 0.66));
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+  word-break: break-all;
+  cursor: pointer;
+}
+
 .diag__row {
   display: flex;
   align-items: baseline;

@@ -27,8 +27,8 @@ webview и навсегда сохраняет сессии в профиле We
 Готовые установщики собираются CI для Windows x64 и лежат в prerelease
 [`prism-dev`](https://github.com/Aleksandr-pro/Xlone-room/releases/tag/prism-dev):
 
-- [Prism_1.0.0_x64-setup.exe](https://github.com/Aleksandr-pro/Xlone-room/releases/download/prism-dev/Prism_1.0.0_x64-setup.exe) — NSIS, ~1.9 МБ
-- [Prism_1.0.0_x64_en-US.msi](https://github.com/Aleksandr-pro/Xlone-room/releases/download/prism-dev/Prism_1.0.0_x64_en-US.msi) — MSI для развертывания, ~2.7 МБ
+- [Prism_1.0.1_x64-setup.exe](https://github.com/Aleksandr-pro/Xlone-room/releases/download/prism-dev/Prism_1.0.1_x64-setup.exe) — NSIS, ~1.9 МБ
+- [Prism_1.0.1_x64_en-US.msi](https://github.com/Aleksandr-pro/Xlone-room/releases/download/prism-dev/Prism_1.0.1_x64_en-US.msi) — MSI для развертывания, ~2.7 МБ
 
 Код не подписан сертификатом издателя, поэтому SmartScreen однажды скажет
 «Неизвестный издатель» — жмите «Выполнить в любом случае». Установщик тянет
@@ -70,7 +70,11 @@ WebView2 тихим бутстраппером, так что при перво�
   ты вернёшь скрытые разделы обратно тем же нажатием. Внизу панели настроек —
   блок «Что видит Prism на страницах»: кнопка «Проверить» показывает, сколько
   элементов скрыто на каждой странице и какие вкладки там вообще нашлись. Так
-  «не сработало» превращается в конкретную строчку, а не в догадку.
+  «не сработало» превращается в конкретную строчку, а не в догадку. Тот же отчёт
+  сохраняется в файл `prism-diag.txt` рядом с настройками — путь виден под
+  строчками диагностики. Кроме подписей работают два правила, которым текст
+  не нужен: геометрия полосы переключателя разделов и возврат адреса из
+  не-чатового раздела.
 - **Скорость:** окно появляется до того, как начнут грузиться мессенджеры,
   второй мессенджер догружается в фоне, фоновые таймеры Chromium и учёт
   перекрытия окон отключены (счётчики непрочитанного не опаздывают), композитинг
@@ -107,7 +111,7 @@ cargo tauri build
 ```
 
 Готовые установщики появятся в `apps/prism/target/release/bundle/`
-(`Prism_1.0.0_x64_en-US.msi` и `.exe` для NSIS).
+(`Prism_1.0.1_x64_en-US.msi` и `.exe` для NSIS).
 
 ### Разработка
 
