@@ -1,13 +1,21 @@
 [package]
 name = "xlone-hub"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 rust-version = "1.75"
 description = "Xlone Hub — beautiful folder management for Windows"
 publish = false
+resolver = "2"
 
-[dependencies]
-eframe = "0.27.2"
+# Windows does not need egui's bundled fonts, accessibility backend, or
+# Linux/Wayland/X11 backends. Non-Windows development builds keep the defaults
+# that are useful on those platforms.
+[target.'cfg(windows)'.dependencies]
+eframe = { version = "0.27.2", default-features = false, features = ["glow"] }
+rfd = { version = "0.15.4", default-features = false }
+
+[target.'cfg(not(windows))'.dependencies]
+eframe = { version = "0.27.2", default-features = false, features = ["glow", "default_fonts"] }
 rfd = "0.15.4"
 
 [profile.release]

@@ -6,7 +6,7 @@ use crate::{
 use eframe::egui::{self, Align2, Color32, FontId, RichText, Sense, Stroke};
 
 const SIDEBAR_WIDTH: f32 = 280.0;
-const FOLDER_CARD_WIDTH: f32 = 220.0;
+const FOLDER_CARD_SIZE: f32 = 240.0;
 const ITEM_TILE_WIDTH: f32 = 112.0;
 
 impl eframe::App for HubApp {
@@ -214,46 +214,54 @@ impl HubApp {
 
     fn render_folder_card(&mut self, ui: &mut egui::Ui, card: &FolderCard) {
         let color = theme::label_color(card.label);
-        let mut frame = egui::Frame::none()
-            .fill(theme::panel_fill())
-            .stroke(Stroke::new(1.5, color))
-            .rounding(18.0)
-            .inner_margin(14.0);
+        let (rect, response) = ui.allocate_exact_size(
+            egui::vec2(FOLDER_CARD_SIZE, FOLDER_CARD_SIZE),
+            Sense::click(),
+        );
 
-        frame.show(ui, |ui| {
-            ui.set_width(FOLDER_CARD_WIDTH);
-            ui.vertical(|ui| {
-                render_mini_grid(ui, card);
-                ui.add_space(12.0);
-                let title = ui.selectable_label(
-                    false,
-                    RichText::new(&card.folder.name)
-                        .size(17.0)
-                        .strong()
-                        .color(theme::primary_text()),
-                );
-                if title.clicked() {
-                    self.select_folder(&card.folder);
-                }
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new(theme::label_name(card.label))
-                            .size(11.0)
-                            .color(color),
-                    );
-                    ui.label(
-                        RichText::new(format!("{} / 16", card.items.len()))
-                            .size(11.0)
-                            .color(theme::muted_text()),
-                    );
-                });
-                ui.add_space(10.0);
-                if ui.small_button("Открыть папку").clicked() {
-                    self.select_folder(&card.folder);
-                }
-            });
+        // Allocate the card itself so its width and height stay equal even
+        // when a folder name is long.
+        ui.painter()
+            .rect_filled(rect, 18.0, theme::panel_fill());
+        ui.painter()
+            .rect_stroke(rect, 18.0, Stroke::new(1.5, color));
+
+        let mut content = ui.child_ui(
+            rect.shrink(14.0),
+            egui::Layout::top_down(egui::Align::Min),
+        );
+        content.spacing_mut().item_spacing = egui::vec2(6.0, 0.0);
+        render_mini_grid(&mut content, card);
+        content.add_space(8.0);
+        let title = content.selectable_label(
+            false,
+            RichText::new(short_name(&card.folder.name, 20))
+                .size(17.0)
+                .strong()
+                .color(theme::primary_text()),
+        );
+        let title = title.on_hover_text(&card.folder.name);
+        content.add_space(4.0);
+        content.horizontal(|ui| {
+            ui.label(
+                RichText::new(theme::label_name(card.label))
+                    .size(11.0)
+                    .color(color),
+            );
+            ui.label(
+                RichText::new(format!("{} / 16", card.items.len()))
+                    .size(11.0)
+                    .color(theme::muted_text()),
+            );
         });
+        content.add_space(8.0);
+        if content.small_button("Открыть папку").clicked() {
+            self.select_folder(&card.folder);
+        }
+
+        if response.clicked() || title.clicked() {
+            self.select_folder(&card.folder);
+        }
         ui.add_space(16.0);
     }
 
@@ -494,7 +502,7 @@ fn render_mini_grid(ui: &mut egui::Ui, card: &FolderCard) {
             ui.spacing_mut().item_spacing = egui::vec2(5.0, 5.0);
             for column in 0..4 {
                 let index = row * 4 + column;
-                let (rect, _) = ui.allocate_exact_size(egui::vec2(30.0, 30.0), Sense::hover());
+                let (rect, _) = ui.allocate_exact_size(egui::vec2(26.0, 26.0), Sense::hover());
                 if let Some(item) = card.items.get(index) {
                     ui.painter().rect_filled(rect, 7.0, color);
                     ui.painter().text(
@@ -513,6 +521,9 @@ fn render_mini_grid(ui: &mut egui::Ui, card: &FolderCard) {
                 }
             }
         });
+        if row < 3 {
+            ui.add_space(5.0);
+        }
     }
 }
 

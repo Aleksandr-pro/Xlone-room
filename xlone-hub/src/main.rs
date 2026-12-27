@@ -1,5 +1,6 @@
 mod app;
 mod folder;
+mod fonts;
 mod platform;
 mod theme;
 mod views;
@@ -18,6 +19,9 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "Xlone Hub — Desktop Folders",
         options,
-        Box::new(|_creation_context| Box::new(HubApp::new())),
+        Box::new(|creation_context| {
+            fonts::install(&creation_context.egui_ctx);
+            Box::new(HubApp::new())
+        }),
     )
 }

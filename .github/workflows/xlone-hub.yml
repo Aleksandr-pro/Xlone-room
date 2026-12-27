@@ -36,6 +36,12 @@ jobs:
       - name: Build Windows executable
         run: cargo build --release
 
+      - name: Report executable size
+        shell: pwsh
+        run: |
+          $file = Get-Item "./target/release/xlone-hub.exe"
+          Write-Host "Executable size: $($file.Length) bytes"
+
       - name: Upload Windows executable
         uses: actions/upload-artifact@v4
         with:
@@ -47,4 +53,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: >-
-          gh release create "xlone-hub-v0.2.0" "${{ github.workspace }}/xlone-hub/target/release/xlone-hub.exe" --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Xlone Hub v0.2.0" --notes "Phone-style desktop folders for Windows: rounded folder cards, a 4x4 grid with up to 16 app/file shortcuts, folder names, color labels, and Explorer integration. Originals stay in place."
+          gh release create "xlone-hub-v0.2.1" "${{ github.workspace }}/xlone-hub/target/release/xlone-hub.exe" --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Xlone Hub v0.2.1" --notes "Phone-style desktop folders for Windows: fixed square rounded cards, a 4x4 grid with up to 16 app/file shortcuts, folder names, color labels, and Explorer integration. Originals stay in place. Smaller Windows build using system fonts."
