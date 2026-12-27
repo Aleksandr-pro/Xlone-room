@@ -19,7 +19,7 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
  *
  * Схема намеренно консервативная: обычные mp3/m4a играет системный MediaPlayer —
  * он проверен и не тянет за собой лишнего. ExoPlayer включается только для HLS
- * (SoundCloud отдаёт полные треки как fMP4-плейлист, MediaPlayer такое на части
+ * (часть CDN отдаёт поток как fMP4-плейлист, MediaPlayer такое на части
  * устройств не открывает), причём тип источника задаётся явно, без угадывания
  * по расширению ссылки. Если ExoPlayer почему-то не поднялся, тот же поток
  * пробует системный плеер — музыка не должна молчать ни при каком раскладе.
@@ -242,7 +242,7 @@ class HlsEngine(context: Context) : AudioEngine {
     override fun open(url: String, headers: Map<String, String>, autoplay: Boolean) {
         if (headers.isNotEmpty()) httpFactory.setDefaultRequestProperties(headers)
         val item = MediaItem.fromUri(url)
-        // Тип источника задаём сами: у SoundCloud ссылка приходит без .m3u8 на
+        // Тип источника задаём сами: у части CDN ссылка приходит без .m3u8 на
         // конце, и угадывание по расширению молча ломалось.
         val source = if (isHlsUrl(url)) {
             HlsMediaSource.Factory(dataSourceFactory).createMediaSource(item)

@@ -1,7 +1,7 @@
 //! Перенос музыки с других платформ.
 //!
 //! Поддерживаются: ссылки Spotify / Apple Music / Яндекс Музыки / VK / YouTube
-//! Music / Deezer / SoundCloud / Tidal / Zvuk, выгрузки CSV (Exportify,
+//! Music / Deezer / Tidal / Zvuk, выгрузки CSV (Exportify,
 //! Soundiiz), JSON-экспорты, M3U/M3U8-плейлисты и обычный текст
 //! «Исполнитель — Название» (его копируют из любого сервиса).
 
@@ -66,7 +66,6 @@ const KNOWN_HOSTS: &[(&str, &str)] = &[
     ("zvuk.com", "zvuk"),
     ("deezer.com", "deezer"),
     ("deezer.page.link", "deezer"),
-    ("soundcloud.com", "soundcloud"),
     ("music.youtube.com", "youtube"),
     ("youtube.com/playlist", "youtube"),
     ("vk.com", "vk"),
@@ -226,7 +225,6 @@ fn link_title(source: &str) -> String {
         "vk" => "VK Музыка",
         "youtube" => "YouTube Music",
         "deezer" => "Deezer",
-        "soundcloud" => "SoundCloud",
         "tidal" => "Tidal",
         "zvuk" => "Звук",
         "amazon" => "Amazon Music",

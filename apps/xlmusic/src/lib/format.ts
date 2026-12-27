@@ -66,8 +66,6 @@ export function sourceLabel(source: string): string {
       return 'VK';
     case 'spotify':
       return 'Spotify';
-    case 'soundcloud':
-      return 'SoundCloud';
     case 'sefon':
       return 'SeFon';
     case 'local':

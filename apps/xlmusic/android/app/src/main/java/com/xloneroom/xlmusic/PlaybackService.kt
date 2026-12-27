@@ -242,7 +242,7 @@ class PlaybackService : Service() {
                     lastError = if (lastResolveError.isNotEmpty()) {
                         "Поток не подтверждён: $lastResolveError"
                     } else {
-                        "Полной версии этого трека нет ни в SoundCloud, ни в SeFon"
+                        "Полной версии этого трека нет в SeFon"
                     }
                     broadcastState()
                     // Один «битый» трек не должен останавливать очередь:

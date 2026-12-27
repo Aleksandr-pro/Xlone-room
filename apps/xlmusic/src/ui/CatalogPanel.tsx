@@ -83,8 +83,8 @@ export function CatalogPanel() {
       </div>
       <div className="muted small" style={{ marginBottom: 10 }}>
         {t(
-          'Все источники открытые: ключи не нужны, превью нет — играют только полные треки. SoundCloud и SeFon идут первыми, Audius и Archive подключаются, если те не ответили.',
-          'Every source is open: no keys, no previews — only full tracks play. SoundCloud and SeFon go first, Audius and Archive step in when they do not answer.',
+          'Каталог один — SeFon: полные mp3 до 320, без ключей и подписок. Превью не играют никогда: только целые треки.',
+          'One catalogue — SeFon: full mp3 up to 320, no keys, no subscriptions. Previews never play: complete tracks only.',
         )}
       </div>
       <div className="card">

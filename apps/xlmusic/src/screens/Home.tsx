@@ -303,8 +303,8 @@ export function HomeScreen({
       >
         <div className="muted small" style={{ marginBottom: 10 }}>
           {t(
-            'Тикток, хиты и Казахстан — из SoundCloud и SeFon: полные треки без ключей и подписок. Нажмите имя, чтобы сменить подборку.',
-            'TikTok, hits and Kazakhstan — from SoundCloud and SeFon: full tracks, no keys, no subscriptions. Tap a name to switch the selection.',
+            'Тикток, хиты и Казахстан — из SeFon: полные треки без ключей и подписок. Нажмите имя, чтобы сменить подборку.',
+            'TikTok, hits and Kazakhstan — from SeFon: full tracks, no keys, no subscriptions. Tap a name to switch the selection.',
           )}
         </div>
 

@@ -10,7 +10,7 @@ export interface Track {
   durationMs: number;
   artworkUrl: string;
   streamUrl: string;
-  /** Ссылка на трек в каталоге (SoundCloud, SeFon, Audius, Archive). */
+  /** Ссылка на трек в каталоге (SeFon). */
   externalUrl?: string;
   /** id альбома каталога — запасной ключ для разрешения потока. */
   albumId?: string;

@@ -209,8 +209,8 @@ export function SearchScreen({ initialQuery = '', onOpenSettings }: { initialQue
       <h1 className="h1">{t('Поиск', 'Search')}</h1>
       <div className="muted small" style={{ marginBottom: 14 }}>
         {t(
-          'Поиск идёт по SoundCloud и SeFon — там полные треки без ключей и подписок. Ядро пробует латиницу, склеивает дубликаты и объясняет выдачу.',
-          'Searching SoundCloud and SeFon — full tracks, no keys, no subscriptions. The core tries Latin spelling, merges duplicates and explains results.',
+          'Поиск идёт по SeFon — полные треки без ключей и подписок. Ядро пробует латиницу, склеивает дубликаты и объясняет выдачу.',
+          'Searching SeFon — full tracks, no keys, no subscriptions. The core tries Latin spelling, merges duplicates and explains results.',
         )}
       </div>
 

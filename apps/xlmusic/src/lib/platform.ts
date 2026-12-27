@@ -316,7 +316,6 @@ export interface SearchSource {
  * 30-секундных превью. Яндекс Музыка, VK и Spotify удалены из приложения.
  */
 export const SEARCH_SOURCES: SearchSource[] = [
-  { id: 'soundcloud', label: 'SoundCloud', note: 'полные треки', full: true },
   { id: 'sefon', label: 'SeFon', note: 'mp3 до 320, полные', full: true },
 ];
 
@@ -327,7 +326,7 @@ export const KEYLESS_SOURCES = SEARCH_SOURCES.map((source) => source.id);
 export const KEYED_IDS: string[] = [];
 export const GUEST_SOURCES: string[] = [];
 /** Каталоги полных треков, которые опрашиваются первыми. */
-export const FULL_KEYLESS_SOURCES = ['sefon', 'soundcloud'];
+export const FULL_KEYLESS_SOURCES = ['sefon'];
 
 export function sourceMeta(id: string): SearchSource {
   return (
@@ -394,7 +393,7 @@ export function availableSources(): string[] {
 export type SearchMode = 'open';
 
 /**
- * Чем искать: по умолчанию — каталоги полных треков (SoundCloud и SeFon).
+ * Чем искать: по умолчанию — каталог полных треков (SeFon).
  * Выбор пользователя в настройках уважается, если источник доступен.
  */
 export function searchSources(enabled: string[] = []): string[] {
@@ -701,9 +700,8 @@ async function runSearch(
 }
 
 /**
- * Поиск: сначала SoundCloud и SeFon — каталоги полных треков, и только если
- * они не дали ни одного трека, подключаются Audius и Archive. Так поиск не
- * остаётся пустым, но и не подменяется каталогами без нужды.
+ * Поиск идёт по единственному каталогу полных треков — SeFon. Никаких
+ * «резервных» ступеней и подмены другими сайтами: что нашлось, то и играет.
  */
 export async function searchTracks(
   query: string,
@@ -854,7 +852,7 @@ export async function verifyPlayability(items: Track[], limit = 14): Promise<str
   // каждая занимает поток в нативном пуле.
   if (verifyInFlight) return [];
   const batch = items
-    .filter((item) => item.source === 'soundcloud' || item.source === 'sefon')
+    .filter((item) => item.source === 'sefon')
     .slice(0, limit);
   if (!batch.length) return [];
   verifyInFlight = true;
@@ -1152,7 +1150,7 @@ async function runOpenSearch(
 function prewarmTop(items: Track[]): void {
   if (!window.AndroidBridge || !hasAsyncBridge()) return;
   items
-    .filter((item) => !item.streamUrl && (item.source === 'soundcloud' || item.source === 'sefon'))
+    .filter((item) => !item.streamUrl && item.source === 'sefon')
     .slice(0, 3)
     .forEach((item) => {
       void nativeAsync('resolveStream', JSON.stringify(item), 12_000).catch(() => undefined);

@@ -116,7 +116,6 @@ const LINK_SOURCES: Array<[string, string]> = [
   ['yandex.ru/music', 'yandex'],
   ['zvuk.com', 'zvuk'],
   ['deezer.com', 'deezer'],
-  ['soundcloud.com', 'soundcloud'],
   ['music.youtube.com', 'youtube'],
   ['youtube.com/playlist', 'youtube'],
   ['vk.com', 'vk'],
@@ -584,7 +583,6 @@ export function explainMatch(query: string, track: Track): string[] {
     track.streamUrl ||
     track.source === 'audius' ||
     track.source === 'archive' ||
-    track.source === 'soundcloud' ||
     track.source === 'sefon'
   )
     reasons.push('full');

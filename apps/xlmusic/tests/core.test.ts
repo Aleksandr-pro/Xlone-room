@@ -317,10 +317,10 @@ describe('каталоги по ключу и диагностика', () => {
   it('по умолчанию поиск идёт только по каталогам полных треков', () => {
     localStorage.clear();
     delete (window as any).AndroidBridge;
-    expect([...searchSources()].sort()).toEqual(['sefon', 'soundcloud']);
+    expect([...searchSources()].sort()).toEqual(['sefon']);
 
     (window as any).AndroidBridge = { callAsync: () => undefined };
-    expect(searchSources()).toEqual(['sefon', 'soundcloud']);
+    expect(searchSources()).toEqual(['sefon']);
     // выбор пользователя уважается, если источник активен
     expect(searchSources(['sefon'])).toEqual(['sefon']);
     delete (window as any).AndroidBridge;
@@ -336,7 +336,7 @@ describe('каталоги по ключу и диагностика', () => {
     );
     (window as any).AndroidBridge = { callAsync: () => undefined };
     expect(searchMode()).toBe('open');
-    expect([...searchSources()].sort()).toEqual(['sefon', 'soundcloud']);
+    expect([...searchSources()].sort()).toEqual(['sefon']);
     for (const id of ['spotify', 'vk', 'yandex', 'deezer', 'itunes']) {
       expect(availableSources()).not.toContain(id);
       expect(SEARCH_SOURCES.find((source) => source.id === id)).toBeUndefined();
@@ -348,7 +348,7 @@ describe('каталоги по ключу и диагностика', () => {
   it('превью-источники не попадают в поиск ни при каком выборе', () => {
     localStorage.clear();
     (window as any).AndroidBridge = { callAsync: () => undefined };
-    expect(searchSources(['vk', 'spotify', 'yandex', 'itunes', 'deezer'])).toEqual(['sefon', 'soundcloud']);
+    expect(searchSources(['vk', 'spotify', 'yandex', 'itunes', 'deezer'])).toEqual(['sefon']);
     delete (window as any).AndroidBridge;
     localStorage.clear();
   });
@@ -357,7 +357,7 @@ describe('каталоги по ключу и диагностика', () => {
     localStorage.clear();
     delete (window as any).AndroidBridge;
     // Audius и Archive убраны вместе с остальными: в поиске только эти два
-    expect([...availableSources()].sort()).toEqual(['sefon', 'soundcloud']);
+    expect([...availableSources()].sort()).toEqual(['sefon']);
     for (const id of ['audius', 'archive', 'itunes', 'deezer']) {
       expect(availableSources()).not.toContain(id);
       expect(SEARCH_SOURCES.find((source) => source.id === id)).toBeUndefined();
@@ -502,13 +502,13 @@ describe('резервная копия библиотеки', () => {
 });
 
 describe('источники полных треков', () => {
-  it('SoundCloud и SeFon подключены как полные и без ключей', () => {
-    for (const id of ['sefon', 'soundcloud']) {
+  it('SeFon подключён как полный и без ключей', () => {
+    for (const id of ['sefon']) {
       const meta = SEARCH_SOURCES.find((item) => item.id === id);
       expect(meta, `источник ${id}`).toBeTruthy();
       expect(meta?.full).toBe(true);
     }
-    expect(sourceLabel('soundcloud')).toBe('SoundCloud');
+    expect(sourceLabel('sefon')).toBe('SeFon');
     expect(sourceLabel('sefon')).toBe('SeFon');
     expect(sourceMeta('sefon').label).toBe('SeFon');
   });
@@ -525,13 +525,13 @@ describe('самопроверка воспроизведения', () => {
       sources: [{ id: 'sefon', error: 'HTTP 403' }],
       rows: [
         { id: 'a', source: 'sefon', title: 'Пятница', artist: 'Миша Марвин', ok: true, ms: 420, alts: 2, url: '', error: '' },
-        { id: 'b', source: 'soundcloud', title: 'Нравится', artist: '', ok: false, ms: 900, alts: 0, url: '', error: 'ссылки есть, но ни одна не отдала звук' },
+        { id: 'b', source: 'sefon', title: 'Нравится', artist: '', ok: false, ms: 900, alts: 0, url: '', error: 'ссылки есть, но ни одна не отдала звук' },
       ],
     });
     expect(text).toContain('играют 2 из 3');
     expect(text).toContain('каталог sefon: HTTP 403');
     expect(text).toContain('OK  sefon · Миша Марвин — Пятница');
-    expect(text).toContain('НЕТ soundcloud · Нравится');
+    expect(text).toContain('НЕТ sefon · Нравится');
     expect(text).toContain('ни одна не отдала звук');
   });
 });
