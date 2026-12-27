@@ -12,6 +12,7 @@
 | :--- | :--- | :---: | :---: | :---: | :--- |
 | **XL3D** | Blender 5.x (5.0–5.3) | ~1.2 GB | **< 120 KB** | Готов (v1.4) | [Скачать XL3D.apk](https://github.com/Aleksandr-pro/Xlone-room/releases/latest/download/XL3D.apk) |
 | **StudioEffect(SU)** | Adobe After Effects | ~4.5 GB | **< 100 KB** | Готов (v1.3.1) | [Скачать StudioEffect-SU.apk](https://github.com/Aleksandr-pro/Xlone-room/releases/download/studioeffect-v1.3.11/StudioEffect-SU.apk) |
+| **Xlone 1C** | 1С:Предприятие (личный склад) | ~1 GB+ | **< 500 KB** | Готов (v1.0.0) | [Скачать XLONE-1C.apk](https://github.com/Aleksandr-pro/Xlone-room/releases/latest/download/XLONE-1C.apk) |
 
 ---
 
@@ -33,6 +34,14 @@
 
 ---
 
+## Xlone 1C — Карманная 1С для одного человека на Rust
+
+**Xlone 1C** — нативное Android-приложение (`.apk`) для личного склада товаров, оборудования и сантехники: всё хранится и считается **только локально на телефоне**. Расчётное ядро — чистый Rust без внешних крейтов (`apps/xlone-1c/rust-core`, `cargo test` в CI), интерфейс — по принципам OpenUI (нижняя навигация, листы, крупные зоны касания).
+
+Ключевая фишка — **полностью настраиваемые поля товара**: диаметр DN (с конвертером мм ↔ дюймы: `3/4"` = DN20), резьба, материал, давление PN, штуки в коробке и любые свои поля любого типа (текст, число, список, дата, цена…), глобальные или только для своей категории, обязательные или в быстром списке. Плюс калькулятор упаковок «коробки × штуки», наценка/маржа, складские движения с историей, сканер штрихкодов, поиск по любым полям, CSV для Excel и JSON-бэкап в `Downloads/Xlone1C`. Подробнее — [`apps/xlone-1c/README.md`](apps/xlone-1c/README.md).
+
+---
+
 ## StudioEffect(SU) — Карманный After Effects для Android
 
 **StudioEffect(SU)** — нативное Android-приложение (`.apk`) для моушн-дизайна, кейфрейм-анимации, композитинга и визуальных эффектов в стиле Adobe After Effects.
@@ -45,6 +54,7 @@
 npm install
 npm run dev        # Предпросмотр XL3D в браузере
 npm run dev:su     # Предпросмотр StudioEffect(SU) в браузере
+npm run dev:1c     # Предпросмотр Xlone 1C в браузере
 npm test           # Юнит-тесты всех рабочих пространств
 npm run build      # Сборка всех приложений для Android APK
 ```

@@ -1,0 +1,19 @@
+{
+  "name": "xlone-1c",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Xlone 1C — карманная 1С для одного человека: товары, сантехника, оборудование. Rust-ядро расчётов + офлайн Android APK, всё хранится локально на телефоне.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5175",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4175",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "vite": "^6.0.3",
+    "vitest": "^2.1.8"
+  }
+}

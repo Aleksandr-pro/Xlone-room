@@ -1,0 +1,19 @@
+[package]
+name = "xlone1c-core"
+version = "1.0.0"
+edition = "2021"
+description = "Xlone 1C — Rust-ядро карманной 1С для одного человека: динамические поля товаров (диаметр, упаковка, любые характеристики), складские движения, расчёты цен/упаковок/диаметров, CSV и JSON-бэкап. Только std, без внешних зависимостей."
+license = "MIT"
+keywords = ["inventory", "warehouse", "android", "offline"]
+categories = ["data-structures"]
+
+[lib]
+name = "xlone1c_core"
+path = "src/lib.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 2
+lto = true
+codegen-units = 1

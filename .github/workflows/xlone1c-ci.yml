@@ -1,0 +1,97 @@
+name: Build Xlone 1C APK
+
+on:
+  push:
+    branches: [main, 'arena/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-xlone1c-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust (stable) for xlone1c-core
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+
+      - name: Test Rust core (cargo test)
+        run: cargo test --manifest-path apps/xlone-1c/rust-core/Cargo.toml
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies, test & build Xlone 1C web layer
+        run: |
+          npm ci
+          npm --workspace=apps/xlone-1c run typecheck
+          npm --workspace=apps/xlone-1c test
+          npm --workspace=apps/xlone-1c run build
+
+      - name: Prepare Xlone 1C Android web assets
+        run: |
+          mkdir -p apps/xlone-1c/android/app/src/main/assets/public
+          cp -r apps/xlone-1c/dist/* apps/xlone-1c/android/app/src/main/assets/public/
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+
+      - name: Generate signing keystore & build Xlone 1C release APK
+        working-directory: apps/xlone-1c/android
+        env:
+          KEYSTORE_PATH: /tmp/xlone1c-release.jks
+          KEYSTORE_PASS: xloneroom2026
+          KEY_ALIAS: xlone1c
+          KEY_PASS: xloneroom2026
+        run: |
+          keytool -genkeypair -v \
+            -keystore "$KEYSTORE_PATH" \
+            -storepass "$KEYSTORE_PASS" \
+            -alias "$KEY_ALIAS" \
+            -keypass "$KEY_PASS" \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Xlone 1C, O=Xlone-room, C=KZ"
+          gradle assembleRelease --no-daemon
+
+      - name: Package & verify Xlone 1C APK size
+        run: |
+          APK_SRC="apps/xlone-1c/android/app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK_SRC"
+          cp "$APK_SRC" XLONE-1C.apk
+          ls -lh XLONE-1C.apk
+          SIZE_KB=$(du -sk XLONE-1C.apk | cut -f1)
+          echo "XLONE-1C APK size: ${SIZE_KB} KB"
+
+      - name: Upload Xlone 1C APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: XLONE-1C-apk
+          path: XLONE-1C.apk
+
+      - name: Publish GitHub Release with direct XLONE-1C APK link
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="xlone1c-v1.0.${{ github.run_number }}"
+          SIZE_H=$(du -sh XLONE-1C.apk | cut -f1)
+          gh release create "$TAG" XLONE-1C.apk \
+            --target "${{ github.sha }}" \
+            --title "Xlone 1C v1.0.${{ github.run_number }} (Rust core + склад сантехники + любые поля)" \
+            --notes "Нативный Android APK Xlone 1C (${SIZE_H}) — карманная 1С для одного человека: товары, оборудование и сантехника; любые настраиваемые поля (диаметр DN/дюймы, резьба, материал, штуки в коробке и т.д.); складские движения, цены и наценка, калькулятор упаковок; CSV для Excel и JSON-бэкап. Расчётное ядро на Rust (cargo test в этом workflow), все данные хранятся только локально на телефоне." \
+            --latest

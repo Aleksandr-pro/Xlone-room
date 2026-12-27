@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#0B5FFF"
+        android:pathData="M14,4h80a10,10 0 0 1 10,10v80a10,10 0 0 1 -10,10h-80a10,10 0 0 1 -10,-10v-80a10,10 0 0 1 10,-10z" />
+    <!-- Коробка (товар) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M28,42h52a4,4 0 0 1 4,4v36a4,4 0 0 1 -4,4h-52a4,4 0 0 1 -4,-4v-36a4,4 0 0 1 4,-4z" />
+    <path
+        android:fillColor="#0B5FFF"
+        android:pathData="M24,52h60v6h-60z" />
+    <!-- Две маленькие упаковки внутри -->
+    <path
+        android:fillColor="#FFB020"
+        android:pathData="M34,66h14v12h-14z" />
+    <path
+        android:fillColor="#16C784"
+        android:pathData="M58,66h14v12h-14z" />
+    <!-- Буквы 1C схематично: вертикаль и полукруг -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M38,18h5v16h-5z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M66,18a8,8 0 1 0 0,16v-5a3,3 0 1 1 0,-6z" />
+</vector>
