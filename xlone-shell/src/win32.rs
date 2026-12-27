@@ -230,6 +230,8 @@ extern "system" {
         riid: *const GUID,
         ppv: *mut *mut c_void,
     ) -> HRESULT;
+    pub fn CoInitializeEx(reserved: *mut c_void, coinit: u32) -> HRESULT;
+    pub fn CoUninitialize();
     pub fn CoTaskMemAlloc(size: usize) -> *mut c_void;
     pub fn CoTaskMemFree(pv: *mut c_void);
     pub fn ReleaseStgMedium(pmedium: *mut STGMEDIUM);
@@ -967,7 +969,34 @@ mod tests {
         time::{SystemTime, UNIX_EPOCH},
     };
 
+    struct ComInit {
+        initialized: bool,
+    }
+
+    impl ComInit {
+        fn new() -> Self {
+            const COINIT_APARTMENTTHREADED: u32 = 2;
+            const RPC_E_CHANGED_MODE: HRESULT = 0x80010106u32 as i32;
+            let hr = unsafe { CoInitializeEx(ptr::null_mut(), COINIT_APARTMENTTHREADED) };
+            let initialized = succeeded(hr);
+            assert!(
+                initialized || hr == RPC_E_CHANGED_MODE,
+                "COM initialization failed: {hr:08X}"
+            );
+            Self { initialized }
+        }
+    }
+
+    impl Drop for ComInit {
+        fn drop(&mut self) {
+            if self.initialized {
+                unsafe { CoUninitialize() }
+            }
+        }
+    }
+
     struct Fixture {
+        _com: ComInit,
         directory: PathBuf,
         source: PathBuf,
         destination: PathBuf,
@@ -975,6 +1004,7 @@ mod tests {
 
     impl Fixture {
         fn new() -> Self {
+            let com = ComInit::new();
             let unique = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .unwrap()
@@ -989,6 +1019,7 @@ mod tests {
             fs::write(&source, b"original").unwrap();
             create_shortcut(&source, &destination).unwrap();
             Self {
+                _com: com,
                 directory,
                 source,
                 destination,
