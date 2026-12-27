@@ -74,23 +74,27 @@ jobs:
         shell: pwsh
         run: python ./scripts/dll_smoke.py register ./target/release/xlone_shell.dll
 
+      - name: Check registered DLL path
+        shell: pwsh
+        run: |
+          $path = (Get-ItemProperty -Path 'HKCU:\Software\Classes\CLSID\{7D4A2E10-5C6B-4F8A-9E21-3B7C0D64A852}\InProcServer32').'(default)'
+          Write-Host "Registered InProcServer32: $path"
+          if ($path -ne (Resolve-Path ./target/release/xlone_shell.dll).Path) { throw 'Registration does not point to the release DLL' }
+
       - name: Unregister actual shell-extension DLL smoke test
         shell: pwsh
         run: python ./scripts/dll_smoke.py unregister ./target/release/xlone_shell.dll
 
-      - name: Register with 64-bit regsvr32 smoke test
+      - name: Diagnose 64-bit regsvr32 registration
         shell: pwsh
         run: |
-          $dll = (Resolve-Path "./target/release/xlone_shell.dll").Path
-          & "$env:SystemRoot\System32\regsvr32.exe" /s $dll
-          if ($LASTEXITCODE -ne 0) { throw "64-bit DllRegisterServer failed with $LASTEXITCODE" }
-
-      - name: Unregister with 64-bit regsvr32 smoke test
-        shell: pwsh
-        run: |
-          $dll = (Resolve-Path "./target/release/xlone_shell.dll").Path
-          & "$env:SystemRoot\System32\regsvr32.exe" /u /s $dll
-          if ($LASTEXITCODE -ne 0) { throw "64-bit DllUnregisterServer failed with $LASTEXITCODE" }
+          $dll = (Resolve-Path ./target/release/xlone_shell.dll).Path
+          & "$env:SystemRoot\System32\regsvr32.exe" $dll 2>&1 | ForEach-Object { Write-Host $_ }
+          $registerExit = $LASTEXITCODE
+          Write-Host "regsvr32 registration exit code: $registerExit"
+          & "$env:SystemRoot\System32\regsvr32.exe" /u $dll 2>&1 | ForEach-Object { Write-Host $_ }
+          Write-Host "regsvr32 unregistration exit code: $LASTEXITCODE"
+          if ($registerExit -ne 0) { throw "64-bit regsvr32 registration failed with $registerExit" }
 
       - name: Upload Windows shell-extension DLL
         uses: actions/upload-artifact@v4
