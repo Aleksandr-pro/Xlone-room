@@ -110,6 +110,11 @@ export function App() {
             onGoImport={() => setTab('import')}
             onGoMix={() => setTab('mix')}
             onGoSettings={() => setSettingsOpen(true)}
+            onGoSearch={(query) => {
+              setSearchSeed(query ?? '');
+              setTab('search');
+              scrollToTop();
+            }}
           />
         ) : tab === 'search' ? (
           <SearchScreen initialQuery={searchSeed} />

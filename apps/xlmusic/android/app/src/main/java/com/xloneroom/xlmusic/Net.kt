@@ -325,8 +325,8 @@ object Net {
 
     private fun fetch(url: String): String {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 12_000
-            readTimeout = 20_000
+            connectTimeout = 8_000
+            readTimeout = 14_000
             instanceFollowRedirects = true
             requestMethod = "GET"
             setRequestProperty("User-Agent", USER_AGENT)

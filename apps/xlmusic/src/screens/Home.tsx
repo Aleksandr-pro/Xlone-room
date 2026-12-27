@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useT } from '../lib/i18n';
-import { searchTracks, toast } from '../lib/platform';
+import { searchTracks } from '../lib/platform';
 import {
   allTracks,
   createPlaylist,
@@ -13,6 +13,17 @@ import {
 import { formatLongDuration, trackCountLabel } from '../lib/format';
 import type { Track } from '../lib/types';
 import { Cover, Empty, Icon, Section } from '../ui/kit';
+
+type TrendCache = { at: number; key: string; items: Track[] };
+let trendCache: TrendCache | null = null;
+const TREND_TTL = 5 * 60 * 1000;
+
+function cachedTrends(key: string): Track[] {
+  if (!trendCache) return [];
+  if (trendCache.key !== key) return [];
+  if (Date.now() - trendCache.at > TREND_TTL) return [];
+  return trendCache.items;
+}
 
 function greeting(t: (ru: string, en: string) => string): string {
   const hour = new Date().getHours();
@@ -27,38 +38,56 @@ export function HomeScreen({
   onGoImport,
   onGoMix,
   onGoSettings,
+  onGoSearch,
 }: {
   onOpenPlaylist: (id: string) => void;
   onGoImport: () => void;
   onGoMix: () => void;
   onGoSettings: () => void;
+  onGoSearch: (query?: string) => void;
 }) {
   const t = useT();
   const app = useApp();
   const tracks = allTracks(app);
   const recent = recentTracks(10, app);
-  const [trends, setTrends] = useState<Track[]>([]);
+  const providersKey = app.library.settings.providers.join(',');
+  const [trends, setTrends] = useState<Track[]>(() => cachedTrends(providersKey));
   const [loadingTrends, setLoadingTrends] = useState(false);
+  const [trendAttempt, setTrendAttempt] = useState(0);
 
   const mixIds = useMemo(() => (tracks.length >= 3 ? smartMixIds({ count: 25 }) : []), [tracks.length, app.library.history.length, app.library.liked.length]);
   const mixTracks = mixIds.map((id) => app.library.tracks[id]).filter(Boolean) as Track[];
 
   const totalMs = tracks.reduce((sum, track) => sum + track.durationMs, 0);
 
+  // Открытый поиск на главной не должен мешать: сеть идёт фоном, ответ кэшируется
+  // на 5 минут, а переключение вкладок никогда не ждёт каталоги.
   useEffect(() => {
+    const warm = cachedTrends(providersKey);
+    if (warm.length && !trendAttempt) {
+      setTrends(warm);
+      setLoadingTrends(false);
+      return;
+    }
     let cancelled = false;
     setLoadingTrends(true);
-    searchTracks('chill', app.library.settings.providers)
+    searchTracks('chill', providersKey.split(','))
       .then((run) => {
         if (cancelled) return;
-        setTrends(run.items.slice(0, 12));
+        const items = run.items.filter((track) => !track.preview).slice(0, 12);
+        const fallback = run.items.slice(0, 12);
+        const next = items.length >= 4 ? items : fallback;
+        trendCache = { at: Date.now(), key: providersKey, items: next };
+        setTrends(next);
       })
       .catch(() => undefined)
-      .finally(() => !cancelled && setLoadingTrends(false));
+      .finally(() => {
+        if (!cancelled) setLoadingTrends(false);
+      });
     return () => {
       cancelled = true;
     };
-  }, [app.library.settings.providers.join(',')]);
+  }, [providersKey, trendAttempt]);
 
   return (
     <div>
@@ -211,11 +240,22 @@ export function HomeScreen({
         </Section>
       ) : null}
 
-      <Section title={t('Открытый поиск', 'Open catalogue')}>
+      <Section
+        title={t('Открытый поиск', 'Open catalogue')}
+        action={
+          <button className="section__link" onClick={() => onGoSearch()}>
+            {t('Искать', 'Search')}
+          </button>
+        }
+      >
         {loadingTrends && !trends.length ? (
-          <div className="row" style={{ gap: 12 }}>
-            {[0, 1, 2].map((index) => (
-              <div className="skeleton" key={index} style={{ width: 148, height: 148 }} />
+          <div className="scroller">
+            {[0, 1, 2, 3].map((index) => (
+              <div className="tile tile--ghost" key={index}>
+                <div className="skeleton tile__cover" style={{ marginBottom: 10 }} />
+                <div className="skeleton" style={{ height: 12, width: '78%', borderRadius: 6 }} />
+                <div className="skeleton" style={{ height: 10, width: '52%', borderRadius: 6, marginTop: 7 }} />
+              </div>
             ))}
           </div>
         ) : trends.length ? (
@@ -230,21 +270,25 @@ export function HomeScreen({
                 </div>
               </div>
             ))}
+            <button className="tile tile--more" onClick={() => onGoSearch()}>
+              <span className="tile__more-glyph">
+                <Icon name="search" size={20} />
+              </span>
+              <span className="tile__title">{t('Весь поиск', 'All search')}</span>
+              <span className="tile__sub">{t('Audius · Archive · iTunes · Deezer', 'Audius · Archive · iTunes · Deezer')}</span>
+            </button>
           </div>
         ) : (
           <Empty
             icon="globe"
             title={t('Каталоги не ответили', 'Catalogues did not respond')}
-            text={t('Проверьте интернет — поиск идёт по Audius, Internet Archive и iTunes.', 'Check your connection — search runs over Audius, Internet Archive and iTunes.')}
+            text={t('Проверьте интернет — поиск идёт по Audius, Internet Archive, iTunes и Deezer.', 'Check your connection — search runs over Audius, Internet Archive, iTunes and Deezer.')}
             action={
               <button
                 className="btn btn--ghost"
                 onClick={() => {
-                  setLoadingTrends(true);
-                  searchTracks('chill', app.library.settings.providers)
-                    .then((run) => setTrends(run.items.slice(0, 12)))
-                    .catch(() => toast(t('Сеть недоступна', 'Network unavailable')))
-                    .finally(() => setLoadingTrends(false));
+                  trendCache = null;
+                  setTrendAttempt((value) => value + 1);
                 }}
               >
                 <Icon name="refresh" size={16} /> {t('Повторить', 'Retry')}

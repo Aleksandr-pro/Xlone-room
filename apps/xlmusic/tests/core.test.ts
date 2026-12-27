@@ -16,6 +16,7 @@ import {
   transliterate,
 } from '../src/lib/web-core';
 import type { Track } from '../src/lib/types';
+import { httpGet, searchTracks } from '../src/lib/platform';
 
 function track(partial: Partial<Track>): Track {
   return {
@@ -215,5 +216,43 @@ describe('открытый поиск', () => {
     expect(suggestion.tracks.map((item) => item.id)).toContain('local:1');
     expect(suggestion.queries).toContain('kino live');
     expect(suggestion.queries.some((query) => query.includes('Кино'))).toBe(true);
+  });
+});
+
+describe('асинхронный мост оболочки', () => {
+  it('httpGet не блокирует поток: ответ приходит колбэком', async () => {
+    const seen: string[] = [];
+    (window as any).AndroidBridge = {
+      callAsync: (method: string, _payload: string, id: string) => {
+        seen.push(method);
+        setTimeout(() => (window as any).__xlAsync?.(id, JSON.stringify({ ok: true, body: 'pong' })), 0);
+      },
+    };
+    const body = await httpGet('https://example.com');
+    expect(seen).toEqual(['httpGet']);
+    expect(body).toBe('pong');
+    delete (window as any).AndroidBridge;
+  });
+
+  it('searchTracks через callAsync возвращает треки и статусы', async () => {
+    (window as any).AndroidBridge = {
+      callAsync: (method: string, payload: string, id: string) => {
+        setTimeout(() => {
+          const answer = method === 'search'
+            ? {
+                ok: true,
+                items: [{ id: 'a-1', title: 'Gruppa Krovi', artist: 'Kino', source: 'audius', durationMs: 300000 }],
+                stats: [{ id: 'audius', ok: true, count: 1, ms: 120 }],
+              }
+            : { ok: false, error: 'unexpected' };
+          (window as any).__xlAsync?.(id, JSON.stringify(answer));
+        }, 0);
+        expect(payload).toContain('chill');
+      },
+    };
+    const run = await searchTracks('chill', ['audius']);
+    expect(run.items).toHaveLength(1);
+    expect(run.stats[0]).toMatchObject({ id: 'audius', state: 'ok', count: 1 });
+    delete (window as any).AndroidBridge;
   });
 });

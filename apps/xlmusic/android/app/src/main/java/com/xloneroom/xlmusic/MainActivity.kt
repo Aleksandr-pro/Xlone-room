@@ -33,6 +33,7 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.util.concurrent.Executors
 
 /**
  * Нативный хост XLMusic.
@@ -54,6 +55,9 @@ class MainActivity : Activity() {
     private lateinit var rootContainer: FrameLayout
     private lateinit var webView: WebView
     private var pageReady = false
+
+    /** Сетевые вызовы из JS идут здесь, чтобы не замораживать WebView-поток. */
+    private val bridgePool = Executors.newFixedThreadPool(4)
     private val pendingEvents = ArrayList<String>()
     private var lastStateJson = "{}"
 
@@ -339,6 +343,39 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun search(query: String, sources: String): String = Net.search(query, sources)
+
+        /**
+         * Асинхронный мост: JS получает ответ колбэком window.__xlAsync(id, json).
+         * Синхронный вызов из @JavascriptInterface блокировал бы поток интерфейса
+         * на всё время сетевого запроса — из-за этого не нажимались вкладки.
+         */
+        @JavascriptInterface
+        fun callAsync(method: String, payload: String, requestId: String) {
+            bridgePool.execute {
+                val result = try {
+                    when (method) {
+                        "search" -> {
+                            val request = JSONObject(payload)
+                            Net.search(request.optString("query"), request.optString("sources"))
+                        }
+                        "resolveStream" -> Net.resolveStream(payload)
+                        "httpGet" -> Net.httpGet(payload)
+                        else -> JSONObject().put("ok", false).put("error", "unknown method: $method").toString()
+                    }
+                } catch (t: Throwable) {
+                    JSONObject().put("ok", false).put("error", t.message ?: t.toString()).toString()
+                }
+                val script = "window.__xlAsync && window.__xlAsync(" +
+                    JSONObject.quote(requestId) + ", " + result + ")"
+                runOnUiThread {
+                    if (pageReady) {
+                        webView.evaluateJavascript(script, null)
+                    } else {
+                        pendingEvents.add(script)
+                    }
+                }
+            }
+        }
 
         @JavascriptInterface
         fun resolveStream(trackJson: String): String = Net.resolveStream(trackJson)

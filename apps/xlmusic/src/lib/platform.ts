@@ -11,6 +11,7 @@ import { limitConcurrency } from './async';
 interface NativeBridgeApi {
   core(request: string): string;
   search(query: string, sources: string): string;
+  callAsync?(method: string, payload: string, requestId: string): void;
   resolveStream(trackJson: string): string;
   storageRead(key: string): string | null;
   storageWrite(key: string, value: string): void;
@@ -30,6 +31,7 @@ interface NativeBridgeApi {
 declare global {
   interface Window {
     AndroidBridge?: NativeBridgeApi;
+    __xlAsync?: (requestId: string, json: string) => void;
     XLMusicNative?: {
       onPlayerState?: (json: string) => void;
       onNativeEvent?: (name: string, payload: string) => void;
@@ -38,6 +40,50 @@ declare global {
 }
 
 export const isNative = typeof window !== 'undefined' && !!window.AndroidBridge;
+
+/**
+ * Очередь асинхронных вызовов нативной оболочки. Синхронный мост
+ * (@JavascriptInterface) выполняет сеть прямо в потоке интерфейса и вешает
+ * приложение — поэтому сеть уходит в фоновый поток, а ответ приходит колбэком.
+ */
+const asyncPending = new Map<string, { resolve: (value: string) => void; timer: number }>();
+let asyncSeq = 0;
+
+if (typeof window !== 'undefined') {
+  window.__xlAsync = (requestId: string, json: string) => {
+    const entry = asyncPending.get(requestId);
+    if (!entry) return;
+    asyncPending.delete(requestId);
+    window.clearTimeout(entry.timer);
+    entry.resolve(json);
+  };
+}
+
+/** true, если оболочка умеет отвечать асинхронно (APK 1.0.23+). */
+export function hasAsyncBridge(): boolean {
+  return typeof window !== 'undefined' && typeof window.AndroidBridge?.callAsync === 'function';
+}
+
+export function nativeAsync(method: string, payload: string, timeoutMs = 20_000): Promise<string> {
+  const bridge = window.AndroidBridge;
+  const call = bridge?.callAsync;
+  if (!bridge || typeof call !== 'function') return Promise.reject(new Error('async bridge unavailable'));
+  const requestId = `x${++asyncSeq}`;
+  return new Promise<string>((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      asyncPending.delete(requestId);
+      reject(new Error('timeout'));
+    }, timeoutMs);
+    asyncPending.set(requestId, { resolve, timer });
+    try {
+      call.call(bridge, method, payload, requestId);
+    } catch (error) {
+      asyncPending.delete(requestId);
+      window.clearTimeout(timer);
+      reject(error instanceof Error ? error : new Error('bridge call failed'));
+    }
+  });
+}
 
 const listeners = new Set<(state: PlayerState) => void>();
 let lastState: PlayerState = EMPTY_PLAYER;
@@ -181,6 +227,11 @@ export function pickFile(): { name: string; content: string } | null {
 
 /** HTTP-запрос вне CORS: на устройстве идёт через нативный клиент. */
 export async function httpGet(url: string): Promise<string> {
+  if (window.AndroidBridge && hasAsyncBridge()) {
+    const parsed = JSON.parse(await nativeAsync('httpGet', url, 25_000));
+    if (parsed?.ok) return String(parsed.body ?? '');
+    throw new Error(String(parsed?.error ?? 'http error'));
+  }
   if (window.AndroidBridge) {
     const response = window.AndroidBridge.httpGet(url);
     const parsed = JSON.parse(response);
@@ -406,7 +457,9 @@ export async function searchTracks(
   if (window.AndroidBridge) {
     onSource?.({ id: '*', label: 'catalogues', state: 'loading', count: 0 });
     try {
-      const response = window.AndroidBridge.search(trimmed, sources.join(','));
+      const response = hasAsyncBridge()
+        ? await nativeAsync('search', JSON.stringify({ query: trimmed, sources: sources.join(',') }), 22_000)
+        : window.AndroidBridge.search(trimmed, sources.join(','));
       const payload = JSON.parse(response);
       if (payload.ok) {
         const items = (payload.items ?? []) as Track[];
@@ -515,6 +568,13 @@ export interface ExpandedSearch {
  * Полный проход открытого поиска: варианты запроса → источники → склейка
  * и ранжирование ядром. Останавливается, как только набралось достаточно.
  */
+const openInflight = new Map<string, Promise<ExpandedSearch>>();
+
+/**
+ * Полный проход открытого поиска: варианты запроса → источники → склейка
+ * и ранжирование ядром. Одинаковые одновременные запросы склеиваются в один,
+ * поэтому быстрый ввод не плодит параллельные круги по сети.
+ */
 export async function searchOpen(
   query: string,
   sources: string[],
@@ -535,15 +595,34 @@ export async function searchOpen(
     return { ...cached.value, variants, used: variants.slice(0, 1), cached: true };
   }
 
+  const running = openInflight.get(key);
+  if (running) return running;
+
+  const task = runOpenSearch(trimmed, sources, fullOnly, key, options);
+  openInflight.set(key, task);
+  try {
+    return await task;
+  } finally {
+    openInflight.delete(key);
+  }
+}
+
+async function runOpenSearch(
+  trimmed: string,
+  sources: string[],
+  fullOnly: boolean,
+  key: string,
+  options: {
+    onSource?: (status: SourceStatus) => void;
+    onStage?: (stage: { variants: SearchVariant[]; used: SearchVariant[] }) => void;
+  },
+): Promise<ExpandedSearch> {
   const variants: SearchVariant[] = ((core('search.expand', { query: trimmed })?.variants ?? []) as SearchVariant[]).slice(0, 4);
   const used: SearchVariant[] = [];
   const statsById = new Map<string, SourceStatus>();
   const pool = new Map<string, Track>();
 
-  for (const variant of variants) {
-    used.push(variant);
-    options.onStage?.({ variants, used: [...used] });
-    const run = await searchTracks(variant.query, sources, options.onSource);
+  const absorb = (run: SearchStats) => {
     run.stats.forEach((status) => {
       const previous = statsById.get(status.id);
       statsById.set(status.id, {
@@ -553,8 +632,24 @@ export async function searchOpen(
       });
     });
     run.items.forEach((track) => pool.set(track.id, track));
-    if (pool.size >= 12) break;
-    if (used.length >= 2) break;
+  };
+
+  // Первый вариант — сразу; если он дал мало, остальные пробуем параллельно,
+  // чтобы вторая попытка не растягивала ожидание ещё на один круг по сети.
+  const first = variants[0];
+  if (first) {
+    used.push(first);
+    options.onStage?.({ variants, used: [...used] });
+    absorb(await searchTracks(first.query, sources, options.onSource));
+  }
+  const rest = variants.slice(1, 3);
+  if (rest.length && pool.size < 12) {
+    rest.forEach((variant) => used.push(variant));
+    options.onStage?.({ variants, used: [...used] });
+    const runs = await Promise.all(
+      rest.map((variant) => searchTracks(variant.query, sources).catch(() => ({ items: [], stats: [] } as SearchStats))),
+    );
+    runs.forEach(absorb);
   }
 
   const rankedRaw = core('search.rank', {
@@ -577,7 +672,10 @@ export async function resolveStream(track: Track): Promise<string> {
   if (track.streamUrl) return track.streamUrl;
   if (window.AndroidBridge) {
     try {
-      const payload = JSON.parse(window.AndroidBridge.resolveStream(JSON.stringify(track)));
+      const raw = hasAsyncBridge()
+        ? await nativeAsync('resolveStream', JSON.stringify(track), 20_000)
+        : window.AndroidBridge.resolveStream(JSON.stringify(track));
+      const payload = JSON.parse(raw);
       if (payload.ok && payload.url) return payload.url as string;
     } catch {
       /* пробуем веб-вариант */
