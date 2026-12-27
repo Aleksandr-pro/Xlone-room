@@ -56,38 +56,40 @@ jobs:
           cp -r apps/xlmusic/dist/* apps/xlmusic/android/app/src/main/assets/public/
           ls -la apps/xlmusic/android/app/src/main/assets/public | head -20
 
-      - name: Add Android Rust targets & cargo-ndk
+      - name: Add Android Rust targets
         run: |
           rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
-          cargo install cargo-ndk --locked
 
       - name: Configure Android NDK
         run: |
           SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
-          NDK_PATH="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}"
+          NDK_PATH="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-${ANDROID_NDK_LATEST_HOME:-}}}"
           if [ -z "$NDK_PATH" ] || [ ! -d "$NDK_PATH" ]; then
             NDK_PATH=$(ls -d "$SDK_ROOT"/ndk/* 2>/dev/null | sort -V | tail -1)
           fi
           echo "ANDROID_NDK_HOME=$NDK_PATH" >> "$GITHUB_ENV"
-          echo "Используем NDK: $NDK_PATH"
+          echo "Домашний каталог NDK: $NDK_PATH"
 
-      - name: Build Rust core for Android ABIs
+      - name: Build Rust core for Android ABIs (aarch64, armv7, x86_64)
         working-directory: apps/xlmusic/rust-core
         run: |
-          set +e
-          cargo ndk -p 24 -t arm64-v8a -t armeabi-v7a -t x86_64 \
-            -o ../android/app/src/main/jniLibs \
-            build --release > /tmp/ndk.log 2>&1
-          status=$?
-          tail -60 /tmp/ndk.log
-          if [ $status -ne 0 ]; then
-            grep -nE "error|Error|failed|not found|No such|cannot|ANDROID" /tmp/ndk.log | head -30 | while IFS= read -r line; do
-              echo "::error::NDK ${line//$'\n'/ }"
-            done
-            echo "::error::NDK env: NDK_HOME=$ANDROID_NDK_HOME SDK=$ANDROID_SDK_ROOT"
-            exit $status
-          fi
-          find ../android/app/src/main/jniLibs -name '*.so' -exec ls -lh {} \;
+          TOOLCHAIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          test -d "$TOOLCHAIN" || { echo "::error::NDK toolchain не найден: $TOOLCHAIN"; ls "$ANDROID_NDK_HOME"; exit 1; }
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$TOOLCHAIN/aarch64-linux-android24-clang"
+          export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$TOOLCHAIN/armv7a-linux-androideabi24-clang"
+          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$TOOLCHAIN/x86_64-linux-android24-clang"
+          export AR_aarch64_linux_android="$TOOLCHAIN/llvm-ar"
+          export AR_armv7_linux_androideabi="$TOOLCHAIN/llvm-ar"
+          export AR_x86_64_linux_android="$TOOLCHAIN/llvm-ar"
+          cargo build --release --target aarch64-linux-android
+          cargo build --release --target armv7-linux-androideabi
+          cargo build --release --target x86_64-linux-android
+          OUT=../android/app/src/main/jniLibs
+          mkdir -p "$OUT/arm64-v8a" "$OUT/armeabi-v7a" "$OUT/x86_64"
+          cp target/aarch64-linux-android/release/libxlmusic_core.so "$OUT/arm64-v8a/"
+          cp target/armv7-linux-androideabi/release/libxlmusic_core.so "$OUT/armeabi-v7a/"
+          cp target/x86_64-linux-android/release/libxlmusic_core.so "$OUT/x86_64/"
+          find "$OUT" -name '*.so' -exec ls -lh {} \;
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
