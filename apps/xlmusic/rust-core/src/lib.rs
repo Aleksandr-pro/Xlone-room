@@ -188,7 +188,8 @@ pub fn dispatch(request: &str) -> String {
                 .get("limit")
                 .map(|value| value.int_or(5).max(1) as usize)
                 .unwrap_or(5);
-            let (tracks, queries) = search::suggest_local(&query, &items, &recent, limit);
+            let (scored, queries) = search::suggest_local(&query, &items, &recent, limit);
+            let tracks: Vec<Track> = scored.into_iter().map(|(track, _)| track).collect();
             ok(obj(vec![
                 ("tracks", tracks_to_value(&tracks)),
                 ("queries", arr(queries.into_iter().map(s).collect())),

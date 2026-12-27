@@ -27,11 +27,11 @@ jobs:
       - name: Test Rust core
         run: |
           set +e
-          cargo test --manifest-path apps/xlmusic/rust-core/Cargo.toml -- --test-threads=1 > /tmp/core.log 2>&1
+          cargo test --manifest-path apps/xlmusic/rust-core/Cargo.toml --message-format=short -- --test-threads=1 > /tmp/core.log 2>&1
           status=$?
           tail -80 /tmp/core.log
           if [ $status -ne 0 ]; then
-            grep -nE "^(error|warning: unused)|^  -->|^---- |panicked at|assertion|left:|right:|FAILED|test result" /tmp/core.log | head -40 | while IFS= read -r line; do
+            grep -nE "error(\[|:)|^  -->|^---- |panicked at|assertion|left:|right:|FAILED|test result" /tmp/core.log | head -40 | while IFS= read -r line; do
               echo "::error::CORE ${line//$'\n'/ }"
             done
             exit $status
