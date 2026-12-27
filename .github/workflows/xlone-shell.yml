@@ -29,7 +29,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Run folder model tests
-        run: cargo test folder::tests
+        run: cargo test folder::tests -- --test-threads=1
 
       - name: Run native shortcut creation smoke test
         run: cargo test win32::tests::native_shortcut_file_is_created -- --exact --nocapture
