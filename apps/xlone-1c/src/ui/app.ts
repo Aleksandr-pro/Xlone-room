@@ -35,7 +35,7 @@ type ModalState =
   | { kind: 'filter' }
   | null;
 
-const RELEASES_URL = 'https://github.com/Aleksandr-pro/Xlone-room/releases/download/xlone1c-v1.0.2/XLONE-1C.apk';
+const RELEASES_URL = 'https://github.com/Aleksandr-pro/Xlone-room/releases/download/xlone1c-v1.0.5/XLONE-1C.apk';
 const APP_VERSION = '1.0.0';
 const CATEGORY_COLORS = ['#0B5FFF', '#16C784', '#FFB020', '#8B5CF6', '#EC4899', '#64748B', '#EF4444', '#06B6D4'];
 
