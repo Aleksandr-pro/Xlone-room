@@ -81,9 +81,16 @@ jobs:
           export AR_aarch64_linux_android="$TOOLCHAIN/llvm-ar"
           export AR_armv7_linux_androideabi="$TOOLCHAIN/llvm-ar"
           export AR_x86_64_linux_android="$TOOLCHAIN/llvm-ar"
-          cargo build --release --target aarch64-linux-android
-          cargo build --release --target armv7-linux-androideabi
-          cargo build --release --target x86_64-linux-android
+          for TARGET in aarch64-linux-android armv7-linux-androideabi x86_64-linux-android; do
+            echo "::group::cargo build $TARGET"
+            if ! cargo build --release --target "$TARGET" 2>&1 | tee "/tmp/abi-$TARGET.log"; then
+              grep -E "^error|^  -->|panicked|undefined reference|cannot find" "/tmp/abi-$TARGET.log" | head -30 | while IFS= read -r line; do
+                echo "::error::ABI ${TARGET}: ${line//$'\n'/ }"
+              done
+              exit 1
+            fi
+            echo "::endgroup::"
+          done
           OUT=../android/app/src/main/jniLibs
           mkdir -p "$OUT/arm64-v8a" "$OUT/armeabi-v7a" "$OUT/x86_64"
           cp target/aarch64-linux-android/release/libxlmusic_core.so "$OUT/arm64-v8a/"
