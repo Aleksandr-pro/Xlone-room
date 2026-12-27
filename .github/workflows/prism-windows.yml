@@ -11,9 +11,13 @@ on:
       - '.github/workflows/prism-windows.yml'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -22,12 +26,25 @@ jobs:
         with:
           components: rustfmt
 
+      # Кэш cargo и cargo-цели: Prism тянет Tauri, wry/webview2-com и plugins —
+      # без кэша каждая сборка расходует десятки минут только на зависимости.
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/prism
+
       - name: Tauri CLI
         run: cargo install tauri-cli --version "^2.0" --locked
 
       - name: Format check
         working-directory: apps/prism
         run: cargo fmt -- --check
+
+      # Быстрая проверка типов до сборки установщиков: ошибку в Rust-коде видно
+      # через пару минут, а не после десять минут линковки MSI/NSIS.
+      - name: Check
+        working-directory: apps/prism
+        run: cargo check --all-targets
 
       - name: Build installers
         working-directory: apps/prism
