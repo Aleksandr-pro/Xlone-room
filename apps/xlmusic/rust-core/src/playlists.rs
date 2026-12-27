@@ -46,7 +46,7 @@ pub fn dedupe(tracks: &[Track]) -> (Vec<Track>, usize) {
             }
         };
 
-        let is_duplicate = buckets[bucket_index].iter().any(|existing| {
+        let is_duplicate = buckets[bucket_index].1.iter().any(|existing| {
             let title_score = crate::text::similarity(&track.title, &existing.title);
             if title_score < 0.80 {
                 return false;
@@ -60,7 +60,7 @@ pub fn dedupe(tracks: &[Track]) -> (Vec<Track>, usize) {
         if is_duplicate {
             continue;
         }
-        buckets[bucket_index].push(track.clone());
+        buckets[bucket_index].1.push(track.clone());
         kept.push(track.clone());
     }
 

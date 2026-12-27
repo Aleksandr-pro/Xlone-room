@@ -8,7 +8,7 @@ use jni::sys::jstring;
 use jni::JNIEnv;
 
 #[no_mangle]
-pub extern "system" fn Java_com_xloneroom_xlmusic_core_RustCore_nativeDispatch<'local>(
+pub extern "system" fn Java_com_xloneroom_xlmusic_RustCore_nativeDispatch<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
     request: JString<'local>,
@@ -30,7 +30,7 @@ pub extern "system" fn Java_com_xloneroom_xlmusic_core_RustCore_nativeDispatch<'
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_xloneroom_xlmusic_core_RustCore_nativeVersion<'local>(
+pub extern "system" fn Java_com_xloneroom_xlmusic_RustCore_nativeVersion<'local>(
     mut env: JNIEnv<'local>,
     _class: JClass<'local>,
 ) -> jstring {
