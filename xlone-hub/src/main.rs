@@ -1,5 +1,8 @@
 mod app;
 mod folder;
+mod platform;
+mod theme;
+mod views;
 
 use app::HubApp;
 use eframe::egui;
@@ -13,7 +16,7 @@ fn main() -> eframe::Result<()> {
     };
 
     eframe::run_native(
-        "Xlone Hub — Folder Studio",
+        "Xlone Hub — Desktop Folders",
         options,
         Box::new(|_creation_context| Box::new(HubApp::new())),
     )

@@ -46,4 +46,4 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "xlone-hub-v0.1.0" "${{ github.workspace }}/xlone-hub/target/release/xlone-hub.exe" --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Xlone Hub v0.1.0" --notes "First native Rust release of Xlone Hub Folder Studio for Windows. Includes folder creation, renaming, search, and Windows filename validation."
+        run: gh release create "xlone-hub-v0.2.0" "${{ github.workspace }}/xlone-hub/target/release/xlone-hub.exe" --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Xlone Hub v0.2.0" --notes "Phone-style desktop folders for Windows: rounded folder cards, a 4x4 grid with up to 16 app/file shortcuts, folder names, color labels, and Explorer integration. Originals stay in place."
