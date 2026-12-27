@@ -198,8 +198,69 @@ pub const CHATS_ONLY_JS: &str = r###"
     return false;
   };
 
+  // closest() останавливается на границе shadow root, поэтому защитная зона
+  // проверяется ещё и по цепочке теневых хозяев — иначе список бесед внутри
+  // компонента оказался бы без защиты.
+  const CHAT_SEL = CHAT_AREA.join(',');
   const inChatArea = (node) => {
-    try { return !!node.closest(CHAT_AREA.join(',')); } catch (e) { return false; }
+    try {
+      if (node.closest && node.closest(CHAT_SEL)) return true;
+      let current = node;
+      for (let hops = 0; hops < 60 && current; hops += 1) {
+        const host = current.getRootNode && current.getRootNode().host;
+        if (!host) break;
+        try {
+          if (host.closest(CHAT_SEL)) return true;
+        } catch (e) {
+          /* селектор не поддержан — идём выше */
+        }
+        current = host;
+      }
+    } catch (e) {
+      return false;
+    }
+    return false;
+  };
+
+  // Поиск по всему дереву, включая открытые shadow root: и WhatsApp, и Telegram
+  // постепенно уводят части интерфейса в компоненты, куда querySelectorAll от
+  // document не заходит. Список корней считается один раз за проход и живёт до
+  // ближайшего изменения DOM — иначе обход дерева на каждый селектор стоил бы
+  // кадры, которых мы как раз и избегаем.
+  let shadowRoots = null;
+  const roots = () => {
+    if (shadowRoots) return shadowRoots;
+    const found = [document];
+    let budget = 20000;
+    const walk = (scope) => {
+      let all;
+      try {
+        all = scope.querySelectorAll('*');
+      } catch (e) {
+        return;
+      }
+      for (const el of all) {
+        if (budget-- <= 0) return;
+        if (el.shadowRoot) {
+          found.push(el.shadowRoot);
+          walk(el.shadowRoot);
+        }
+      }
+    };
+    walk(document);
+    shadowRoots = found;
+    return found;
+  };
+  const collect = (selector) => {
+    const out = [];
+    for (const scope of roots()) {
+      try {
+        for (const node of scope.querySelectorAll(selector)) out.push(node);
+      } catch (e) {
+        /* синтаксис, который эта версия разметки не понимает, просто пропускаем */
+      }
+    }
+    return out;
   };
 
   const hide = (node) => {
@@ -230,7 +291,7 @@ pub const CHATS_ONLY_JS: &str = r###"
     const groups = [];
     // 1. Соседи по родителю, помеченные data-tab: так выглядит лента вкладок.
     const byParent = new Map();
-    for (const node of document.querySelectorAll('[data-tab]')) {
+    for (const node of collect('[data-tab]')) {
       if (inChatArea(node)) continue;
       const parent = node.parentElement;
       if (!parent) continue;
@@ -240,7 +301,7 @@ pub const CHATS_ONLY_JS: &str = r###"
     for (const items of byParent.values()) if (items.length > 1) groups.push(items);
 
     // 2. Явные навигационные контейнеры.
-    for (const root of document.querySelectorAll(GROUPS.join(','))) {
+    for (const root of collect(GROUPS.join(','))) {
       if (inChatArea(root)) continue;
       const items = Array.from(root.querySelectorAll(GROUP_ITEMS)).filter((item) => {
         // Берём только верхний уровень вложенности кнопок.
@@ -256,11 +317,9 @@ pub const CHATS_ONLY_JS: &str = r###"
     seenGroups.length = 0;
 
     for (const selector of STATIC) {
-      try {
-        for (const node of document.querySelectorAll(selector)) {
-          if (!inChatArea(node)) hide(rowOf(node));
-        }
-      } catch (e) { /* неизвестный селектор на этой версии разметки — пропускаем */ }
+      for (const node of collect(selector)) {
+        if (!inChatArea(node)) hide(rowOf(node));
+      }
     }
 
     for (const items of collectGroups()) {
@@ -318,7 +377,7 @@ pub const CHATS_ONLY_JS: &str = r###"
 
   const report = () => {
     const items = [];
-    for (const node of document.querySelectorAll('[data-tab], [role="tab"]')) {
+    for (const node of collect('[data-tab], [role="tab"]')) {
       if (inChatArea(node)) continue;
       const text = label(node);
       if (!text) continue;
