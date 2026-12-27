@@ -1118,7 +1118,7 @@ function prewarmTop(items: Track[]): void {
   if (!window.AndroidBridge || !hasAsyncBridge()) return;
   items
     .filter((item) => !item.streamUrl && (item.source === 'soundcloud' || item.source === 'sefon'))
-    .slice(0, 2)
+    .slice(0, 3)
     .forEach((item) => {
       void nativeAsync('resolveStream', JSON.stringify(item), 12_000).catch(() => undefined);
     });
