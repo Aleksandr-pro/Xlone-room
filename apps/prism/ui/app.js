@@ -88,6 +88,9 @@ let filtered = [];
 let selectedIndex = 0;
 let resetArmedUntil = 0;
 let statusTimer = 0;
+let diagTimer = 0;
+let diagDeadline = 0;
+const diagSeen = new Set();
 const lastActionAt = new Map();
 
 const $ = (selector) => document.querySelector(selector);
@@ -138,6 +141,11 @@ async function init() {
   ui.viewers = $('#viewers');
   ui.viewersList = $('#viewers-list');
   ui.optChats = $('#opt-chats');
+  ui.version = $('#version');
+  ui.diagRows = {
+    whatsapp: document.querySelector('[data-diag="whatsapp"]'),
+    telegram: document.querySelector('[data-diag="telegram"]'),
+  };
 
   bindControls();
   bindPalette();
@@ -145,6 +153,7 @@ async function init() {
 
   const settings = await invoke('get_state');
   applySettings(settings);
+  if (ui.version) ui.version.textContent = settings.version ? `Prism ${settings.version}` : 'Prism';
   state.viewers = (await run('get_viewers')) || [];
   // Список браузеров нужен и для панели, и для подписи режима: читаем один раз
   // при старте, обновляем при открытии настроек.
@@ -195,6 +204,7 @@ function bindControls() {
   });
   ui.optMessenger.addEventListener('change', () => setMessengerBrowser(ui.optMessenger.value));
   ui.optChats.addEventListener('click', toggleChatsOnly);
+  $('#btn-diag').addEventListener('click', runDiag);
   ui.optLinks.addEventListener('change', async () => {
     state.linksBrowser = ui.optLinks.value;
     await run('set_links_browser', { browserId: state.linksBrowser });
@@ -270,6 +280,11 @@ async function subscribe() {
     render();
   });
   await listen('prism:status', (event) => setStatus(event.payload.message));
+  await listen('prism:diag', (event) => {
+    const { service, hidden, tabs, groups, items } = event.payload;
+    diagSeen.add(service);
+    setDiag(service, hidden, tabs, groups, items);
+  });
   await listen('prism:viewer', (event) => {
     const { label, title, url, open } = event.payload;
     if (open) {
@@ -689,6 +704,7 @@ function openSettings() {
   if (state.welcomeSeen) run('set_stage_enabled', { enabled: false });
   ui.settings.hidden = false;
   ui.btnSettings.classList.add('on');
+  runDiag();
   // Панель показываем на том списке браузеров, что уже есть: опрос реестра
   // (несколько запусков reg.exe) дожидается в фоне и дозаполняет позже.
   fillSettings();
@@ -767,4 +783,46 @@ async function setMessengerBrowser(id) {
     state.messengerBrowser = previous;
     render();
   }
+}
+
+
+// --------------------- Диагностика «только чаты» ---------------------
+
+function setDiag(service, hidden, tabs, groups, items) {
+  const row = ui.diagRows[service];
+  if (!row) return;
+  const out = row.querySelector('[data-diag-out]');
+  row.classList.remove('is-ok', 'is-empty', 'is-dead');
+  const tags = (items || '').split('|').filter(Boolean).slice(0, 6).join(', ');
+  if (hidden > 0) {
+    row.classList.add('is-ok');
+    out.textContent = `скрыто ${hidden} · всего вкладок: ${tabs} · ${tags}`;
+  } else if (tabs > 0) {
+    row.classList.add('is-empty');
+    out.textContent = `скрыто 0 · вкладок: ${tabs} · найдены: ${tags}`;
+  } else {
+    row.classList.add('is-empty');
+    out.textContent = 'скрыто 0 · вкладок в разметке не найдено';
+  }
+}
+
+// Отчёт приходит отдельным событием из страницы: если его нет пару секунд,
+// значит скрипт на странице не выполнен — это другой диагноз, чем «пусто».
+function runDiag() {
+  for (const row of Object.values(ui.diagRows)) {
+    if (!row) continue;
+    row.classList.remove('is-ok', 'is-empty', 'is-dead');
+    row.querySelector('[data-diag-out]').textContent = 'проверка…';
+  }
+  diagSeen.clear();
+  run('diag_chats');
+  window.clearTimeout(diagTimer);
+  diagDeadline = Date.now() + 2600;
+  diagTimer = window.setTimeout(() => {
+    for (const [service, row] of Object.entries(ui.diagRows)) {
+      if (!row || diagSeen.has(service)) continue;
+      row.classList.add('is-dead');
+      row.querySelector('[data-diag-out]').textContent = 'скрипт на странице не ответил';
+    }
+  }, 2600);
 }

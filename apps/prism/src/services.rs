@@ -125,94 +125,85 @@ pub const CHATS_ONLY_JS: &str = r###"
   if (window.__prismChatsOnlyInstalled) return;
   window.__prismChatsOnlyInstalled = true;
 
-  // Слова в подписях навигации. Отдельным словом, чтобы не задеть «Chat with
-  // Archive bot» и подобные имена переписок.
-  const WORDS = [
-    'статус', 'статусы', 'обновления', 'сообщество', 'сообщества', 'канал',
-    'каналы', 'звонки', 'звонок', 'архив', 'контакты', 'настройки', 'премиум',
-    'bots', 'bot store', 'участники',
-    'status', 'statuses', 'updates', 'communities', 'community', 'channels',
-    'channel', 'calls', 'call', 'archive', 'contacts', 'settings', 'premium',
-    'members', 'story', 'stories',
+  // ---------------- правила ----------------
+
+  // Вкладка чатов — единственное, что в навигации обязано остаться.
+  const CHATS_RE = /^(chats?|all|all chats|unread|favorites|chat list|чаты|все|все чаты|непрочитанные|избранное|переписки)$/i;
+
+  // Запасной чёрный список: для групп, где вкладка чатов не нашлась (тогда
+  // инвертировать правило не от чего).
+  const BLOCK_RE = new RegExp(
+    '(^|[^a-zа-я])(' + [
+      'статус', 'статусы', 'обновления', 'сообщество', 'сообщества', 'канал', 'каналы',
+      'звонки', 'звонок', 'архив', 'контакты', 'настройки', 'премиум', 'участники',
+      'bot', 'bots', 'status', 'statuses', 'updates', 'communities', 'community',
+      'channels', 'channel', 'calls', 'call', 'archive', 'archived', 'contacts',
+      'settings', 'premium', 'members', 'story', 'stories', 'stars',
+    ].join('|') + ')($|[^a-zа-я])',
+    'i',
+  );
+
+  // Префиксы навигационных иконок. `comment` тут нет намеренно: этой иконкой
+  // WhatsApp помечает и вкладку чатов.
+  const ICONS = ['status', 'updates', 'community', 'communities', 'channel', 'channels',
+    'call', 'phon', 'stori', 'settings', 'contact', 'archive', 'premium', 'star', 'bots', 'users'];
+
+  // Группы навигации: лента вкладок WhatsApp (`data-tab`) и явные навигационные
+  // контейнеры (Telegram Web A, `role=tablist`).
+  const GROUPS = [
+    '[role="tablist"]',
+    '[role="navigation"]',
+    'nav',
+    '[aria-label*="navigation" i]',
+    '[class*="sidebar-toolbar" i]',
   ];
-  const WORD_RE = new RegExp('(^|[^a-zа-я])(' + WORDS.join('|') + ')($|[^a-zа-я])', 'i');
+  const GROUP_ITEMS = ':scope > div, :scope > button, :scope > a, :scope > [role="button"], :scope > [role="tab"]';
 
-  // Иконки навигации: префиксные совпадения, только внутри навигации.
-  // `comment` сюда намеренно не включён: такой иконкой WhatsApp помечает и
-  // вкладку чатов, а у иконки-без-подписи не было бы шанса спастись по KEEP.
-  const ICONS = [
-    'status', 'updates', 'community', 'communities', 'channels',
-    'channel', 'call', 'phon', 'stori', 'settings', 'contact', 'archive',
-    'premium', 'star', 'bots',
-  ];
+  // Список чатов и лента сообщений — запретная зона: их не трогаем ни при
+  // каком правиле.
+  // Чат может называться «Настройки», «Archive bot» или «Call of Duty», и скан
+  // по левой панели WhatsApp (это #side вместе со списком) вырезал бы его.
+  const CHAT_AREA = ['#pane-side', '#pane-list', '[aria-label="Chat list" i]', '[role="grid"]',
+    '[role="log"]', '.chat-list', '[class*="chat-list" i]', '[class*="message-list" i]',
+    '[class*="messages" i]'];
 
-  // Кандидаты в навигацию: элементы, которые НЕ могут быть перепиской.
-  // `data-tab` носит лента WhatsApp и вкладки Telegram; остальные селекторы —
-  // читаемые классы Telegram Web A и контейнеры навигации WhatsApp.
-  const NAV_ITEM = [
-    '[data-tab]',
-    'nav [role="button"]',
-    'nav button',
-    '[role="navigation"] [role="button"]',
-    '[aria-label="Main navigation"] [role="button"]',
-    '[class*="sidebar-toolbar" i] button',
-    '[class*="sidebar-item" i]',
-  ].join(',');
-
-  // А это список чатов и лента сообщений: их не трогаем ни при каких условиях.
-  // Именно здесь живёт главная ловушка — чат может называться «Настройки»,
-  // «Archive bot» или «Call of Duty», и naive-скан по #side (левая панель
-  // WhatsApp целиком) вырезал бы его из переписок.
-  const CHAT_AREA = [
-    '#pane-side',
-    '#pane-list',
-    '[aria-label="Chat list" i]',
-    '[role="grid"]',
-    '[role="log"]',
-    '.chat-list',
-    '[class*="chat-list" i]',
-    '[class*="message-list" i]',
-    '[class*="messages" i]',
-  ].join(',');
-
-  const KEEP = /^(chats?|чаты|переписки|all chats|все чаты|unread|непрочитанные|favorites|избранное)$/i;
+  // Селекторы, не зависящие от языка интерфейса: у Telegram имена классов и id
+  // читаемые (сторис, вкладки панели).
+  const STATIC = ['[class*="stories" i]', '[data-story-menu]', '[aria-label*="story" i]',
+    '[aria-label*="stories" i]', '[aria-label*="стори" i]', '[aria-label*="истори" i]',
+    '#tab-contacts', '#tab-settings', '#tab-premium', '#tab-stars', '#tab-members',
+    '#tab-botstore', '#tab-archive', '#tab-archived', '[data-tab="contacts"]',
+    '[data-tab="settings"]', '[data-tab="archive"]', '[data-tab="premium"]'];
 
   let enabled = true;
   const hidden = [];
+  const seenGroups = [];
 
-  const text = (node) => {
-    const raw = [node.getAttribute('aria-label'), node.getAttribute('title'), node.textContent]
-      .filter(Boolean)
-      .join(' ');
-    return raw.replace(/\s+/g, ' ').trim().slice(0, 120);
+  // Подпись ищем широко: у свёрнутой ленты WhatsApp в самой кнопке текста нет,
+  // доступное имя лежит во вложенном span с aria-label.
+  const label = (node) => {
+    const parts = [node.getAttribute('aria-label'), node.getAttribute('title')];
+    for (const child of node.querySelectorAll('[aria-label], [title]')) {
+      parts.push(child.getAttribute('aria-label'), child.getAttribute('title'));
+    }
+    parts.push(node.textContent);
+    return parts.filter(Boolean).join(' ').replace(/\s+/g, ' ').trim().slice(0, 140);
   };
 
   const iconHit = (node) => {
-    const icons = node.querySelectorAll('[data-icon]');
-    for (const icon of icons) {
+    for (const icon of node.querySelectorAll('[data-icon]')) {
       const name = (icon.getAttribute('data-icon') || '').toLowerCase();
       if (ICONS.some((part) => name.startsWith(part))) return true;
     }
     return false;
   };
 
-  const blocked = (node) => {
-    // Строка списка чатов или лента сообщений — не навигация, как бы она ни
-    // называлась.
-    if (node.closest(CHAT_AREA)) return false;
-    const label = text(node);
-    if (!label || KEEP.test(label.trim())) return false;
-    return WORD_RE.test(label) || iconHit(node);
-  };
-
-  // Строка навигации может быть обёрнута в [data-tab] или в list-item: режем
-  // внешний контейнер, чтобы не остался пустой отступ.
-  const rowOf = (item) => {
-    const row = item.closest('[data-tab]') || item.parentElement;
-    return row && row !== document.body ? row : item;
+  const inChatArea = (node) => {
+    try { return !!node.closest(CHAT_AREA.join(',')); } catch (e) { return false; }
   };
 
   const hide = (node) => {
+    if (!node || node.nodeType !== 1) return;
     if (node.style.getPropertyValue('display') === 'none') return;
     node.setAttribute('data-prism-hidden', '1');
     node.style.setProperty('display', 'none', 'important');
@@ -225,78 +216,137 @@ pub const CHATS_ONLY_JS: &str = r###"
       node.style.removeProperty('display');
       node.removeAttribute('data-prism-hidden');
     }
+    seenGroups.length = 0;
+  };
+
+  // Обёртка строки навигации: режем её, а не внутреннюю кнопку, иначе остаётся
+  // пустой отступ, по которому всё равно можно промахнуться кликом.
+  const rowOf = (item) => {
+    const row = item.closest('[data-tab]') || item;
+    return row && row !== document.body ? row : item;
+  };
+
+  const collectGroups = () => {
+    const groups = [];
+    // 1. Соседи по родителю, помеченные data-tab: так выглядит лента вкладок.
+    const byParent = new Map();
+    for (const node of document.querySelectorAll('[data-tab]')) {
+      if (inChatArea(node)) continue;
+      const parent = node.parentElement;
+      if (!parent) continue;
+      if (!byParent.has(parent)) byParent.set(parent, []);
+      byParent.get(parent).push(node);
+    }
+    for (const items of byParent.values()) if (items.length > 1) groups.push(items);
+
+    // 2. Явные навигационные контейнеры.
+    for (const root of document.querySelectorAll(GROUPS.join(','))) {
+      if (inChatArea(root)) continue;
+      const items = Array.from(root.querySelectorAll(GROUP_ITEMS)).filter((item) => {
+        // Берём только верхний уровень вложенности кнопок.
+        return item.matches('[role="button"], [role="tab"], button, a') || !!item.querySelector('[role="button"], [role="tab"], button, a');
+      });
+      if (items.length > 1) groups.push(items);
+    }
+    return groups;
   };
 
   const scan = () => {
-    if (!enabled) return;
-    const seen = new Set();
+    if (!enabled) return 0;
+    seenGroups.length = 0;
+
     for (const selector of STATIC) {
-      document.querySelectorAll(selector).forEach((node) => {
-        if (node.closest(CHAT_AREA)) return;
-        const row = rowOf(node);
-        if (seen.has(row)) return;
-        seen.add(row);
-        hide(row);
-      });
+      try {
+        for (const node of document.querySelectorAll(selector)) {
+          if (!inChatArea(node)) hide(rowOf(node));
+        }
+      } catch (e) { /* неизвестный селектор на этой версии разметки — пропускаем */ }
     }
-    document.querySelectorAll(NAV_ITEM).forEach((item) => {
-      if (!blocked(item)) return;
-      const row = rowOf(item);
-      if (seen.has(row) || row.closest(CHAT_AREA)) return;
-      seen.add(row);
-      hide(row);
-    });
+
+    for (const items of collectGroups()) {
+      const named = items.map((item) => ({ item, row: rowOf(item), text: label(item.row) }));
+      const chats = named.filter((entry) => CHATS_RE.test(entry.text));
+
+      // Инверсия: если в группе есть вкладка чатов, оставляем только её — любое
+      // новое отделение (каналы, статусы, AI, что придумают дальше) исчезнет
+      // само, без ожидания обновления правил.
+      if (chats.length > 0) {
+        for (const entry of named) {
+          if (!CHATS_RE.test(entry.text)) { hide(entry.row); seenGroups.push(entry.text || '·'); }
+        }
+      } else {
+        for (const entry of named) {
+          if (BLOCK_RE.test(entry.text) || iconHit(entry.row)) {
+            hide(entry.row);
+            seenGroups.push(entry.text || '·');
+          }
+        }
+      }
+    }
+    return hidden.length;
   };
 
-  // Клик по скрытому элементу всё равно возможен из горячих клавиш страницы или
-  // из меню, которое появилось позже: глушим в фазе захвата.
-  document.addEventListener(
-    'click',
-    (event) => {
-      if (!enabled) return;
-      let node = event.target;
-      for (let depth = 0; node && node !== document.body && depth < 6; depth += 1) {
-        if (node.getAttribute && node.getAttribute('data-prism-hidden') === '1') {
-          event.preventDefault();
-          event.stopPropagation();
-          return;
-        }
-        node = node.parentElement;
-      }
-      if (node && node.closest && node.closest('[data-prism-hidden="1"]')) {
+  // Клик по скрытому элементу всё же возможен: меню, которое отрисовалось позже,
+  // или горячая клавиша страницы. Глушим в фазе захвата.
+  document.addEventListener('click', (event) => {
+    if (!enabled) return;
+    let node = event.target;
+    for (let depth = 0; node && node !== document.body && depth < 8; depth += 1) {
+      if (node.getAttribute && node.getAttribute('data-prism-hidden') === '1') {
         event.preventDefault();
         event.stopPropagation();
+        return;
       }
-    },
-    true,
-  );
+      node = node.parentElement;
+    }
+  }, true);
 
-  // SPA перерисовывает навигацию на каждый чих: пересканируем на кадре, а не на
-  // каждой мутации, иначе наблюдатель съест тот самый бюджет быстродействия.
   let queued = false;
   const schedule = () => {
-    if (queued || !enabled) return;
+    if (queued) return;
     queued = true;
-    requestAnimationFrame(() => {
-      queued = false;
-      scan();
-    });
+    requestAnimationFrame(() => { queued = false; scan(); });
   };
 
   const start = () => {
     scan();
-    new MutationObserver(schedule).observe(document.documentElement, {
-      childList: true,
-      subtree: true,
-    });
+    new MutationObserver(schedule).observe(document.documentElement, { childList: true, subtree: true });
+    // Пересборка по завершении загрузки: тяжёлые вкладки дорисовываются после
+    // DOMContentLoaded, а наблюдатель ловит не всё (атрибуты он не видит).
+    window.addEventListener('load', schedule);
+  };
+
+  const report = () => {
+    const items = [];
+    for (const node of document.querySelectorAll('[data-tab], [role="tab"]')) {
+      if (inChatArea(node)) continue;
+      const text = label(node);
+      if (!text) continue;
+      items.push(text.slice(0, 40) + (node.getAttribute('data-prism-hidden') === '1' ? '·x' : ''));
+      if (items.length >= 14) break;
+    }
+    const payload = {
+      hidden: hidden.length,
+      groups: seenGroups.slice(0, 10).join('|'),
+      items: items.join('|'),
+      nav: document.querySelectorAll('[role="tablist"], nav, [role="navigation"]').length,
+      tabs: document.querySelectorAll('[data-tab]').length,
+    };
+    // Обратный канал в Rust: команд удалённая страница вызвать не может (ACL),
+    // а навигацию мы перехватываем в on_navigation — она же и есть ответ.
+    const query = Object.entries(payload)
+      .map(([key, value]) => encodeURIComponent(key) + '=' + encodeURIComponent(String(value)))
+      .join('&');
+    try { window.location.assign('https://prism.report/?' + query); } catch (e) {}
+    return payload;
   };
 
   window.__prismChatsOnly = (flag) => {
     enabled = flag !== false;
-    if (!enabled) restore();
-    else schedule();
+    if (!enabled) restore(); else schedule();
     return enabled;
   };
+  window.__prismChatsOnlyReport = report;
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', start, { once: true });
@@ -305,6 +355,45 @@ pub const CHATS_ONLY_JS: &str = r###"
   }
 })();
 "###;
+
+/// Хост-маркер для отчёта режима «только чаты». Удалённая страница не может
+/// вызвать команду (ACL её блокирует), но может начать навигацию — её ловит
+/// `on_navigation`, и это обратный канал без сети: переход отменяется.
+pub const REPORT_HOST: &str = "prism.report";
+
+/// Ответ страницы о том, что увидел скрипт «только чаты».
+#[derive(Debug, Clone, Serialize)]
+pub struct ChatsDiag {
+    pub service: String,
+    pub hidden: u32,
+    pub groups: String,
+    pub items: String,
+    pub nav: u32,
+    pub tabs: u32,
+}
+
+/// Разбирает отчёт из query-строки `https://prism.report/?...`.
+pub fn parse_chats_diag(service: &str, url: &tauri::Url) -> ChatsDiag {
+    let mut diag = ChatsDiag {
+        service: service.to_string(),
+        hidden: 0,
+        groups: String::new(),
+        items: String::new(),
+        nav: 0,
+        tabs: 0,
+    };
+    for (key, value) in url.query_pairs() {
+        match key.as_ref() {
+            "hidden" => diag.hidden = value.parse().unwrap_or(0),
+            "groups" => diag.groups = value.to_string(),
+            "items" => diag.items = value.to_string(),
+            "nav" => diag.nav = value.parse().unwrap_or(0),
+            "tabs" => diag.tabs = value.parse().unwrap_or(0),
+            _ => {}
+        }
+    }
+    diag
+}
 
 /// Команда включения/выключения режима для уже загруженной страницы.
 pub fn chats_only_sync(enabled: bool) -> String {

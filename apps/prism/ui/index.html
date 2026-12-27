@@ -115,7 +115,7 @@
           </div>
 
           <div class="sidebar__footer">
-            <span class="version">Prism 1.0</span>
+            <span class="version" id="version">Prism</span>
           </div>
         </nav>
 
@@ -250,6 +250,22 @@
               </div>
 
               <p class="settings__note" id="settings-note">Найденные браузеры обновляются при каждом открытии настроек.</p>
+
+              <div class="settings__diag">
+                <div class="settings__diag-head">
+                  <div class="field__copy">
+                    <span class="field__title">Что видит Prism на страницах</span>
+                    <span class="field__hint">Счётчик скрытых элементов — проверка того, что режим «только чаты» действительно работает на текущей версии разметки</span>
+                  </div>
+                  <button class="pill" id="btn-diag">Проверить</button>
+                </div>
+                <div class="diag__row" data-diag="whatsapp">
+                  <b>WhatsApp</b><span data-diag-out>нет данных</span>
+                </div>
+                <div class="diag__row" data-diag="telegram">
+                  <b>Telegram</b><span data-diag-out>нет данных</span>
+                </div>
+              </div>
               <footer class="settings__footer">
                 <button class="pill pill--primary" id="btn-settings-done">Готово</button>
               </footer>

@@ -197,6 +197,9 @@ pub struct StateView {
     pub settings: Settings,
     pub hotkey_conflicts: Vec<String>,
     pub browser_error: Option<String>,
+    /// Версия сборки: по ней видно, какой именно Prism установлен. Без неё
+    /// «ничего не поменялось» невозможно отличить от «не тот билд».
+    pub version: &'static str,
 }
 
 /// Текущее состояние приложения — читается при загрузке UI.
@@ -206,6 +209,7 @@ pub fn get_state(state: State<'_, AppState>) -> StateView {
     StateView {
         hotkey_conflicts: settings.hotkey_conflicts.clone(),
         browser_error: settings.browser_error.clone(),
+        version: env!("CARGO_PKG_VERSION"),
         settings,
     }
 }
@@ -552,5 +556,28 @@ pub fn set_chats_only(
             },
         },
     );
+    Ok(())
+}
+
+/// Просит страницы мессенджеров отчитаться о режиме «только чаты».
+///
+/// Ответ приходит не возвращаемым значением (eval не отдаёт результат), а
+/// навигацией на служебный хост, которую перехватывает `on_navigation` и
+/// превращает в событие `prism:diag`. Если события нет — значит скрипт на
+/// странице не выполнился, и это уже диагностика самой инъекции.
+#[tauri::command]
+pub fn diag_chats(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    let window = main_window(&app)?;
+    let enabled = state.read().chats_only;
+    let sync = services::chats_only_sync(enabled);
+    for webview in window.webviews() {
+        if !is_service_webview(webview.label()) {
+            continue;
+        }
+        // Сначала сверяем флаг (страница могла быть перезагружена), потом просим
+        // отчёт — иначе счётчик скрытых элементов будет вчерашним.
+        let _ = webview.eval(&sync);
+        let _ = webview.eval("window.__prismChatsOnlyReport && window.__prismChatsOnlyReport();");
+    }
     Ok(())
 }

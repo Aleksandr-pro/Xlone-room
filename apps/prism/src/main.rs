@@ -71,6 +71,7 @@ fn main() {
             commands::close_viewer,
             commands::close_viewers,
             commands::set_chats_only,
+            commands::diag_chats,
             commands::welcome_done,
             commands::switch_service,
             commands::set_mini,
@@ -159,6 +160,7 @@ fn context() -> tauri::Context {
         "close_viewer",
         "close_viewers",
         "set_chats_only",
+        "diag_chats",
         "welcome_done",
         "switch_service",
         "set_mini",
@@ -356,6 +358,8 @@ fn create_service_webviews(window: &Window, data_dir: &Path, app: &AppHandle) {
         let nav_hosts = allowed_hosts.clone();
         let link_app = app.clone();
         let nav_app = app.clone();
+        let diag_service = service.id.to_string();
+        let diag_window = window.clone();
 
         // Стартуем локальной тёмной страницей, а не сайтом. Два тяжёлых SPA,
         // загружающиеся до появления окна, — главная причина долгого старта;
@@ -406,6 +410,14 @@ fn create_service_webviews(window: &Window, data_dir: &Path, app: &AppHandle) {
             })
             .on_navigation(move |url| {
                 let host = url.host_str().unwrap_or("");
+                // Отчёт режима «только чаты». Скрипт не может вызвать команду из
+                // чужого домена (ACL), поэтому отвечает навигацией на служебный
+                // хост: мы читаем параметры и отменяем переход, сеть не трогая.
+                if host == services::REPORT_HOST {
+                    let diag = services::parse_chats_diag(&diag_service, url);
+                    let _ = diag_window.emit("prism:diag", diag);
+                    return false;
+                }
                 // Служебная страница приложения (blank.html) — не ссылка.
                 if host == "localhost" || host.ends_with(".localhost") {
                     return true;
