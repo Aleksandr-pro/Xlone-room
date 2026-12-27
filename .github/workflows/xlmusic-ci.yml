@@ -148,6 +148,13 @@ jobs:
           cp "$APK_SRC" XLMusic.apk
           ls -lh XLMusic.apk
           echo "APK size: $(du -h XLMusic.apk | cut -f1)"
+          # Проверяем, что внутри APK есть и интерфейс, и Rust-ядро для каждого ABI.
+          unzip -l XLMusic.apk > /tmp/apk.txt
+          grep -q "assets/public/index.html" /tmp/apk.txt || { echo "::error::в APK нет assets/public/index.html"; exit 1; }
+          for ABI in arm64-v8a armeabi-v7a x86_64; do
+            grep -q "lib/$ABI/libxlmusic_core.so" /tmp/apk.txt || { echo "::error::в APK нет lib/$ABI/libxlmusic_core.so"; exit 1; }
+          done
+          grep -E "assets/public/index.html|lib/.*libxlmusic_core.so" /tmp/apk.txt
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
