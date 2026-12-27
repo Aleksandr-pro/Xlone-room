@@ -15,9 +15,9 @@ import java.util.concurrent.Executors
 import java.util.zip.GZIPInputStream
 
 /**
- * Открытый поиск треков: Audius (полные треки), Internet Archive (публичное
- * аудио), iTunes (превью 30 c). Запросы идут из нативной части, поэтому CORS
- * не мешает, а в WebView попадает уже нормализованный JSON.
+ * Поиск и воспроизведение через SeFon — единственный каталог приложения.
+ * Запросы идут из нативной части, поэтому CORS не мешает, а в WebView попадает
+ * уже нормализованный JSON. Ссылка на файл проверяется запросом до запуска.
  */
 object Net {
 
@@ -36,8 +36,7 @@ object Net {
         }
     }
 
-    /** Токен Яндекс Музыки из настроек (если пользователь его ввёл). */
-private const val USER_AGENT = "XLMusic/1.0 (Android; Rust core)"
+    private const val USER_AGENT = "XLMusic/1.0 (Android; Rust core)"
 
     @Volatile
     private var audiusHost: String? = null
@@ -522,6 +521,273 @@ private fun xmlTag(xml: String, tag: String): String {
      */
     private const val BROWSER_UA =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    /**
+     * Кэш прямых ссылок. Ссылки SeFon живут часами, поэтому
+     * повторное включение трека и предзагрузка не ходят в сеть второй раз.
+     */
+    private data class CachedStream(val url: String, val preview: Boolean, val at: Long)
+
+    private val streamCache = java.util.concurrent.ConcurrentHashMap<String, CachedStream>()
+
+    private fun cachedStream(key: String): CachedStream? {
+        val hit = streamCache[key] ?: return null
+        if (System.currentTimeMillis() - hit.at > 10 * 60_000L) {
+            streamCache.remove(key)
+            return null
+        }
+        return hit
+    }
+
+    /**
+     * Проверка пачки треков сразу: каждый разрешается и проверяется, ссылка
+     * кладётся в кэш. Интерфейс убирает из выдачи то, что не подтвердилось,
+     * поэтому в списке остаётся только то, что действительно играет.
+     */
+    fun verifyBatch(tracksJson: String, limit: Int): String {
+        val items = ArrayList<JSONObject>()
+        try {
+            val array = JSONArray(tracksJson)
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val source = item.optString("source", "")
+                if (source != "sefon") continue
+                items.add(item)
+                if (items.size >= limit.coerceIn(1, 24)) break
+            }
+        } catch (t: Throwable) {
+            return JSONObject().put("ok", false).put("error", t.message ?: "bad batch").toString()
+        }
+        if (items.isEmpty()) return JSONObject().put("ok", true).put("rows", JSONArray()).toString()
+        val executor = Executors.newFixedThreadPool(4)
+        val rows = JSONArray()
+        try {
+            val tasks = items.map { item ->
+                Callable {
+                    val startedAt = System.currentTimeMillis()
+                    val response = try {
+                        JSONObject(resolveStream(item.toString()))
+                    } catch (t: Throwable) {
+                        JSONObject().put("ok", false).put("error", t.message ?: "ошибка")
+                    }
+                    JSONObject()
+                        .put("id", item.optString("id"))
+                        .put("source", item.optString("source"))
+                        .put("ok", response.optBoolean("ok", false))
+                        .put("ms", System.currentTimeMillis() - startedAt)
+                        .put("error", response.optString("error", "").take(160))
+                }
+            }
+            val futures = executor.invokeAll(tasks, 40, java.util.concurrent.TimeUnit.SECONDS)
+            for (future in futures) {
+                val row = try {
+                    if (future.isCancelled) null else future.get()
+                } catch (t: Throwable) {
+                    null
+                }
+                if (row != null) rows.put(row)
+            }
+        } finally {
+            executor.shutdownNow()
+        }
+        return JSONObject().put("ok", true).put("rows", rows).toString()
+    }
+
+    /**
+     * Самопроверка воспроизведения на устройстве: берём реальную выдачу по
+     * запросу и прогоняем каждый трек через полное разрешение со проверкой.
+     * Отчёт показывает, сколько треков действительно играют и почему нет
+     * остальные — это единственный способ увидеть правду с мобильной сети.
+     */
+    fun auditPlayback(query: String, limit: Int): String {
+        val trimmed = query.ifBlank { "music" }
+        val found = ArrayList<JSONObject>()
+        val sourceErrors = JSONArray()
+        for (id in listOf("sefon")) {
+            try {
+                found.addAll(runSource(id, trimmed, JSONObject()))
+            } catch (t: Throwable) {
+                sourceErrors.put(JSONObject().put("id", id).put("error", t.message ?: "нет ответа"))
+            }
+        }
+        val sample = found.take(limit.coerceIn(1, 24))
+        val rows = JSONArray()
+        var playable = 0
+        for (item in sample) {
+            val startedAt = System.currentTimeMillis()
+            val response = try {
+                JSONObject(resolveStream(item.toString()))
+            } catch (t: Throwable) {
+                JSONObject().put("ok", false).put("error", t.message ?: "ошибка")
+            }
+            val ok = response.optBoolean("ok", false)
+            if (ok) playable += 1
+            rows.put(
+                JSONObject()
+                    .put("id", item.optString("id"))
+                    .put("source", item.optString("source"))
+                    .put("title", item.optString("title"))
+                    .put("artist", item.optString("artist"))
+                    .put("ok", ok)
+                    .put("ms", System.currentTimeMillis() - startedAt)
+                    .put("alts", response.optJSONArray("alts")?.length() ?: 0)
+                    .put("url", if (ok) response.optString("url", "").take(96) else "")
+                    .put("error", response.optString("error", "").take(180))
+            )
+        }
+        return JSONObject()
+            .put("ok", true)
+            .put("query", trimmed)
+            .put("found", found.size)
+            .put("checked", sample.size)
+            .put("playable", playable)
+            .put("rows", rows)
+            .put("sources", sourceErrors)
+            .toString()
+    }
+
+    // ------------------------------------------------ проверка и кандидаты
+
+    /** Ссылка на поток вместе с заголовками, которые нужны именно ей. */
+    private data class Candidate(
+        val url: String,
+        val headers: Map<String, String>,
+        val note: String,
+    )
+
+    private fun readHead(stream: java.io.InputStream, limit: Int): ByteArray {
+        val buffer = ByteArray(limit)
+        var filled = 0
+        while (filled < limit) {
+            val read = stream.read(buffer, filled, limit - filled)
+            if (read <= 0) break
+            filled += read
+        }
+        return if (filled == limit) buffer else buffer.copyOf(filled)
+    }
+
+    /** Сколько всего байт в файле: из Content-Range, иначе из Content-Length. */
+    private fun totalBytes(connection: HttpURLConnection): Long {
+        val range = connection.getHeaderField("Content-Range") ?: ""
+        val tail = range.substringAfter('/', "")
+        if (tail.isNotEmpty() && tail != "*") {
+            val parsed = tail.trim().toLongOrNull()
+            if (parsed != null) return parsed
+        }
+        return try {
+            connection.contentLengthLong
+        } catch (t: Throwable) {
+            -1L
+        }
+    }
+
+    /**
+     * Главная страховка «играет всё, что видно»: ссылка проверяется настоящим
+     * запросом до того, как её получит плеер. Для HLS читаем плейлист и
+     * убеждаемся, что в нём есть сегменты (мастер-плейлист раскрываем), для
+     * mp3/m4a — что отдаётся звук и файл не обрезан.
+     */
+    private fun verifyStream(url: String, headers: Map<String, String> = emptyMap(), depth: Int = 0): Boolean {
+        // Одна повторная попытка: мигающий мобильный интернет не должен
+        // превращать годный трек в «не играет».
+        if (verifyOnce(url, headers, depth)) return true
+        try {
+            Thread.sleep(250L)
+        } catch (t: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
+        return verifyOnce(url, headers, depth)
+    }
+
+    private fun verifyOnce(url: String, headers: Map<String, String>, depth: Int): Boolean {
+        val connection = try {
+            URL(url).openConnection() as HttpURLConnection
+        } catch (t: Throwable) {
+            return false
+        }
+        connection.connectTimeout = 7_000
+        connection.readTimeout = 9_000
+        connection.instanceFollowRedirects = true
+        connection.setRequestProperty("User-Agent", BROWSER_UA)
+        connection.setRequestProperty("Accept", "*/*")
+        // Без gzip: тело читаем частично, а распаковка обрезанного архива врёт.
+        connection.setRequestProperty("Accept-Encoding", "identity")
+        headers.forEach { (key, value) -> connection.setRequestProperty(key, value) }
+        connection.setRequestProperty("Range", "bytes=0-65535")
+        try {
+            if (connection.responseCode !in 200..299) return false
+            val type = (connection.contentType ?: "").lowercase()
+            val head = connection.inputStream.use { readHead(it, 65_536) }
+            val text = String(head, Charsets.UTF_8)
+            val playlist = text.contains("#EXTM3U") || type.contains("mpegurl")
+            if (playlist) {
+                // Плейлист годится, если в нём есть описания сегментов или
+                // варианты качества; пустой список — не поток.
+                if (text.contains("#EXTINF") || text.contains("#EXT-X-TARGETDURATION")) return true
+                if (depth > 0) return false
+                val variant = Regex("#EXT-X-STREAM-INF[^\\n]*\\n\\s*([^\\n#]+)").find(text)
+                    ?.groupValues?.get(1)?.trim() ?: return false
+                val next = try {
+                    java.net.URI(url).resolve(variant).toString()
+                } catch (t: Throwable) {
+                    return false
+                }
+                return verifyOnce(next, headers, depth + 1)
+            }
+            val audioish = type.isEmpty() || type.contains("audio") || type.contains("octet-stream") ||
+                type.contains("mpeg") || type.contains("mp4") || type.contains("flac") ||
+                type.contains("ogg") || type.contains("opus")
+            if (!audioish) return false
+            if (head.isEmpty()) return false
+            val total = totalBytes(connection)
+            // Полный трек короче 300 КБ не бывает; такой ответ — заглушка или превью.
+            if (total in 1..299_999) return false
+            val first = head[0].toInt() and 0xFF
+            return first == 0x49 || first == 0xFF || text.contains("ftyp") || text.contains("OggS") || text.contains("fLaC")
+        } catch (t: Throwable) {
+            return false
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    /**
+     * Все ссылки со страницы трека SeFon: сначала закодированные в карточке
+     * (data-key + data-url), затем прямые пути, если разметку упростили.
+     * Файлы с «prev» в пути — это 30-секундные обрезки, их не берём никогда.
+     */
+    private fun sefonCandidates(pagePath: String): List<Candidate> {
+        if (pagePath.isEmpty()) return emptyList()
+        val pageUrl = if (pagePath.startsWith("http")) pagePath else "https://sefon.pro$pagePath"
+        val html = sefonGet(pageUrl, "")
+        val out = LinkedHashMap<String, Candidate>()
+        fun add(rawUrl: String) {
+            val full = when {
+                rawUrl.startsWith("//") -> "https:$rawUrl"
+                rawUrl.startsWith("/") -> "https://sefon.pro$rawUrl"
+                else -> rawUrl
+            }
+            if (!full.startsWith("http")) return
+            if (full.contains("/prev/")) return
+            out[full] = Candidate(full, mapOf("Referer" to "https://sefon.pro/", "Accept" to "*/*"), "sefon")
+        }
+        val anchors = Regex("<a[^>]*url_protected[^>]*>").findAll(html).map { it.value }.toList()
+        val ordered = anchors.filter { it.contains("download", true) } + anchors.filter { !it.contains("download", true) }
+        for (anchor in ordered) {
+            val key = Regex("data-key=[\"']([^\"']+)").find(anchor)?.groupValues?.get(1) ?: continue
+            val raw = (
+                Regex("data-url=[\"']([^\"']+)[\"']").find(anchor)
+                    ?: Regex("href=[\"'](#[^\"']+)[\"']").find(anchor)
+                )?.groupValues?.get(1) ?: continue
+            val decoded = sefonDecode(raw, key)
+            if (decoded.isNotEmpty()) add(decoded)
+        }
+        Regex("href=\"(/api/mp3_download/[^\"]+)\"").findAll(html).take(2).forEach { add(it.groupValues[1]) }
+        Regex("property=\"og:audio\"\\s+content=\"([^\"]+)\"").find(html)?.let { add(it.groupValues[1]) }
+        Regex("(https?://[a-z0-9.-]*sefon\\.pro/download/[^\"'\\s<>]+)").findAll(html).take(2).forEach { add(it.groupValues[1]) }
+        return out.values.toList()
+    }
+
+    /** Полный набор «браузерных» заголовков: дешёвый признак, а фильтры любят его проверять. */
     private fun sefonHeaders(query: String): Map<String, String> = mapOf(
         "User-Agent" to BROWSER_UA,
         "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
@@ -713,8 +979,8 @@ private fun xmlTag(xml: String, tag: String): String {
                 if (out.size >= 3) return out
             }
         }
-        // Второй проход по чистому названию без исполнителя: на SeFon карточки
-        // часто названы «Исполнитель — Название» одной строкой.
+        // Второй проход без сверки по исполнителю: на SeFon карточки часто
+        // названы «Исполнитель — Название» одной строкой.
         for (query in queries) {
             val found = try {
                 sefonSearch(query)
