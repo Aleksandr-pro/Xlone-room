@@ -29,13 +29,16 @@ use std::time::{Duration, Instant};
 
 use app_state::AppState;
 use services::{HotkeyUpdate, LoadUpdate, TitleUpdate, SERVICES};
-use tauri::utils::config::{WindowEffect, WindowEffectsConfig};
+// WindowEffect определяется в tauri-utils (не в подмодуле config), а
+// WindowEffectsConfig — в config: пути импорта различаются.
+use tauri::utils::config::WindowEffectsConfig;
+use tauri::utils::WindowEffect;
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Theme, WebviewBuilder, WebviewUrl,
     Window, WindowBuilder, WindowEvent,
 };
-use tauri_plugin_global_shortcut::{Shortcut, ShortcutState};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 /// Заголовок окна — виден в предпросмотре Alt+Tab.
 const WINDOW_TITLE: &str = "Prism — WhatsApp и Telegram в одном окне";
@@ -91,6 +94,12 @@ fn main() {
 
             tray::setup(&handle)?;
 
+            // Клавиши регистрируем сами и по одной: отказ занятой комбинации не
+            // должен мешать запуску, а пользователю показываем, что именно не
+            // работает.
+            let conflicts = register_hotkeys(&handle);
+            state.set_hotkey_conflicts(conflicts);
+
             // Окно показываем в последнюю очередь — без белой вспышки и без
             // промежуточных размеров при восстановлении геометрии.
             let _ = window.show();
@@ -138,55 +147,54 @@ fn context() -> tauri::Context {
 
 // ----------------------- Горячие клавиши -----------------------
 
+/// Таблица клавиш: (акселератор для API, действие, человекочитаемая подсказка).
+/// Единственный источник правды: отсюда строятся идентификаторы для диспатча,
+/// здесь же берутся имена для сообщения о занятых комбинациях, а UI показывает
+/// эти же комбинации в подсказках командной палитры.
+const HOTKEYS: &[(&str, &str, &str)] = &[
+    ("CmdOrControl+K", "palette", "Ctrl+K"),
+    ("CmdOrControl+1", "whatsapp", "Ctrl+1"),
+    ("CmdOrControl+2", "telegram", "Ctrl+2"),
+    ("CmdOrControl+B", "mini", "Ctrl+B"),
+    ("CmdOrControl+Shift+P", "top", "Ctrl+Shift+P"),
+    ("CmdOrControl+R", "reload", "Ctrl+R"),
+    ("CmdOrControl+Shift+R", "reset", "Ctrl+Shift+R"),
+    ("CmdOrControl+Q", "quit", "Ctrl+Q"),
+];
+
 fn shortcut_id(accelerator: &str) -> u32 {
     Shortcut::from_str(accelerator)
         .expect("корректная горячая клавиша")
         .id()
 }
 
+/// Таблица `id -> действие`: `id` считается самим `global-hotkey`
+/// (`(modifiers << 16) | key`), поэтому сопоставление точное.
+fn hotkey_table() -> Vec<(u32, &'static str)> {
+    HOTKEYS
+        .iter()
+        .map(|&(accelerator, action, _)| (shortcut_id(accelerator), action))
+        .collect()
+}
+
+/// Строит плагин, но **не** регистрирует клавиши.
+///
+/// Это принципиально: если передать акселераторы через
+/// `Builder::with_shortcuts`, регистрация произойдёт в `setup` самого плагина,
+/// который инициализируется до закрытия `setup` приложения. `RegisterHotKey`
+/// отказывает, когда комбинацию уже держит другая программа (Ctrl+1/Ctrl+R —
+/// очень частые занятия), и ошибка плагина превращается в ошибку запуска:
+/// приложение просто не стартовало бы. Поэтому регистрируем сами и по одной
+/// клавише — см. [`register_hotkeys`].
 fn global_shortcuts() -> impl tauri::plugin::Plugin<tauri::Wry> {
-    let id_palette = shortcut_id("CmdOrControl+K");
-    let id_whatsapp = shortcut_id("CmdOrControl+1");
-    let id_telegram = shortcut_id("CmdOrControl+2");
-    let id_mini = shortcut_id("CmdOrControl+B");
-    let id_top = shortcut_id("CmdOrControl+Shift+P");
-    let id_reload = shortcut_id("CmdOrControl+R");
-    let id_reset = shortcut_id("CmdOrControl+Shift+R");
-    let id_quit = shortcut_id("CmdOrControl+Q");
+    let table = hotkey_table();
 
     tauri_plugin_global_shortcut::Builder::new()
-        .with_shortcuts(vec![
-            "CmdOrControl+K",
-            "CmdOrControl+1",
-            "CmdOrControl+2",
-            "CmdOrControl+B",
-            "CmdOrControl+Shift+P",
-            "CmdOrControl+R",
-            "CmdOrControl+Shift+R",
-            "CmdOrControl+Q",
-        ])
-        .expect("горячие клавиши Prism корректны")
         .with_handler(move |app, shortcut, event| {
             if event.state != ShortcutState::Pressed {
                 return;
             }
-            let action = if shortcut.id() == id_palette {
-                "palette"
-            } else if shortcut.id() == id_whatsapp {
-                "whatsapp"
-            } else if shortcut.id() == id_telegram {
-                "telegram"
-            } else if shortcut.id() == id_mini {
-                "mini"
-            } else if shortcut.id() == id_top {
-                "top"
-            } else if shortcut.id() == id_reload {
-                "reload"
-            } else if shortcut.id() == id_reset {
-                "reset"
-            } else if shortcut.id() == id_quit {
-                "quit"
-            } else {
+            let Some((_, action)) = table.iter().find(|(id, _)| *id == shortcut.id()) else {
                 return;
             };
 
@@ -208,6 +216,21 @@ fn global_shortcuts() -> impl tauri::plugin::Plugin<tauri::Wry> {
         .build()
 }
 
+/// Регистрирует клавиши по одной, возвращая те, которые не удалось занять.
+///
+/// Вызывается из `setup`, то есть с главной нити — именно там живёт
+/// `GlobalHotKeyManager`.
+fn register_hotkeys(app: &AppHandle) -> Vec<String> {
+    let mut conflicts = Vec::new();
+    for &(accelerator, _, label) in HOTKEYS {
+        if let Err(error) = app.global_shortcut().register(accelerator) {
+            eprintln!("[prism] {label} не зарегистрирована: {error}");
+            conflicts.push(label.to_string());
+        }
+    }
+    conflicts
+}
+
 // ------------------------- Окно и webview -------------------------
 
 /// Собирает главное окно из сохранённых настроек.
@@ -215,9 +238,10 @@ fn global_shortcuts() -> impl tauri::plugin::Plugin<tauri::Wry> {
 /// Окно без системных рамок (`decorations(false)`): рамку рисуем сами, поэтому
 /// шапка целиком отдана стеклу. `acrylic` даёт настоящее размытие фона на
 /// Windows 10/11, а интерфейс стилизован так, чтобы работать и без него.
-fn build_main_window(app: &AppHandle, settings: &settings::Settings) -> Result<Window, String> {
-    let width = f64::from(settings.window.width.max(MIN_WIDTH as u32));
-    let height = f64::from(settings.window.height.max(MIN_HEIGHT as u32));
+fn build_main_window(app: &AppHandle, saved: &settings::Settings) -> Result<Window, String> {
+    let bounds = &saved.window;
+    let width = f64::from(bounds.width.max(MIN_WIDTH as u32));
+    let height = f64::from(bounds.height.max(MIN_HEIGHT as u32));
 
     let builder = WindowBuilder::new(app, commands::MAIN_WINDOW)
         .title(WINDOW_TITLE)
@@ -231,8 +255,7 @@ fn build_main_window(app: &AppHandle, settings: &settings::Settings) -> Result<W
         .transparent(false)
         .shadow(true)
         .theme(Some(Theme::Dark))
-        .drag_and_drop(false)
-        .always_on_top(settings.always_on_top)
+        .always_on_top(saved.always_on_top)
         // Пока webview не созданы, показывать окно смысла нет.
         .visible(false)
         .focused(true)
@@ -241,10 +264,12 @@ fn build_main_window(app: &AppHandle, settings: &settings::Settings) -> Result<W
             ..Default::default()
         });
 
-    let builder = if settings.window.maximized {
+    let builder = if bounds.maximized {
         builder.maximized(true)
-    } else if settings.window.positioned {
-        builder.position(f64::from(settings.window.x), f64::from(settings.window.y))
+    } else if bounds.positioned {
+        // Позицию восстанавливаем только если пользователь реально двигал окно,
+        // иначе стартуем с центра.
+        builder.position(f64::from(bounds.x), f64::from(bounds.y))
     } else {
         builder.center()
     };
@@ -290,6 +315,10 @@ fn create_service_webviews(window: &Window, data_dir: &Path) {
         )
         .data_directory(data_dir.to_path_buf())
         .user_agent(service.user_agent)
+        // Без этого Windows перехватывает брос файла окном, и HTML5 drag&drop
+        // в страницах не срабатывает: фотографии и документы нельзя перетащить
+        // прямо в чат.
+        .disable_drag_drop_handler()
         .on_page_load(move |_webview, payload| {
             let loading = matches!(payload.event(), PageLoadEvent::Started);
             let _ = load_window.emit(

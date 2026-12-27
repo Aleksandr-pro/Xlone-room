@@ -54,6 +54,10 @@ pub struct Settings {
     pub welcome_seen: bool,
     #[serde(default)]
     pub window: WindowBounds,
+    /// Горячие клавиши, которые не удалось занять (комбинация принадлежит другой
+    /// программе). Не сохраняется: это результат текущего запуска, а не настройка.
+    #[serde(skip, default)]
+    pub hotkey_conflicts: Vec<String>,
 }
 
 impl Default for Settings {
@@ -64,6 +68,7 @@ impl Default for Settings {
             always_on_top: false,
             welcome_seen: false,
             window: WindowBounds::default(),
+            hotkey_conflicts: Vec::new(),
         }
     }
 }

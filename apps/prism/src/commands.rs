@@ -8,9 +8,10 @@ use crate::app_state::AppState;
 use crate::layout;
 use crate::services::{self, BoolUpdate, ServiceUpdate, StatusUpdate};
 use crate::settings::Settings;
+use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, Window};
 
-/// Label главного окна — должен совпадать с `app.windows[0].label`.
+/// Label главного окна — он же label webview интерфейса (см. `create_ui_webview`).
 pub const MAIN_WINDOW: &str = "main";
 
 /// Возвращает главное окно.
@@ -28,8 +29,8 @@ pub fn main_window(app: &AppHandle) -> Result<Window, String> {
 /// True, если label принадлежит одному из сервисов.
 ///
 /// Нужно, чтобы операции «спрятать всё лишнее» не задевали webview самого
-/// интерфейса: окно создаётся конфигурацией вместе с webview «main», и он
-/// должен оставаться видимым всегда.
+/// интерфейса: он создаётся с label, равным label окна («main»), и обязан
+/// оставаться видимым всегда — иначе на экране осталось бы пустое окно.
 pub fn is_service_webview(label: &str) -> bool {
     services::by_id(label).is_some()
 }
@@ -81,10 +82,27 @@ pub fn activate_service(app: &AppHandle, state: &AppState, service_id: &str) -> 
 
 // ---------------- Команды, доступные из интерфейса ----------------
 
-/// Текущее состояние приложения (настройки) — читается при загрузке UI.
+/// Ответ команды `get_state`.
+///
+/// Настройки лежат в файле, а `hotkey_conflicts` — диагноз текущего запуска,
+/// поэтому в `Settings` он помечен `serde(skip)` и на диск не попадает. Здесь
+/// поля объединяются в один плоский объект: интерфейс читает всё из одного
+/// вызова (`settings.active_service`, `settings.hotkey_conflicts`, …).
+#[derive(Serialize)]
+pub struct StateView {
+    #[serde(flatten)]
+    pub settings: Settings,
+    pub hotkey_conflicts: Vec<String>,
+}
+
+/// Текущее состояние приложения — читается при загрузке UI.
 #[tauri::command]
-pub fn get_state(state: State<'_, AppState>) -> Settings {
-    state.read()
+pub fn get_state(state: State<'_, AppState>) -> StateView {
+    let settings = state.read();
+    StateView {
+        hotkey_conflicts: settings.hotkey_conflicts.clone(),
+        settings,
+    }
 }
 
 /// Завершает первое знакомство: запоминает флаг и показывает мессенджеры.

@@ -103,6 +103,14 @@ async function init() {
     showWelcome();
   }
   render();
+  reportHotkeyConflicts(settings.hotkey_conflicts);
+}
+
+// Клавиша может принадлежать другой программе — тогда глобальный шорткат не
+// работает, но всё остальное (локальные клавиши, палитра, кнопки) остаётся.
+function reportHotkeyConflicts(conflicts) {
+  if (!Array.isArray(conflicts) || conflicts.length === 0) return;
+  setStatus(`Занято другой программой: ${conflicts.join(', ')}`);
 }
 
 function bindControls() {

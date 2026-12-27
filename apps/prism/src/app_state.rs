@@ -53,6 +53,15 @@ impl AppState {
         self.save();
     }
 
+    /// Запоминает клавиши, которые не удалось зарегистрировать.
+    ///
+    /// На диск не пишем: это диагноз текущего запуска, а не настройка — на
+    /// другом компьютере или после закрытия чужой программы клавиши освободятся.
+    pub fn set_hotkey_conflicts(&self, conflicts: Vec<String>) {
+        let mut settings = self.inner.settings.lock().unwrap();
+        settings.hotkey_conflicts = conflicts;
+    }
+
     pub fn save(&self) {
         let settings = self.inner.settings.lock().unwrap().clone();
         if let Err(error) = settings.save(&self.inner.settings_path) {
