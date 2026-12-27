@@ -5,6 +5,6 @@ fn main() {
     if windows && msvc {
         let manifest = std::env::var("CARGO_MANIFEST_DIR").unwrap();
         let definition = std::path::Path::new(&manifest).join("xlone_shell.def");
-        println!("cargo:rustc-link-arg=/DEF:{}", definition.display());
+        println!("cargo:rustc-cdylib-link-arg=/DEF:{}", definition.display());
     }
 }
