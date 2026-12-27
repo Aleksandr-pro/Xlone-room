@@ -132,8 +132,11 @@ jobs:
           status=$?
           tail -40 /tmp/gradle.log
           if [ $status -ne 0 ]; then
-            grep -E "^e: |^w: .*(error)|error:|FAILURE:|What went wrong|Caused by|Execution failed" /tmp/gradle.log | head -30 | while IFS= read -r line; do
+            grep -E "^e: |error:|FAILURE:|Execution failed" /tmp/gradle.log | head -20 | while IFS= read -r line; do
               echo "::error::GRADLE ${line//$'\n'/ }"
+            done
+            sed -n '/What went wrong/,+14p' /tmp/gradle.log | tr '\n' ' ' | cut -c1-900 | while IFS= read -r line; do
+              echo "::error::DETAIL ${line}"
             done
             exit $status
           fi
