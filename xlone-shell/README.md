@@ -25,23 +25,28 @@ The DLL exports `DllRegisterServer`, `DllUnregisterServer`,
 under `HKCU\Software\Classes`; it does not intentionally require a machine-wide
 registration. A standard way to invoke those exports is the matching
 architecture's `regsvr32` (its own host/elevation checks can differ by Windows
-configuration):
+configuration). When calling it from PowerShell, wait for the process explicitly:
+`regsvr32.exe` is a GUI-subsystem program, so a bare PowerShell call can return
+before registration finishes and leave `$LASTEXITCODE` unset.
 
 ```powershell
-regsvr32 /s .\target\release\xlone_shell.dll
+$dll = (Resolve-Path .\target\release\xlone_shell.dll).Path
+$reg = Start-Process -FilePath "$env:SystemRoot\System32\regsvr32.exe" -ArgumentList "/s `"$dll`"" -Wait -NoNewWindow -PassThru
+if ($reg.ExitCode -ne 0) { throw "regsvr32 failed with exit code $($reg.ExitCode)" }
 ```
 
 To remove the per-user registration:
 
 ```powershell
-regsvr32 /u /s .\target\release\xlone_shell.dll
+$reg = Start-Process -FilePath "$env:SystemRoot\System32\regsvr32.exe" -ArgumentList "/u /s `"$dll`"" -Wait -NoNewWindow -PassThru
+if ($reg.ExitCode -ne 0) { throw "regsvr32 failed with exit code $($reg.ExitCode)" }
 ```
 
-Windows CI also loads the release DLL and invokes `DllRegisterServer` and
-`DllUnregisterServer` directly, so the exported registration path is tested
-independently of the `regsvr32` host. Restart Explorer after registration or
-unregistration if Explorer does not
-pick up the new handlers immediately.
+Windows CI loads the release DLL and invokes `DllRegisterServer` and
+`DllUnregisterServer` directly, checks the registered DLL path, and also runs
+64-bit `regsvr32` registration and unregistration through `cmd` so the host
+waits for the process. Restart Explorer after registration or unregistration if
+Explorer does not pick up the new handlers immediately.
 
 ## Explorer commands
 
