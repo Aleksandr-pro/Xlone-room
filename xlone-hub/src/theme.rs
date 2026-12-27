@@ -10,7 +10,29 @@ pub fn background() -> Color32 {
 }
 
 pub fn panel_fill() -> Color32 {
-    Color32::from_rgba_unmultiplied(23, 27, 41, 235)
+    Color32::from_rgba_unmultiplied(25, 29, 45, 196)
+}
+
+/// Translucent liquid-glass fill. The alpha is animated with the panel so
+/// opening feels like a sheet of glass rather than a sudden window switch.
+pub fn liquid_glass_fill(opacity: f32) -> Color32 {
+    let opacity = opacity.clamp(0.0, 1.0);
+    Color32::from_rgba_unmultiplied(
+        31,
+        36,
+        55,
+        (205.0 * opacity).round() as u8,
+    )
+}
+
+pub fn liquid_glass_border(opacity: f32) -> Color32 {
+    let opacity = opacity.clamp(0.0, 1.0);
+    Color32::from_rgba_unmultiplied(
+        164,
+        177,
+        255,
+        (115.0 * opacity).round() as u8,
+    )
 }
 
 pub fn border_color() -> Color32 {

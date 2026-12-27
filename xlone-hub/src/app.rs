@@ -67,10 +67,16 @@ pub struct HubApp {
     pub(crate) show_new_folder: bool,
     pub(crate) show_settings: bool,
     pub(crate) notice: Option<Notice>,
+    /// 0 = closed, 1 = fully open. Driven by egui's animation clock.
+    pub(crate) panel_animation: f32,
 }
 
 impl HubApp {
     pub fn new() -> Self {
+        Self::new_with_create_area(false)
+    }
+
+    pub fn new_with_create_area(create_area: bool) -> Self {
         let root = default_root();
         let root_input = root.display().to_string();
         let manager = FolderManager::new(root);
@@ -86,8 +92,17 @@ impl HubApp {
             show_new_folder: false,
             show_settings: false,
             notice: None,
+            panel_animation: 0.0,
         };
+        if let Err(error) = platform::register_desktop_context_menu() {
+            app.notice = Some(Notice::error(format!(
+                "Не удалось зарегистрировать правый клик: {error}"
+            )));
+        }
         app.refresh();
+        if create_area {
+            app.open_new_folder_dialog();
+        }
         app
     }
 
@@ -137,6 +152,7 @@ impl HubApp {
         self.selected_path = Some(folder.path.clone());
         self.rename_input = folder.name.clone();
         self.view = View::Folder;
+        self.panel_animation = 0.0;
         self.notice = None;
     }
 
@@ -144,6 +160,7 @@ impl HubApp {
         self.view = View::Desktop;
         self.selected_path = None;
         self.rename_input.clear();
+        self.panel_animation = 0.0;
         self.notice = None;
     }
 
@@ -193,12 +210,13 @@ impl HubApp {
             Ok(entry) => {
                 self.new_folder_name.clear();
                 self.show_new_folder = false;
-                self.selected_path = None;
-                self.rename_input.clear();
-                self.view = View::Desktop;
+                self.selected_path = Some(entry.path.clone());
+                self.rename_input = entry.name.clone();
+                self.view = View::Folder;
+                self.panel_animation = 0.0;
                 if self.refresh() {
                     self.notice = Some(Notice::success(format!(
-                        "Папка «{}» создана. Откройте её, чтобы добавить до 16 объектов.",
+                        "Область «{}» создана. Добавьте в неё программы.",
                         entry.name
                     )));
                 }

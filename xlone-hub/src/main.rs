@@ -9,6 +9,10 @@ use app::HubApp;
 use eframe::egui;
 
 fn main() -> eframe::Result<()> {
+    // The Windows Desktop context menu starts the same overlay with an
+    // internal argument. The user only right-clicks; no terminal is needed.
+    let create_area = std::env::args().any(|argument| argument == "--create-area");
+
     // This is a desktop widget, not a separate catalog window: a borderless,
     // transparent, always-on-top overlay with a draggable header.
     let options = eframe::NativeOptions {
@@ -30,7 +34,7 @@ fn main() -> eframe::Result<()> {
         options,
         Box::new(|creation_context| {
             fonts::install(&creation_context.egui_ctx);
-            Box::new(HubApp::new())
+            Box::new(HubApp::new_with_create_area(create_area))
         }),
     )
 }

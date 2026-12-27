@@ -11,6 +11,11 @@ const ITEM_TILE_WIDTH: f32 = 112.0;
 impl eframe::App for HubApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         theme::apply_style(ctx);
+        self.panel_animation = ctx.animate_bool_with_time(
+            egui::Id::new("xlone_desktop_panel_open"),
+            matches!(self.view, View::Folder),
+            0.32,
+        );
 
         egui::CentralPanel::default()
             .frame(
@@ -81,6 +86,24 @@ impl HubApp {
     }
 
     fn render_desktop(&mut self, ui: &mut egui::Ui) {
+        // The background response sits behind the cards and provides a
+        // right-click menu without blocking their normal left-click behavior.
+        let background = ui.interact_bg(Sense::click());
+        background.context_menu(|ui| {
+            if ui.button("Новая область").clicked() {
+                self.open_new_folder_dialog();
+                ui.close_menu();
+            }
+            if ui.button("Настройки").clicked() {
+                self.open_settings();
+                ui.close_menu();
+            }
+            if ui.button("Закрыть панель").clicked() {
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                ui.close_menu();
+            }
+        });
+
         ui.horizontal(|ui| {
             ui.label(
                 RichText::new("Рабочий стол")
@@ -143,6 +166,12 @@ impl HubApp {
             egui::vec2(FOLDER_CARD_SIZE, FOLDER_CARD_SIZE),
             Sense::click(),
         );
+        response.context_menu(|ui| {
+            if ui.button("Открыть область").clicked() {
+                self.select_folder(&card.folder);
+                ui.close_menu();
+            }
+        });
 
         // Allocate the card itself so its width and height stay equal even
         // when a folder name is long.
@@ -255,6 +284,19 @@ impl HubApp {
     }
 
     fn render_folder(&mut self, ui: &mut egui::Ui) {
+        let eased = 1.0 - (1.0 - self.panel_animation.clamp(0.0, 1.0)).powi(3);
+        egui::Frame::none()
+            .fill(theme::liquid_glass_fill(eased))
+            .stroke(Stroke::new(1.0, theme::liquid_glass_border(eased)))
+            .rounding(18.0 + 14.0 * eased)
+            .inner_margin(12.0 + 12.0 * (1.0 - eased))
+            .show(ui, |ui| {
+                ui.set_opacity(eased);
+                self.render_folder_content(ui);
+            });
+    }
+
+    fn render_folder_content(&mut self, ui: &mut egui::Ui) {
         let Some(card) = self.selected_card().cloned() else {
             self.back_to_desktop();
             return;
