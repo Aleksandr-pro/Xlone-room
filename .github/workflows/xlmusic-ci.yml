@@ -83,8 +83,11 @@ jobs:
           export AR_x86_64_linux_android="$TOOLCHAIN/llvm-ar"
           for TARGET in aarch64-linux-android armv7-linux-androideabi x86_64-linux-android; do
             echo "::group::cargo build $TARGET"
-            if ! cargo build --release --target "$TARGET" 2>&1 | tee "/tmp/abi-$TARGET.log"; then
-              grep -E "^error|^  -->|panicked|undefined reference|cannot find" "/tmp/abi-$TARGET.log" | head -30 | while IFS= read -r line; do
+            if cargo build --release --target "$TARGET" > "/tmp/abi-$TARGET.log" 2>&1; then
+              tail -2 "/tmp/abi-$TARGET.log"
+            else
+              tail -80 "/tmp/abi-$TARGET.log"
+              grep -E "^error|error\[|^  -->|panicked|undefined reference|cannot find" "/tmp/abi-$TARGET.log" | head -30 | while IFS= read -r line; do
                 echo "::error::ABI ${TARGET}: ${line//$'\n'/ }"
               done
               exit 1

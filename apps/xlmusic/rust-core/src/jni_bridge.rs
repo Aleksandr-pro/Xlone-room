@@ -31,7 +31,7 @@ pub extern "system" fn Java_com_xloneroom_xlmusic_RustCore_nativeDispatch<'local
 
 #[no_mangle]
 pub extern "system" fn Java_com_xloneroom_xlmusic_RustCore_nativeVersion<'local>(
-    mut env: JNIEnv<'local>,
+    env: JNIEnv<'local>,
     _class: JClass<'local>,
 ) -> jstring {
     match env.new_string(crate::VERSION) {
