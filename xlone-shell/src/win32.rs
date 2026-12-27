@@ -957,53 +957,98 @@ pub fn arrange_desktop() -> Result<(), String> {
     arrange_folder(&desktop)
 }
 
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{fs, time::{SystemTime, UNIX_EPOCH}};
+    use std::{
+        fs,
+        path::{Path, PathBuf},
+        time::{SystemTime, UNIX_EPOCH},
+    };
+
+    struct Fixture {
+        directory: PathBuf,
+        source: PathBuf,
+        destination: PathBuf,
+    }
+
+    impl Fixture {
+        fn new() -> Self {
+            let unique = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let directory = std::env::temp_dir().join(format!(
+                "xlone-native-shortcut-{}-{unique}",
+                std::process::id()
+            ));
+            fs::create_dir_all(&directory).unwrap();
+            let source = directory.join("source.txt");
+            let destination = directory.join("shortcut.lnk");
+            fs::write(&source, b"original").unwrap();
+            create_shortcut(&source, &destination).unwrap();
+            Self {
+                directory,
+                source,
+                destination,
+            }
+        }
+    }
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.directory);
+        }
+    }
+
+    unsafe fn load_link(source: &Path) -> (ComPtr, ComPtr) {
+        let mut raw_link: *mut c_void = ptr::null_mut();
+        let hr = CoCreateInstance(
+            &CLSID_ShellLink,
+            ptr::null_mut(),
+            CLSCTX_INPROC_SERVER,
+            &IID_IShellLinkW,
+            &mut raw_link,
+        );
+        assert!(succeeded(hr) && !raw_link.is_null(), "shell link creation failed: {hr:08X}");
+        let link = ComPtr::from_raw(raw_link);
+        let mut raw_persist: *mut c_void = ptr::null_mut();
+        let hr = query_interface(link.as_ptr(), &IID_IPersistFile, &mut raw_persist);
+        assert!(succeeded(hr) && !raw_persist.is_null());
+        let persist = ComPtr::from_raw(raw_persist);
+        let source_wide = wide_from_path(source);
+        let hr = com_call!(
+            persist.as_ptr(),
+            5,
+            unsafe extern "system" fn(*mut c_void, PCWSTR, u32) -> HRESULT,
+            source_wide.as_ptr(),
+            0
+        );
+        assert!(succeeded(hr), "loading shortcut failed: {hr:08X}");
+        (link, persist)
+    }
 
     #[test]
-    fn native_shortcut_round_trip_preserves_target() {
-        let unique = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let directory = std::env::temp_dir().join(format!(
-            "xlone-native-shortcut-{}-{unique}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&directory).unwrap();
-        let source = directory.join("source.txt");
-        let destination = directory.join("shortcut.lnk");
-        fs::write(&source, b"original").unwrap();
-        create_shortcut(&source, &destination).unwrap();
-        assert!(destination.is_file());
-        assert_eq!(fs::read(&source).unwrap(), b"original");
+    fn native_shortcut_file_is_created() {
+        let fixture = Fixture::new();
+        assert!(fixture.destination.is_file());
+        assert_eq!(fs::read(&fixture.source).unwrap(), b"original");
+    }
 
+    #[test]
+    fn native_shortcut_loads() {
+        let fixture = Fixture::new();
         unsafe {
-            let mut raw_link: *mut c_void = ptr::null_mut();
-            let hr = CoCreateInstance(
-                &CLSID_ShellLink,
-                ptr::null_mut(),
-                CLSCTX_INPROC_SERVER,
-                &IID_IShellLinkW,
-                &mut raw_link,
-            );
-            assert!(succeeded(hr) && !raw_link.is_null(), "shell link creation failed: {hr:08X}");
-            let link = ComPtr::from_raw(raw_link);
-            let mut raw_persist: *mut c_void = ptr::null_mut();
-            let hr = query_interface(link.as_ptr(), &IID_IPersistFile, &mut raw_persist);
-            assert!(succeeded(hr) && !raw_persist.is_null());
-            let persist = ComPtr::from_raw(raw_persist);
-            let source_wide = wide_from_path(&source);
-            let hr = com_call!(
-                persist.as_ptr(),
-                5,
-                unsafe extern "system" fn(*mut c_void, PCWSTR, u32) -> HRESULT,
-                source_wide.as_ptr(),
-                0
-            );
-            assert!(succeeded(hr), "loading shortcut failed: {hr:08X}");
+            let (_link, _persist) = load_link(&fixture.source);
+        }
+    }
+
+    #[test]
+    fn native_shortcut_target_round_trip() {
+        let fixture = Fixture::new();
+        unsafe {
+            let (link, _persist) = load_link(&fixture.source);
             let mut buffer = vec![0u16; 32_768];
             let hr = com_call!(
                 link.as_ptr(),
@@ -1022,8 +1067,11 @@ mod tests {
             );
             assert!(succeeded(hr), "reading shortcut target failed: {hr:08X}");
             let loaded = path_from_wide(buffer.as_ptr()).unwrap();
-            assert!(paths_equal(&loaded, &source), "loaded {loaded:?} instead of {source:?}");
+            assert!(
+                paths_equal(&loaded, &fixture.source),
+                "loaded {loaded:?} instead of {:?}",
+                fixture.source
+            );
         }
-        let _ = fs::remove_dir_all(directory);
     }
 }

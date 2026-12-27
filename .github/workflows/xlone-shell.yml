@@ -31,8 +31,14 @@ jobs:
       - name: Run folder model tests
         run: cargo test folder::tests
 
-      - name: Run native shortcut smoke test
-        run: cargo test win32::tests::native_shortcut_round_trip_preserves_target -- --exact --nocapture
+      - name: Run native shortcut creation smoke test
+        run: cargo test win32::tests::native_shortcut_file_is_created -- --exact --nocapture
+
+      - name: Run native shortcut loading smoke test
+        run: cargo test win32::tests::native_shortcut_loads -- --exact --nocapture
+
+      - name: Run native shortcut target smoke test
+        run: cargo test win32::tests::native_shortcut_target_round_trip -- --exact --nocapture
 
       - name: Run context-menu smoke test
         run: cargo test com::tests::context_menu_preserves_positive_count_and_verbs -- --exact --nocapture
