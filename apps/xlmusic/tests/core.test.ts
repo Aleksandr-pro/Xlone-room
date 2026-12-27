@@ -320,7 +320,7 @@ describe('каталоги по ключу и диагностика', () => {
     expect([...searchSources()].sort()).toEqual(['sefon', 'soundcloud']);
 
     (window as any).AndroidBridge = { callAsync: () => undefined };
-    expect(searchSources()).toEqual(['soundcloud', 'sefon']);
+    expect(searchSources()).toEqual(['sefon', 'soundcloud']);
     // выбор пользователя уважается, если источник активен
     expect(searchSources(['sefon'])).toEqual(['sefon']);
     delete (window as any).AndroidBridge;
@@ -348,7 +348,7 @@ describe('каталоги по ключу и диагностика', () => {
   it('превью-источники не попадают в поиск ни при каком выборе', () => {
     localStorage.clear();
     (window as any).AndroidBridge = { callAsync: () => undefined };
-    expect(searchSources(['vk', 'spotify', 'yandex', 'itunes', 'deezer'])).toEqual(['soundcloud', 'sefon']);
+    expect(searchSources(['vk', 'spotify', 'yandex', 'itunes', 'deezer'])).toEqual(['sefon', 'soundcloud']);
     delete (window as any).AndroidBridge;
     localStorage.clear();
   });
@@ -503,7 +503,7 @@ describe('резервная копия библиотеки', () => {
 
 describe('источники полных треков', () => {
   it('SoundCloud и SeFon подключены как полные и без ключей', () => {
-    for (const id of ['soundcloud', 'sefon']) {
+    for (const id of ['sefon', 'soundcloud']) {
       const meta = SEARCH_SOURCES.find((item) => item.id === id);
       expect(meta, `источник ${id}`).toBeTruthy();
       expect(meta?.full).toBe(true);

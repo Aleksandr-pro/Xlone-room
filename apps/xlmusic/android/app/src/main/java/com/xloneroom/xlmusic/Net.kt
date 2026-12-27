@@ -27,6 +27,13 @@ object Net {
 
     fun attach(context: Context) {
         appContext = context.applicationContext
+        // Куки-сессия: SeFon (за фильтром) и SoundCloud ожидают, что клиент их
+        // сохраняет и возвращает, как браузер.
+        if (java.net.CookieHandler.getDefault() == null) {
+            java.net.CookieHandler.setDefault(
+                java.net.CookieManager().apply { setCookiePolicy(java.net.CookiePolicy.ACCEPT_ORIGINAL_SERVER) }
+            )
+        }
         // client_id SoundCloud тянется из нескольких мегабайт JS: лучше один раз
         // прогреть его в фоне на старте, чем ждать в первом поиске.
         Thread {
@@ -505,9 +512,6 @@ private fun xmlTag(xml: String, tag: String): String {
     private var scClientAt: Long = 0L
 
     /** SeFon за Cloudflare: если сеть получила отказ, 10 минут не дёргаем его. */
-    @Volatile
-    private var sefonBlockedUntil: Long = 0L
-
     /**
      * Кэш прямых ссылок. Ссылки SoundCloud и SeFon живут часами, поэтому
      * повторное включение трека и предзагрузка не ходят в сеть второй раз.
@@ -523,12 +527,6 @@ private fun xmlTag(xml: String, tag: String): String {
             return null
         }
         return hit
-    }
-
-    private fun sefonAvailable(): Boolean = System.currentTimeMillis() > sefonBlockedUntil
-
-    private fun sefonBlock() {
-        sefonBlockedUntil = System.currentTimeMillis() + 10 * 60_000L
     }
 
     private fun soundcloudClientId(): String {
@@ -645,59 +643,125 @@ private fun xmlTag(xml: String, tag: String): String {
         return resolved.optString("url", "")
     }
 
-    private val SEFON_HEADERS = mapOf(
+    /** Полный набор «браузерных» заголовков: дешёвый признак, а фильтры любят его проверять. */
+    private fun sefonHeaders(query: String): Map<String, String> = mapOf(
         "User-Agent" to BROWSER_UA,
-        "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language" to "ru,en;q=0.9",
-        "Referer" to "https://sefon.pro/",
+        "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+        "Accept-Language" to "ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7",
+        "Referer" to if (query.isEmpty()) "https://sefon.pro/" else "https://sefon.pro/search/?q=" + URLEncoder.encode(query, "UTF-8"),
+        "sec-ch-ua" to "\"Chromium\";v=\"131\", \"Not_A Brand\";v=\"24\"",
+        "sec-ch-ua-mobile" to "?1",
+        "sec-ch-ua-platform" to "\"Android\"",
+        "sec-fetch-dest" to "document",
+        "sec-fetch-mode" to "navigate",
+        "sec-fetch-site" to "same-origin",
+        "Upgrade-Insecure-Requests" to "1",
+        "Priority" to "u=0, i",
     )
 
-    private fun sefonSearch(query: String): List<JSONObject> {
-        if (query.isBlank() || !sefonAvailable()) return emptyList()
-        val html = try {
-            fetch(
-                "https://sefon.pro/search/?q=" + URLEncoder.encode(query, "UTF-8"),
-                SEFON_HEADERS,
-            )
-        } catch (t: Throwable) {
-            sefonBlock()
-            return emptyList()
+    /**
+     * Запрос к SeFon с повторами. Одиночный сбой (таймаут, 429, 403 от фильтра)
+     * раньше выключал источник на десять минут — теперь пробуем трижды с паузой
+     * и сдаёмся только после этого, отдавая наверх текст ошибки.
+     */
+    private fun sefonGet(url: String, query: String): String {
+        var lastError: Throwable? = null
+        for (attempt in 0 until 3) {
+            try {
+                return fetch(url, sefonHeaders(query))
+            } catch (t: Throwable) {
+                lastError = t
+                if (attempt < 2) {
+                    try {
+                        Thread.sleep(400L + attempt * 500L)
+                    } catch (ignored: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                    }
+                }
+            }
         }
-        val marks = Regex("<div class=\"mp3\"\\s+data-mp3_id=\"(\\d+)\"\\s*>").findAll(html).toList()
-        if (marks.isEmpty()) return emptyList()
+        throw IllegalStateException("sefon: " + (lastError?.message ?: "нет ответа"))
+    }
+
+    private fun sefonSearch(query: String): List<JSONObject> {
+        if (query.isBlank()) return emptyList()
+        val html = sefonGet(
+            "https://sefon.pro/search/?q=" + URLEncoder.encode(query, "UTF-8"),
+            query,
+        )
+        val items = sefonCards(html)
+        // Страница пришла, но разметку не узнали: наверх уходит текст ошибки,
+        // чтобы это было видно в диагностике, а не выглядело как «пусто».
+        if (items.isEmpty() && html.length > 2_000) {
+            throw IllegalStateException("sefon: страница получена, карточек не найдено (${html.length} байт)")
+        }
+        return items
+    }
+
+    /** Разбор карточек: два независимых способа, чтобы классы разметки не решали всё. */
+    private fun sefonCards(html: String): List<JSONObject> {
         val items = ArrayList<JSONObject>()
-        for (index in marks.indices) {
-            if (items.size >= 20) break
-            val start = marks[index].range.last
-            val end = if (index + 1 < marks.size) marks[index + 1].range.first else minOf(html.length, start + 12_000)
-            if (end <= start) continue
-            val block = html.substring(start, end)
-            val songHtml = Regex("<div class=\"song_name\">(.*?)</div>", RegexOption.DOT_MATCHES_ALL)
-                .find(block)?.groupValues?.get(1) ?: continue
-            val href = Regex("href=\"([^\"]+)\"").find(songHtml)?.groupValues?.get(1) ?: continue
-            if (!href.startsWith("/mp3/")) continue
-            val title = sefonText(songHtml)
+        val marks = Regex("data-mp3_id=\"(\\d+)\"").findAll(html).toList()
+        if (marks.isNotEmpty()) {
+            for (index in marks.indices) {
+                if (items.size >= 20) break
+                val start = marks[index].range.first
+                val end = if (index + 1 < marks.size) marks[index + 1].range.first else minOf(html.length, start + 9_000)
+                if (end <= start) continue
+                sefonCard(marks[index].groupValues[1], html.substring(start, end))?.let { items.add(it) }
+            }
+            if (items.isNotEmpty()) return items
+        }
+        // Запасной путь: ссылки на страницы треков с подписью внутри ссылки.
+        val links = Regex("href=\"(/mp3/[^\"]+)\"[^>]*>(.*?)</a>", RegexOption.DOT_MATCHES_ALL)
+            .findAll(html).take(20).toList()
+        for (link in links) {
+            val href = link.groupValues[1]
+            val title = sefonText(link.groupValues[2])
             if (title.isEmpty()) continue
-            val artist = Regex("<div class=\"artist_name\">(.*?)</div>", RegexOption.DOT_MATCHES_ALL)
-                .find(block)?.let { sefonText(it.groupValues[1]) } ?: ""
-            val clock = Regex("<span class=\"value\">\\s*([0-9:]+)\\s*</span>").find(block)?.groupValues?.get(1) ?: ""
-            val art = Regex("(?:data-src|src)=\"((?:https?:)?//[^\"]+\\.(?:jpe?g|png|webp)[^\"]*)\"")
-                .find(block)?.groupValues?.get(1) ?: ""
+            val id = Regex("/mp3/(\\d+)").find(href)?.groupValues?.get(1) ?: href.hashCode().toString()
             items.add(
                 JSONObject()
-                    .put("id", "sefon-" + marks[index].groupValues[1])
+                    .put("id", "sefon-$id")
                     .put("source", "sefon")
                     .put("sourceId", href)
                     .put("title", title)
-                    .put("artist", artist)
+                    .put("artist", "")
                     .put("album", "")
-                    .put("durationMs", clockMs(clock))
-                    .put("artworkUrl", if (art.startsWith("//")) "https:$art" else art)
+                    .put("durationMs", 0L)
+                    .put("artworkUrl", "")
                     .put("streamUrl", "")
                     .put("preview", false)
             )
         }
         return items
+    }
+
+    private fun sefonCard(id: String, block: String): JSONObject? {
+        val songHtml = Regex("<div class=\"song_name\">(.*?)</div>", RegexOption.DOT_MATCHES_ALL)
+            .find(block)?.groupValues?.get(1)
+        val href = (songHtml?.let { Regex("href=\"(/mp3/[^\"]+)\"").find(it)?.groupValues?.get(1) })
+            ?: Regex("href=\"(/mp3/[^\"]+)\"").find(block)?.groupValues?.get(1)
+            ?: return null
+        if (!href.startsWith("/mp3/")) return null
+        val title = songHtml?.let { sefonText(it) } ?: return null
+        if (title.isEmpty()) return null
+        val artist = Regex("<div class=\"artist_name\">(.*?)</div>", RegexOption.DOT_MATCHES_ALL)
+            .find(block)?.let { sefonText(it.groupValues[1]) } ?: ""
+        val clock = Regex("(\\d{1,2}:\\d{2})").find(block)?.groupValues?.get(1) ?: ""
+        val art = Regex("(?:data-src|src)=\"((?:https?:)?//[^\"]+\\.(?:jpe?g|png|webp)[^\"]*)\"")
+            .find(block)?.groupValues?.get(1) ?: ""
+        return JSONObject()
+            .put("id", "sefon-" + id)
+            .put("source", "sefon")
+            .put("sourceId", href)
+            .put("title", title)
+            .put("artist", artist)
+            .put("album", "")
+            .put("durationMs", clockMs(clock))
+            .put("artworkUrl", if (art.startsWith("//")) "https:$art" else art)
+            .put("streamUrl", "")
+            .put("preview", false)
     }
 
     private fun sefonText(raw: String): String {
@@ -719,14 +783,9 @@ private fun xmlTag(xml: String, tag: String): String {
     }
 
     private fun sefonResolve(pagePath: String): String {
-        if (pagePath.isEmpty() || !sefonAvailable()) return ""
+        if (pagePath.isEmpty()) return ""
         val pageUrl = if (pagePath.startsWith("http")) pagePath else "https://sefon.pro$pagePath"
-        val html = try {
-            fetch(pageUrl, SEFON_HEADERS)
-        } catch (t: Throwable) {
-            sefonBlock()
-            return ""
-        }
+        val html = sefonGet(pageUrl, "")
         val anchors = Regex("<a[^>]*url_protected[^>]*>").findAll(html).map { it.value }.toList()
         val ordered = anchors.filter { it.contains("download", true) } + anchors.filter { !it.contains("download", true) }
         for (anchor in ordered) {
@@ -740,8 +799,12 @@ private fun xmlTag(xml: String, tag: String): String {
             val url = if (decoded.startsWith("/")) "https://sefon.pro$decoded" else decoded
             if (url.startsWith("https://")) return url
         }
-        return Regex("property=\"og:audio\"\\s+content=\"([^\"]+)\"")
-            .find(html)?.groupValues?.get(1) ?: ""
+        // Запасные пути: готовая ссылка на файл в разметке страницы.
+        Regex("href=\"(/api/mp3_download/[^\"]+)\"").find(html)?.let { return "https://sefon.pro" + it.groupValues[1] }
+        Regex("property=\"og:audio\"\\s+content=\"([^\"]+)\"").find(html)?.let { return it.groupValues[1] }
+        Regex("(https?://[a-z0-9.-]*sefon\\.pro/(?:download|prev)/[^\"'\\s<>]+)").find(html)
+            ?.let { return it.groupValues[1] }
+        throw IllegalStateException("sefon: ссылка на файл не найдена")
     }
 
     /** base64 + перестановка: на каждый символ ключа справа налево режем и крутим. */

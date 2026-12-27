@@ -327,7 +327,7 @@ export const KEYLESS_SOURCES = SEARCH_SOURCES.map((source) => source.id);
 export const KEYED_IDS: string[] = [];
 export const GUEST_SOURCES: string[] = [];
 /** Каталоги полных треков, которые опрашиваются первыми. */
-export const FULL_KEYLESS_SOURCES = ['soundcloud', 'sefon'];
+export const FULL_KEYLESS_SOURCES = ['sefon', 'soundcloud'];
 
 export function sourceMeta(id: string): SearchSource {
   return (
