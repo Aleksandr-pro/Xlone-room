@@ -49,6 +49,9 @@ jobs:
       - name: Run icon-handler smoke test
         run: cargo test icon::tests::icon_handler_loads_managed_shortcut_and_falls_back -- --exact --nocapture
 
+      - name: Run registry smoke test
+        run: cargo test com::tests::registry_keys_round_trip -- --exact --nocapture
+
       - name: Build Windows shell-extension DLL
         run: cargo build --release
 
@@ -59,6 +62,10 @@ jobs:
           if (-not (Test-Path $dll)) { throw "Missing $dll" }
           $bytes = [System.IO.File]::ReadAllBytes($dll)
           Write-Host "Shell extension DLL size: $($bytes.Length) bytes"
+          $exports = & dumpbin.exe /exports $dll
+          foreach ($name in @("DllRegisterServer", "DllUnregisterServer", "DllGetClassObject", "DllCanUnloadNow")) {
+            if ($exports -notmatch $name) { throw "Missing DLL export: $name" }
+          }
 
       - name: Register per-user shell extension smoke test
         shell: pwsh

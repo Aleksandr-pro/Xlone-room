@@ -746,6 +746,14 @@ mod tests {
     use std::ffi::CStr;
 
     #[test]
+    fn registry_keys_round_trip() {
+        let result = register_keys("C:\\xlone-shell-smoke.dll");
+        assert!(result.is_ok(), "registry registration failed: {result:?}");
+        let result = unregister_keys();
+        assert!(result.is_ok(), "registry unregistration failed: {result:?}");
+    }
+
+    #[test]
     fn context_menu_preserves_positive_count_and_verbs() {
         unsafe {
             let extension = create_extension();
