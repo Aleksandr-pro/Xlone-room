@@ -4,7 +4,9 @@
 
 > Это не PWA и не «сайт в рамке»: `.apk` со своим Rust-ядром (`libxlmusic_core.so`), foreground-сервисом, экраном блокировки и виджетами `AppWidget`. Интерфейс лежит в ассетах APK и работает офлайн.
 
-Скачать: [XLMusic.apk](https://github.com/Aleksandr-pro/Xlone-room/releases/latest/download/XLMusic.apk) (3.3 МБ, `arm64-v8a` / `armeabi-v7a` / `x86_64`) — или все сборки в [релизах с тегом `xlmusic-v*`](https://github.com/Aleksandr-pro/Xlone-room/releases?q=xlmusic).
+Скачать: [XLMusic.apk](https://github.com/Aleksandr-pro/Xlone-room/releases/download/xlmusic-v1.0.29/XLMusic.apk) (3.3 МБ, `arm64-v8a` / `armeabi-v7a` / `x86_64`) — или все сборки в [релизах с тегом `xlmusic-v*`](https://github.com/Aleksandr-pro/Xlone-room/releases?q=xlmusic).
+
+Версия APK = номер сборки CI (`1.0.N`): тот же номер попадает в тег релиза, в `versionName` и в `versionCode`, поэтому обновление ставится поверх предыдущей версии без удаления приложения. Увидеть свою версию можно в настройках — блок «О приложении».
 
 ---
 

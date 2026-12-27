@@ -1,5 +1,15 @@
 # TODO List — Xlone-room & StudioEffect(SU)
 
+## Актуальные релизы (обновляется при каждой сборке)
+
+| Приложение | Версия | APK | Тег |
+| :--- | :---: | :---: | :--- |
+| XL3D | `1.5.83` | 103 KB | `xl3d-v1.5.83` |
+| StudioEffect(SU) | `1.3.95` | 82 KB | `studioeffect-v1.3.95` |
+| XLMusic | `1.0.29` | 3.3 MB | `xlmusic-v1.0.29` |
+
+Ссылки, команды сборки и состав — [`apps/README.md`](./apps/README.md). Версия XLMusic берётся из номера сборки CI и вшивается в APK (`versionName`/`versionCode`), поэтому обновления ставятся поверх предыдущих.
+
 ## Фаза 0: Инфраструктура Xlone-room и сборка APK
 - [x] Спроектировать структуру монорепозитория для клонов Windows -> Android (`apps/*`)
 - [x] Написать `README.md`, `PLAN.md` и `TODO.md` с фокусом на нативные `.apk`

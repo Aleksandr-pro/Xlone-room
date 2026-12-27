@@ -8,11 +8,14 @@
 
 ## Каталог программ (APK)
 
-| Приложение | Клон чего | Размер оригинала (Windows) | Размер клона (Android APK) | Статус | Скачать APK |
-| :--- | :--- | :---: | :---: | :---: | :--- |
-| **XL3D** | Blender 5.x (5.0–5.3) | ~1.2 GB | **< 120 KB** | Готов (v1.4) | [Скачать XL3D.apk](https://github.com/Aleksandr-pro/Xlone-room/releases/latest/download/XL3D.apk) |
-| **StudioEffect(SU)** | Adobe After Effects | ~4.5 GB | **< 100 KB** | Готов (v1.3.1) | [Скачать StudioEffect-SU.apk](https://github.com/Aleksandr-pro/Xlone-room/releases/download/studioeffect-v1.3.11/StudioEffect-SU.apk) |
-| **XLMusic** | Spotify / Яндекс Музыка | ~200 MB | **~2 MB** | Готов (v1.0) | [Скачать XLMusic.apk](https://github.com/Aleksandr-pro/Xlone-room/releases/latest/download/XLMusic.apk) |
+| Приложение | Клон чего | Размер оригинала (Windows) | Размер клона (Android APK) | Версия | Скачать APK | Что внутри |
+| :--- | :--- | :---: | :---: | :---: | :--- | :--- |
+| **XL3D** | Blender 5.x (5.0–5.3) | ~1.2 GB | **103 KB** | `1.5.83` | [XL3D.apk](https://github.com/Aleksandr-pro/Xlone-room/releases/download/xl3d-v1.5.83/XL3D.apk) | моделирование, скульптинг, ноды, рендер, VSE, AI MCP-мост |
+| **StudioEffect(SU)** | Adobe After Effects | ~4.5 GB | **82 KB** | `1.3.95` | [StudioEffect-SU.apk](https://github.com/Aleksandr-pro/Xlone-room/releases/download/studioeffect-v1.3.95/StudioEffect-SU.apk) | слои, кейфреймы, Безье, 11 эффектов, экспорт видео |
+| **XLMusic** | Spotify / Яндекс Музыка | ~200 MB | **3.3 MB** | `1.0.29` | [XLMusic.apk](https://github.com/Aleksandr-pro/Xlone-room/releases/download/xlmusic-v1.0.29/XLMusic.apk) | Rust-ядро, открытый поиск, тренды СНГ, Spotify/Яндекс/VK по ключам |
+| **xl3d-mcp** | — (сервер) | — | — | `main` | — | Cloudflare Worker: MCP/WebSocket-мост для ИИ-агентов |
+
+Ссылки закреплены за конкретными тегами, поэтому не ломаются, когда «Latest» становится другой проект. Все сборки и старые версии — в [разделe релизов](https://github.com/Aleksandr-pro/Xlone-room/releases). Состав и команды сборки по каждому приложению: [`apps/README.md`](./apps/README.md).
 
 ---
 
@@ -49,7 +52,10 @@
 - **Открытый поиск как система**: параллельный опрос Audius, Internet Archive, iTunes и Deezer со статусами, разворот запроса в транслит и «чистый вид», склейка дубликатов, объяснение причин попадания в выдачу, фильтр «только полные», история и кэш.
 - **Нативная оболочка**: Kotlin + `MediaSession` (экран блокировки, наушники), foreground-сервис, уведомление с обложкой.
 - **Виджеты на главный экран**: «Сейчас играет» (⏮ ⏯ ⏭) и «Плейлисты» (три плейлиста + микс).
-- **Открытый поиск без ключей**: Audius (полные треки), Internet Archive, iTunes и Deezer (превью 30 c) — ядро разворачивает запрос, склеивает дубликаты и объясняет выдачу.
+- **Открытый поиск без ключей**: Audius (полные треки), Internet Archive, iTunes и Deezer (превью 30 c) — ядро разворачивает запрос в транслит и «ключевое слово», склеивает дубликаты и объясняет выдачу.
+- **Свои каталоги по ключам**: Spotify (Client ID + Secret → поиск и превью), Яндекс Музыка (каталог + ссылка в сервис), VK (прямые ссылки). Ключи хранятся только на телефоне.
+- **Тренды СНГ**: тикток-вирусное, хиты, рэп, казахстанская сцена (Скриптонит, Ирина Кайратовна, Димаш, q-pop) — подборки ротируются по дням; тап по исполнителю открывает его каталог.
+- **Диагностика**: видно, какой каталог ответил, за сколько и с какой ошибкой — вместо общего «проверьте интернет».
 - **Всё на телефоне**: без аккаунтов и подписок, бэкап библиотеки в JSON, экспорт плейлистов в M3U8/CSV/TXT.
 
 Подробности: [`apps/xlmusic/README.md`](./apps/xlmusic/README.md)

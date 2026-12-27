@@ -515,9 +515,28 @@ class MainActivity : Activity() {
                 .put("android", Build.VERSION.RELEASE)
                 .put("coreVersion", RustCore.version())
                 .put("coreLoaded", RustCore.isLoaded())
-                .put("version", "1.0.0")
+                .put("version", appVersionName())
+                .put("versionCode", appVersionCode())
             return info.toString()
         }
+    }
+
+    private fun appVersionName(): String = try {
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.0"
+    } catch (t: Throwable) {
+        "1.0.0"
+    }
+
+    private fun appVersionCode(): Int = try {
+        val info = packageManager.getPackageInfo(packageName, 0)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.longVersionCode.toInt()
+        } else {
+            @Suppress("DEPRECATION")
+            info.versionCode
+        }
+    } catch (t: Throwable) {
+        1
     }
 
     private fun showToast(message: String) {

@@ -3,6 +3,11 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Версию задаёт CI из номера сборки: иначе каждый APK назывался бы 1.0.0
+// и обновиться поверх предыдущего было бы нельзя.
+val xlVersionName = (project.findProperty("xlVersionName") as String?) ?: "1.0.0"
+val xlVersionCode = ((project.findProperty("xlVersionCode") as String?) ?: "1").toInt()
+
 android {
     namespace = "com.xloneroom.xlmusic"
     compileSdk = 35
@@ -11,8 +16,8 @@ android {
         applicationId = "com.xloneroom.xlmusic"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = xlVersionCode
+        versionName = xlVersionName
         resourceConfigurations += listOf("ru", "en")
     }
 

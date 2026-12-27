@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useT } from '../lib/i18n';
-import { core, exportFile, isNative, openUrl, storageWrite, toast } from '../lib/platform';
+import { core, exportFile, isNative, openUrl, platformInfo, storageWrite, toast } from '../lib/platform';
 import { allTracks, updateSettings, useApp } from '../lib/store';
 import { formatLongDuration, trackCountLabel } from '../lib/format';
 import { Icon, Sheet, Toggle, gradientFor } from '../ui/kit';
@@ -13,6 +13,7 @@ export function SettingsScreen() {
   const tracks = allTracks(app);
   const [about, setAbout] = useState(false);
   const [coreInfo, setCoreInfo] = useState<string>('');
+  const shell = platformInfo();
 
   const totalMs = tracks.reduce((sum, track) => sum + track.durationMs, 0);
 
@@ -159,6 +160,17 @@ export function SettingsScreen() {
           >
             {t('Проверить ядро', 'Test core')}
           </button>
+        </div>
+        <div className="divider" />
+        <div className="switch">
+          <div>
+            <div className="switch__label">XLMusic {shell.version ? `v${shell.version}` : ''}</div>
+            <div className="switch__hint">
+              {shell.coreVersion ? `${t('ядро', 'core')} ${shell.coreVersion}` : t('ядро на Rust', 'Rust core')}
+              {shell.versionCode ? ` · build ${shell.versionCode}` : ''}
+              {shell.device ? ` · ${shell.device}` : ''}
+            </div>
+          </div>
         </div>
         <div className="divider" />
         <button

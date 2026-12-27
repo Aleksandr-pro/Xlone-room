@@ -257,6 +257,16 @@ export async function httpPostJson(url: string, body: string, headers: Record<st
   return response.text();
 }
 
+/** Информация об оболочке: версия APK, устройство, версия ядра. */
+export function platformInfo(): { version?: string; versionCode?: number; coreVersion?: string; device?: string; android?: string } {
+  if (!window.AndroidBridge) return {};
+  try {
+    return JSON.parse(window.AndroidBridge.platform());
+  } catch {
+    return {};
+  }
+}
+
 export function setWidgetSummary(summary: { playlists: Array<{ id: string; name: string; count: number }>; likes: number; total: number }): void {
   if (window.AndroidBridge) {
     try {

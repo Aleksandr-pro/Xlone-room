@@ -123,6 +123,8 @@ jobs:
           KEYSTORE_PASS: xloneroom2026
           KEY_ALIAS: xlmusic
           KEY_PASS: xloneroom2026
+          XL_VERSION_NAME: 1.0.${{ github.run_number }}
+          XL_VERSION_CODE: ${{ github.run_number }}
         run: |
           keytool -genkeypair -v \
             -keystore "$KEYSTORE_PATH" \
@@ -132,7 +134,9 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=XLMusic, O=Xlone-room, C=KZ"
           set +e
-          gradle assembleRelease --no-daemon > /tmp/gradle.log 2>&1
+          gradle assembleRelease --no-daemon \
+            -PxlVersionName="$XL_VERSION_NAME" \
+            -PxlVersionCode="$XL_VERSION_CODE" > /tmp/gradle.log 2>&1
           status=$?
           tail -40 /tmp/gradle.log
           if [ $status -ne 0 ]; then
