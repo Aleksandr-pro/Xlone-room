@@ -659,6 +659,60 @@ private fun xmlTag(xml: String, tag: String): String {
         soundcloudCandidates(trackId).firstOrNull()?.url ?: ""
 
     /**
+     * Проверка пачки треков сразу: каждый разрешается и проверяется, ссылка
+     * кладётся в кэш. Интерфейс убирает из выдачи то, что не подтвердилось,
+     * поэтому в списке остаётся только то, что действительно играет.
+     */
+    fun verifyBatch(tracksJson: String, limit: Int): String {
+        val items = ArrayList<JSONObject>()
+        try {
+            val array = JSONArray(tracksJson)
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val source = item.optString("source", "")
+                if (source != "soundcloud" && source != "sefon") continue
+                items.add(item)
+                if (items.size >= limit.coerceIn(1, 24)) break
+            }
+        } catch (t: Throwable) {
+            return JSONObject().put("ok", false).put("error", t.message ?: "bad batch").toString()
+        }
+        if (items.isEmpty()) return JSONObject().put("ok", true).put("rows", JSONArray()).toString()
+        val executor = Executors.newFixedThreadPool(4)
+        val rows = JSONArray()
+        try {
+            val tasks = items.map { item ->
+                Callable {
+                    val startedAt = System.currentTimeMillis()
+                    val response = try {
+                        JSONObject(resolveStream(item.toString()))
+                    } catch (t: Throwable) {
+                        JSONObject().put("ok", false).put("error", t.message ?: "ошибка")
+                    }
+                    JSONObject()
+                        .put("id", item.optString("id"))
+                        .put("source", item.optString("source"))
+                        .put("ok", response.optBoolean("ok", false))
+                        .put("ms", System.currentTimeMillis() - startedAt)
+                        .put("error", response.optString("error", "").take(160))
+                }
+            }
+            val futures = executor.invokeAll(tasks, 40, java.util.concurrent.TimeUnit.SECONDS)
+            for (future in futures) {
+                val row = try {
+                    if (future.isCancelled) null else future.get()
+                } catch (t: Throwable) {
+                    null
+                }
+                if (row != null) rows.put(row)
+            }
+        } finally {
+            executor.shutdownNow()
+        }
+        return JSONObject().put("ok", true).put("rows", rows).toString()
+    }
+
+    /**
      * Самопроверка воспроизведения на устройстве: берём реальную выдачу по
      * запросу и прогоняем каждый трек через полное разрешение со проверкой.
      * Отчёт показывает, сколько треков действительно играют и почему нет

@@ -12,6 +12,7 @@ import {
   searchOpen,
   searchSources,
   toast,
+  verifyPlayability,
   type ProbeResult,
 } from '../lib/platform';
 import { addTracks, playTracks, toggleLike, useApp } from '../lib/store';
@@ -136,6 +137,13 @@ export function SearchScreen({ initialQuery = '', onOpenSettings }: { initialQue
         .then((result) => {
           if (requestId.current !== id) return;
           setItems(result.items);
+          // Проверяем показанные треки и убираем те, что не отдают звук:
+          // в списке остаётся только то, что действительно играет.
+          void verifyPlayability(result.items).then((dead) => {
+            if (!dead.length) return;
+            const drop = new Set(dead);
+            setItems((prev) => prev.filter((item) => !drop.has(item.id)));
+          });
           setStats(result.stats);
           setVariants(result.variants);
           setUsed(result.used);

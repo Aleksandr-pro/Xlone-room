@@ -840,6 +840,41 @@ export async function auditPlayback(query?: string, limit = 12): Promise<Playbac
   };
 }
 
+/**
+ * Проверка пачки результатов сразу после выдачи. Возвращает id тех треков,
+ * которые не подтвердились: интерфейс убирает их из списка, чтобы в нём
+ * оставалось только то, что реально играет. Ссылки подтверждённых треков
+ * остаются в кэше, поэтому тап запускает мгновенно.
+ */
+let verifyInFlight = false;
+
+export async function verifyPlayability(items: Track[], limit = 14): Promise<string[]> {
+  if (!window.AndroidBridge || !hasAsyncBridge()) return [];
+  // Быстрые повторные поиски не должны плодить параллельные проверки:
+  // каждая занимает поток в нативном пуле.
+  if (verifyInFlight) return [];
+  const batch = items
+    .filter((item) => item.source === 'soundcloud' || item.source === 'sefon')
+    .slice(0, limit);
+  if (!batch.length) return [];
+  verifyInFlight = true;
+  try {
+    const raw = await nativeAsync('verify', JSON.stringify({ tracks: batch, limit }), 60_000);
+    const payload = JSON.parse(raw) as any;
+    const rows: any[] = Array.isArray(payload?.rows) ? payload.rows : [];
+    if (!rows.length) return [];
+    const dead = rows.filter((row) => row?.ok === false).map((row) => String(row.id));
+    // Если не подтвердилось больше половины — это отказ каталога или сети,
+    // а не «треки плохие». Тогда список не трогаем.
+    if (dead.length / rows.length > 0.5) return [];
+    return dead;
+  } catch {
+    return [];
+  } finally {
+    verifyInFlight = false;
+  }
+}
+
 export function auditReport(audit: PlaybackAudit): string {
   const lines = [
     `XLMusic · проверка воспроизведения`,

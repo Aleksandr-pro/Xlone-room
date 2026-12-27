@@ -384,6 +384,10 @@ class MainActivity : Activity() {
                                 request.optInt("limit", 12),
                             )
                         }
+                        "verify" -> {
+                            val request = JSONObject(payload)
+                            Net.verifyBatch(request.optJSONArray("tracks")?.toString() ?: "[]", request.optInt("limit", 14))
+                        }
                         "resolveStream" -> Net.resolveStream(payload)
                         "httpGet" -> Net.httpGet(payload)
                         else -> JSONObject().put("ok", false).put("error", "unknown method: $method").toString()
