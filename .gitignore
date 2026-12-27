@@ -13,3 +13,6 @@ apps/*/android/app/src/main/assets/public/
 *.keystore
 *.jks
 coverage/
+
+# локальные симлинки агентов
+.claude/skills/
