@@ -324,3 +324,20 @@ fn movement_with_discount_and_client() {
         .unwrap();
     assert_eq!(mv3.discount_amount, 0.0);
 }
+
+#[test]
+fn item_photos_roundtrip_and_legacy_fallback() {
+    let (mut inv, item) = sample();
+    let id = item.id.clone();
+    let it = inv.item_by_id_mut(&id).unwrap();
+    it.photos = vec![
+        "data:image/jpeg;base64,AAA".to_string(),
+        "data:image/jpeg;base64,BBB".to_string(),
+    ];
+    it.photo = it.photos[0].clone();
+    let text = to_json(&inv);
+    let restored = from_json(&text).expect("roundtrip photos");
+    assert_eq!(restored.items[0].photos.len(), 2);
+    assert_eq!(restored.items[0].photos[1], "data:image/jpeg;base64,BBB");
+    assert_eq!(restored.items[0].photo, "data:image/jpeg;base64,AAA");
+}

@@ -59,7 +59,9 @@ export interface Item {
   location: string; // стеллаж, полка, контейнер
   supplier: string;
   note: string;
-  photo?: string; // dataURL, уменьшённая
+  photo?: string; // dataURL главного фото (дубль photos[0] для совместимости)
+  /** все фотографии товара; первое — главное */
+  photos?: string[];
   favorite: boolean;
   archived: boolean;
   fields: Record<string, FieldValue>;

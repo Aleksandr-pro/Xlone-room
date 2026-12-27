@@ -142,3 +142,5 @@
 .catalog-empty p { margin: 0 auto 18px; color: var(--text-2); font-size: 14px; line-height: 1.55; max-width: 330px; }
 .catalog-empty .empty-btns { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
 .catalog-empty .openui-button { min-height: 46px; }
+
+.pc-thumb { position: relative; }

@@ -111,13 +111,28 @@ export function deleteField(state: AppState, id: string): void {
 
 export type ItemDraft = Omit<Item, 'id' | 'createdAt' | 'updatedAt'>;
 
+/** Все фото товара: список photos, с откатом на legacy-одиночное photo. */
+export function itemPhotos(item: Pick<Item, 'photo' | 'photos'>): string[] {
+  if (item.photos && item.photos.length) return item.photos;
+  return item.photo ? [item.photo] : [];
+}
+
+/** Синхронизирует photos и legacy photo (= первое фото). Вызывать после загрузки/импорта. */
+export function normalizeItemPhotos(state: AppState): void {
+  for (const item of state.items) {
+    const ph = itemPhotos(item);
+    item.photos = ph;
+    item.photo = ph[0];
+  }
+}
+
 export function blankItemDraft(categoryId = ''): ItemDraft {
   return {
     name: '', sku: '', barcode: '', brand: '', categoryId,
     qty: 0, unit: 'шт', perPack: 0,
     priceBuy: 0, priceSell: 0, minQty: 0,
     location: '', supplier: '', note: '',
-    favorite: false, archived: false, fields: {},
+    photos: [], favorite: false, archived: false, fields: {},
   };
 }
 
@@ -594,6 +609,7 @@ export function importBackupJson(text: string): AppState {
   state.movements = Array.isArray(state.movements) ? state.movements : [];
   state.settings = { ...defaultSettings(), ...(state.settings ?? {}) };
   state.clients = Array.isArray(state.clients) ? state.clients : [];
+  normalizeItemPhotos(state);
   return state;
 }
 
@@ -616,6 +632,7 @@ export function loadState(): AppState | null {
     if (!Array.isArray(parsed.items)) return null;
     parsed.settings = { ...defaultSettings(), ...(parsed.settings ?? {}) };
     parsed.clients = Array.isArray(parsed.clients) ? parsed.clients : [];
+    normalizeItemPhotos(parsed);
     return parsed;
   } catch {
     return null;

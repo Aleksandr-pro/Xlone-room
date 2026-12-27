@@ -6,7 +6,7 @@ import {
 import {
   addClient, addItem, applyMovement, blankItemDraft, computeStats, createEmptyState,
   defaultFilter, defaultSettings, deleteClient, deleteField, exportBackupJson, exportCsv, filterItems, genBarcode,
-  importBackupJson, importCsv, resolveClient, undoLastMovement, validateItem,
+  importBackupJson, importCsv, itemPhotos, normalizeItemPhotos, resolveClient, undoLastMovement, validateItem,
 } from './store';
 import { fieldsForItem, FIELD_LIBRARY } from './fields';
 import { compareVersions, isNewerTag, parseTagVersion } from './updates';
@@ -329,5 +329,42 @@ describe('скидки и клиенты', () => {
 
   it('дефолт модуля скидок включён', () => {
     expect(defaultSettings().discountsEnabled).toBe(true);
+  });
+});
+
+describe('фотографии товаров', () => {
+  it('itemPhotos: список photos приоритетнее legacy photo', () => {
+    expect(itemPhotos({ photo: 'legacy' })).toEqual(['legacy']);
+    expect(itemPhotos({ photos: ['a', 'b'], photo: 'a' })).toEqual(['a', 'b']);
+    expect(itemPhotos({})).toEqual([]);
+  });
+
+  it('normalizeItemPhotos мигрирует legacy photo и синхронизирует главное', () => {
+    const s = createEmptyState(false);
+    const item = addItem(s, { ...blankItemDraft(s.categories[0].id), name: 'Смеситель', photo: 'data:x' });
+    normalizeItemPhotos(s);
+    expect(item.photos).toEqual(['data:x']);
+    expect(item.photo).toBe('data:x');
+    item.photos!.push('data:y');
+    normalizeItemPhotos(s);
+    expect(item.photo).toBe('data:x');
+    expect(item.photos).toEqual(['data:x', 'data:y']);
+  });
+
+  it('бэкап сохраняет несколько фото на товар', () => {
+    const s = createEmptyState(false);
+    addItem(s, { ...blankItemDraft(s.categories[0].id), name: 'Смеситель', photos: ['data:1', 'data:2', 'data:3'] });
+    const restored = importBackupJson(exportBackupJson(s));
+    expect(restored.items[0].photos).toEqual(['data:1', 'data:2', 'data:3']);
+    expect(itemPhotos(restored.items[0]).length).toBe(3);
+  });
+
+  it('старый бэкап только с photo получает photos из него', () => {
+    const s = createEmptyState(false);
+    addItem(s, { ...blankItemDraft(s.categories[0].id), name: 'Смеситель', photo: 'data:old' });
+    const raw = JSON.parse(exportBackupJson(s));
+    delete raw.state.items[0].photos;
+    const restored = importBackupJson(JSON.stringify(raw));
+    expect(restored.items[0].photos).toEqual(['data:old']);
   });
 });

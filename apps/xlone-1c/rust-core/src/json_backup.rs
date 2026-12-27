@@ -111,7 +111,7 @@ pub fn to_json(inv: &Inventory) -> String {
                 ));
             }
             format!(
-                "{{\"id\":{},\"name\":{},\"sku\":{},\"barcode\":{},\"brand\":{},\"categoryId\":{},\"qty\":{},\"unit\":{},\"perPack\":{},\"priceBuy\":{},\"priceSell\":{},\"minQty\":{},\"location\":{},\"supplier\":{},\"note\":{},\"photo\":{},\"favorite\":{},\"archived\":{},\"fields\":{{{}}},\"createdAt\":{},\"updatedAt\":{}}}",
+                "{{\"id\":{},\"name\":{},\"sku\":{},\"barcode\":{},\"brand\":{},\"categoryId\":{},\"qty\":{},\"unit\":{},\"perPack\":{},\"priceBuy\":{},\"priceSell\":{},\"minQty\":{},\"location\":{},\"supplier\":{},\"note\":{},\"photo\":{},\"photos\":{},\"favorite\":{},\"archived\":{},\"fields\":{{{}}},\"createdAt\":{},\"updatedAt\":{}}}",
                 esc_str(&it.id),
                 esc_str(&it.name),
                 esc_str(&it.sku),
@@ -128,6 +128,7 @@ pub fn to_json(inv: &Inventory) -> String {
                 esc_str(&it.supplier),
                 esc_str(&it.note),
                 esc_str(&it.photo),
+                format!("[{}]", it.photos.iter().map(|p| esc_str(p)).collect::<Vec<_>>().join(",")),
                 it.favorite,
                 it.archived,
                 field_parts.join(","),
@@ -584,6 +585,28 @@ pub fn from_json(text: &str) -> Result<Inventory, String> {
             supplier: as_str(obj_get(&o, "supplier")),
             note: as_str(obj_get(&o, "note")),
             photo: as_str(obj_get(&o, "photo")),
+            photos: {
+                let arr = as_arr(obj_get(&o, "photos"));
+                if arr.is_empty() {
+                    let single = as_str(obj_get(&o, "photo"));
+                    if single.is_empty() {
+                        Vec::new()
+                    } else {
+                        vec![single]
+                    }
+                } else {
+                    arr.iter()
+                        .filter_map(|v| {
+                            let text = as_str(Some(v));
+                            if text.is_empty() {
+                                None
+                            } else {
+                                Some(text)
+                            }
+                        })
+                        .collect()
+                }
+            },
             favorite: as_bool(obj_get(&o, "favorite")),
             archived: as_bool(obj_get(&o, "archived")),
             fields,

@@ -8,7 +8,7 @@ import {
   categoryById, computeStats, createEmptyState, defaultFilter, defaultSettings, deleteCategory, deleteField,
   deleteItem, distinctBrands, duplicateItem, exportBackupJson, exportCsv,
   addClient, clientById, deleteClient, filterItems, findClientByName, genBarcode,
-  importBackupJson, importCsv, itemById, loadState, resolveClient, saveState, undoLastMovement, updateClient,
+  importBackupJson, importCsv, itemById, itemPhotos, loadState, resolveClient, saveState, undoLastMovement, updateClient,
   updateCategory, updateField, updateItem, validateItem,
 } from '../core/store';
 import type { ItemDraft, ItemFilter } from '../core/store';
@@ -37,10 +37,12 @@ type ModalState =
   | { kind: 'filter' }
   | { kind: 'update' }
   | { kind: 'clientEdit'; clientId?: string }
+  | { kind: 'photoView'; index: number }
   | null;
 
 const RELEASES_URL = 'https://github.com/Aleksandr-pro/Xlone-room/releases/download/xlone1c-v1.0.14/XLONE-1C.apk';
 const APP_VERSION = '1.0.14';
+const MAX_PHOTOS = 6;
 const CATEGORY_COLORS = ['#0B5FFF', '#16C784', '#FFB020', '#8B5CF6', '#EC4899', '#64748B', '#EF4444', '#06B6D4'];
 
 let state: AppState;
@@ -383,7 +385,7 @@ function openEditor(itemId?: string): void {
     if (!item) return;
     editor = {
       itemId,
-      draft: { ...item, fields: { ...item.fields } },
+      draft: { ...item, fields: { ...item.fields }, photos: itemPhotos(item) },
       oldQty: item.qty,
       errors: [],
     };
@@ -487,6 +489,7 @@ function editorHtml(): string {
           <datalist id="unit-list">${UNIT_PRESETS.map((u) => `<option value="${esc(u)}" />`).join('')}</datalist></div>
         <div><label class="flabel" for="f-location">Место на складе</label><input id="f-location" type="text" placeholder="Стеллаж А-2, коробка К-7" value="${esc(d.location)}" /></div>
       </div>
+      ${state.settings.photosEnabled ? photoStripHtml(d) : ''}
     </div>
 
     <div class="form-section">
@@ -522,18 +525,6 @@ function editorHtml(): string {
       <h3>Характеристики товара</h3>
       <p class="desc">Состав полей зависит от категории. Добавить диаметр, резьбу, материал, давление PN или своё поле можно в «Настройки → Поля товара».</p>
       <div id="dyn-fields">${applicable.length ? applicable.map((f) => dynFieldHtml(f, d)).join('') : '<div class="hint-text">Для этой категории пока нет дополнительных полей. Глобальные поля добавляются в настройках.</div>'}</div>
-      ${state.settings.photosEnabled ? `<div class="photo-box">
-        <div class="thumb">${d.photo ? `<img src="${d.photo}" alt="" />` : icon('camera', 34)}</div>
-        <div style="flex:1">
-          <div style="font-weight:700" class="t">Фото товара</div>
-          <div class="hint-text" style="margin:2px 0 8px">Сфотографируйте или выберите из галереи — хранится только на телефоне.</div>
-          <div style="display:flex;gap:8px">
-            <button class="small-btn" data-action="photo-pick">${icon('camera', 16)} Добавить фото</button>
-            ${d.photo ? `<button class="small-btn danger" data-action="photo-remove">Удалить</button>` : ''}
-          </div>
-        </div>
-      </div>
-      <input type="file" id="photo-file" class="hidden-input" accept="image/*" capture="environment" />` : ''}
       <label class="flabel" for="f-supplier">Поставщик</label>
       <input id="f-supplier" type="text" placeholder="От кого пришёл товар" value="${esc(d.supplier)}" />
       <label class="flabel" for="f-note">Заметка</label>
@@ -607,9 +598,33 @@ function harvestEditor(): ItemDraft | null {
   return d;
 }
 
+function photoStripHtml(d: ItemDraft): string {
+  const ph = d.photos ?? itemPhotos(d);
+  return `<label class="flabel">Фотографии товара</label>
+      <div class="photo-strip">
+        ${ph.map((src, i) => `
+        <div class="photo-tile">
+          <img src="${src}" alt="" data-action="photo-view" data-idx="${i}" />
+          ${i === 0 ? '<span class="photo-main-badge">главное</span>' : `<span class="photo-count-badge">${i + 1}</span>`}
+          <button type="button" class="photo-tile-x" data-action="photo-remove-one" data-idx="${i}" aria-label="Удалить фото">${icon('x', 13)}</button>
+        </div>`).join('')}
+        ${ph.length === 0 ? `<div class="photo-tile photo-empty">${icon('camera', 30)}</div>` : ''}
+      </div>
+      <div class="hint-text" style="margin:2px 0 8px">Нажмите на фото, чтобы посмотреть на весь экран. Крестик — удалить. Первое фото — главное: оно видно в каталоге. Сейчас фото: ${ph.length} из ${MAX_PHOTOS}.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="small-btn" data-action="photo-camera">${icon('camera', 16)} Снять на камеру</button>
+        <button type="button" class="small-btn" data-action="photo-gallery">${icon('upload', 16)} Из галереи</button>
+        ${ph.length ? `<button type="button" class="small-btn danger" data-action="photo-remove-all">Удалить все</button>` : ''}
+      </div>
+      <input type="file" id="photo-camera-input" class="hidden-input" accept="image/*" capture="environment" />
+      <input type="file" id="photo-gallery-input" class="hidden-input" accept="image/*" />`;
+}
+
 function saveEditor(): void {
   const d = harvestEditor();
   if (!editor || !d) return;
+  d.photos = itemPhotos(d);
+  d.photo = d.photos[0];
   const errors = validateItem(state, d, editor.itemId);
   if (errors.length) {
     editor.errors = errors;
@@ -820,6 +835,23 @@ function modalHtml(): string {
       <input id="prompt-input" type="text" placeholder="${esc(m.placeholder)}" />
       <div class="actions"><button class="btn" data-action="modal-close">Отмена</button>
       <button class="btn primary" data-action="prompt-ok">Готово</button></div></div></div>`;
+  }
+  if (m.kind === 'photoView') {
+    const ph = editor?.draft.photos ?? [];
+    if (!ph.length) return '';
+    const idx = Math.min(Math.max(0, m.index), ph.length - 1);
+    return `<div class="overlay"><div class="sheet"><div class="grab"></div>
+      <div class="photo-view-head">
+        <button class="small-btn danger" data-action="photo-view-delete">${icon('trash', 15)} Удалить</button>
+        <span>${idx + 1} из ${ph.length}</span>
+        <button class="small-btn" data-action="modal-close" aria-label="Закрыть">${icon('x', 17)}</button>
+      </div>
+      <img class="photo-view-img" src="${ph[idx]}" alt="" />
+      ${ph.length > 1 ? `<div class="photo-view-nav">
+        <button class="btn" data-action="photo-view-prev">${icon('chevron-left', 18)} Назад</button>
+        <button class="btn" data-action="photo-view-next">Далее ${icon('chevron-right', 18)}</button>
+      </div>` : ''}
+    </div></div>`;
   }
   if (m.kind === 'clientEdit') {
     const c = m.clientId ? clientById(state, m.clientId) : undefined;
@@ -1196,7 +1228,7 @@ async function resizePhoto(file: File): Promise<string> {
     i.onerror = () => reject(new Error('image'));
     i.src = dataUrl;
   });
-  const max = 640;
+  const max = 800;
   const scale = Math.min(1, max / Math.max(img.width, img.height));
   const w = Math.max(1, Math.round(img.width * scale));
   const h = Math.max(1, Math.round(img.height * scale));
@@ -1421,12 +1453,55 @@ function onClick(ev: MouseEvent): void {
       showToast(`Остаток: ${fmtQty(boxes)} кор. × ${fmtQty(perPack)} + ${fmtQty(loose)} = ${fmtQty(total)} шт`);
       break;
     }
-    case 'photo-pick':
-      rootEl?.querySelector<HTMLInputElement>('#photo-file')?.click();
+    case 'photo-camera':
+      rootEl?.querySelector<HTMLInputElement>('#photo-camera-input')?.click();
       break;
-    case 'photo-remove': {
+    case 'photo-gallery':
+      rootEl?.querySelector<HTMLInputElement>('#photo-gallery-input')?.click();
+      break;
+    case 'photo-remove-one': {
       const d = harvestEditor();
-      if (d && editor) { d.photo = undefined; editor.draft = d; render(); }
+      const idx = Number(btn.dataset.idx ?? -1);
+      if (d && editor && idx >= 0) {
+        const ph = [...(d.photos ?? itemPhotos(d))];
+        ph.splice(idx, 1);
+        d.photos = ph; d.photo = ph[0];
+        editor.draft = d;
+        render();
+      }
+      break;
+    }
+    case 'photo-remove-all': {
+      const d = harvestEditor();
+      if (d && editor) { d.photos = []; d.photo = undefined; editor.draft = d; render(); }
+      break;
+    }
+    case 'photo-view':
+      modal = { kind: 'photoView', index: Number(btn.dataset.idx ?? 0) };
+      render();
+      break;
+    case 'photo-view-prev':
+    case 'photo-view-next': {
+      const m = modal;
+      if (!m || m.kind !== 'photoView' || !editor) break;
+      const ph = editor.draft.photos ?? [];
+      if (!ph.length) break;
+      const dir = btn.dataset.action === 'photo-view-next' ? 1 : -1;
+      modal = { kind: 'photoView', index: (m.index + dir + ph.length) % ph.length };
+      render();
+      break;
+    }
+    case 'photo-view-delete': {
+      const m = modal;
+      if (!m || m.kind !== 'photoView' || !editor) break;
+      const d = harvestEditor();
+      if (!d) break;
+      const ph = [...(d.photos ?? [])];
+      ph.splice(m.index, 1);
+      d.photos = ph; d.photo = ph[0];
+      editor.draft = d;
+      modal = ph.length ? { kind: 'photoView', index: Math.min(m.index, ph.length - 1) } : null;
+      render();
       break;
     }
     case 'add-category-quick':
@@ -1814,15 +1889,22 @@ function onChange(ev: Event): void {
     handleImportFile(t.files[0]);
     t.value = '';
   }
-  if (t.id === 'photo-file' && t instanceof HTMLInputElement && t.files?.[0]) {
+  if ((t.id === 'photo-camera-input' || t.id === 'photo-gallery-input' || t.id === 'photo-file') && t instanceof HTMLInputElement && t.files?.[0]) {
     const file = t.files[0];
     resizePhoto(file).then((dataUrl) => {
       const d = harvestEditor();
       if (d && editor) {
-        d.photo = dataUrl;
+        const ph = [...(d.photos ?? itemPhotos(d))];
+        if (ph.length >= MAX_PHOTOS) {
+          showToast(`Максимум ${MAX_PHOTOS} фото на товар — удалите лишние`);
+          t.value = '';
+          return;
+        }
+        ph.push(dataUrl);
+        d.photos = ph; d.photo = ph[0];
         editor.draft = d;
         render();
-        showToast('Фото добавлено в карточку');
+        showToast(`Фото добавлено (${ph.length} из ${MAX_PHOTOS})`);
       }
     }).catch(() => showToast('Не удалось прочитать фото'));
     t.value = '';

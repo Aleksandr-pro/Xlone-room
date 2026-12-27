@@ -189,7 +189,15 @@ function Catalog(props: CatalogProps) {
 
   const renderThumb = (item: Item, size = 24) => {
     const cat = catById(item.categoryId);
-    if (props.photosEnabled && item.photo) return <img src={item.photo} alt="" />;
+    const photos = item.photos && item.photos.length ? item.photos : item.photo ? [item.photo] : [];
+    if (props.photosEnabled && photos.length) {
+      return (
+        <>
+          <img src={photos[0]} alt="" />
+          {photos.length > 1 && <span className="photo-count-badge">{photos.length} фото</span>}
+        </>
+      );
+    }
     return <CategoryGlyph iconKey={cat?.icon ?? 'package'} color={cat?.color ?? '#94a3b8'} size={size} />;
   };
 
@@ -204,7 +212,7 @@ function Catalog(props: CatalogProps) {
       <Card key={item.id} variant="card" width="full" className={`product-card ${st.level}`}>
         <div className="pc-main">
           <button type="button" className="pc-thumb" aria-label={item.name}
-            style={{ backgroundColor: props.photosEnabled && item.photo ? undefined : hexToRgba(cat?.color ?? '#334155', 0.14) }}
+            style={{ backgroundColor: props.photosEnabled && (item.photos?.length || item.photo) ? undefined : hexToRgba(cat?.color ?? '#334155', 0.14) }}
             onClick={() => props.onOpenItem(item.id)}>
             {renderThumb(item)}
           </button>
@@ -282,7 +290,7 @@ function Catalog(props: CatalogProps) {
     return (
       <Card key={item.id} variant="card" width="full" className={`product-row-card ${st.level} ${st.level === 'out' ? 'out' : ''}`}
         onClick={() => props.onOpenItem(item.id)}>
-        <div className="pc-thumb" style={{ backgroundColor: props.photosEnabled && item.photo ? undefined : hexToRgba(cat?.color ?? '#334155', 0.14) }}>
+        <div className="pc-thumb" style={{ backgroundColor: props.photosEnabled && (item.photos?.length || item.photo) ? undefined : hexToRgba(cat?.color ?? '#334155', 0.14) }}>
           {renderThumb(item, 20)}
         </div>
         <div className="grow">
