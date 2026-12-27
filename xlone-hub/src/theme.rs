@@ -6,33 +6,37 @@ pub fn accent() -> Color32 {
 }
 
 pub fn background() -> Color32 {
-    Color32::TRANSPARENT
+    Color32::from_rgb(14, 18, 29)
 }
 
 pub fn panel_fill() -> Color32 {
-    Color32::from_rgba_unmultiplied(25, 29, 45, 196)
+    Color32::from_rgb(27, 32, 48)
 }
 
-/// Translucent liquid-glass fill. The alpha is animated with the panel so
-/// opening feels like a sheet of glass rather than a sudden window switch.
-pub fn liquid_glass_fill(opacity: f32) -> Color32 {
+/// Opaque modal surface with a subtle animated highlight. This is a normal
+/// window, not a permanent transparent desktop overlay.
+pub fn modal_fill(opacity: f32) -> Color32 {
     let opacity = opacity.clamp(0.0, 1.0);
     Color32::from_rgba_unmultiplied(
-        31,
-        36,
-        55,
-        (205.0 * opacity).round() as u8,
+        20,
+        25,
+        40,
+        (225.0 + 30.0 * opacity).round() as u8,
     )
 }
 
-pub fn liquid_glass_border(opacity: f32) -> Color32 {
+pub fn modal_border(opacity: f32) -> Color32 {
     let opacity = opacity.clamp(0.0, 1.0);
     Color32::from_rgba_unmultiplied(
-        164,
-        177,
+        139,
+        126,
         255,
-        (115.0 * opacity).round() as u8,
+        (80.0 + 70.0 * opacity).round() as u8,
     )
+}
+
+pub fn empty_slot_fill() -> Color32 {
+    Color32::from_rgb(20, 25, 39)
 }
 
 pub fn border_color() -> Color32 {
