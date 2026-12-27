@@ -215,6 +215,34 @@ const MAIN = async () => {
   check('Shadow DOM: вкладка «Status» спрятана', covered(root.querySelector('[role="tablist"] button:nth-child(2)')));
   check('Shadow DOM: вкладка «Чаты» жива', !covered(root.querySelector('[role="tablist"] button:nth-child(1)')));
 
+  // 9. Стоимость сканирования. Режим работает поверх живого чата, и обход всего
+  //    дерева (в том числе теневых корней) не должен превращаться в лаг:
+  //    граница завышена — jsdom медленнее WebView2, зато ловит квадратичный
+  //    рост, а не шумы таймера.
+  const big = await run('<div id="side"><div class="chat-list"></div></div><nav></nav>');
+  const bigList = big.document.querySelector('.chat-list');
+  const bigRail = big.document.querySelector('nav');
+  for (let i = 0; i < 900; i += 1) {
+    const row = big.document.createElement('div');
+    row.innerHTML = '<div role="row"><span>Переписка ' + i + '</span></div>';
+    bigList.appendChild(row);
+  }
+  for (const name of ['Chats', 'Updates', 'Communities', 'Settings', 'Calls', 'Contacts']) {
+    const tab = big.document.createElement('div');
+    tab.innerHTML = '<div data-tab="' + name.toLowerCase() + '" role="button"><span aria-label="' + name + '"></span></div>';
+    bigRail.appendChild(tab);
+  }
+  await frame(big);
+  // Первая заявка на скан идёт после вставки 900 строк — ждём, пока она
+  // разберётся, иначе замер включил бы в себя чужую очередь.
+  for (let i = 0; i < 8; i += 1) await frame(big);
+  const started = Date.now();
+  for (let i = 0; i < 10; i += 1) big.__prismChatsOnlyScan();
+  const perScan = (Date.now() - started) / 10;
+  check(`Скан на ~5500 узлов укладывается в бюджет (${Math.round(perScan)} мс)`, perScan < 250);
+  check('Большой список чатов не пострадал', visible(big, '[role="row"]'));
+  check('Лишние вкладки скрыты и в большом DOM', hidden(big, '[data-tab="calls"]'));
+
   console.log(failed ? `\n${failed} провалов из ${ran}` : `\nвсе проверки прошли (${ran})`);
   process.exit(failed ? 1 : 0);
 };

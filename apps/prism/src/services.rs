@@ -481,6 +481,9 @@ pub const CHATS_ONLY_JS: &str = r###"
     return payload;
   };
 
+  // Ручной проход для замера стоимости: сканирование не должно съедать кадры,
+  // а без точки входа это невозможно измерить вне браузера.
+  window.__prismChatsOnlyScan = () => (enabled ? scan() : 0);
   window.__prismChatsOnly = (flag) => {
     enabled = flag !== false;
     if (!enabled) restore(); else schedule();
