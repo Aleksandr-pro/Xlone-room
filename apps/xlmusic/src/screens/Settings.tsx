@@ -9,6 +9,7 @@ const CATALOGUES = [
   { id: 'audius', label: 'Audius', hint: 'полные треки, открытая сеть' },
   { id: 'archive', label: 'Internet Archive', hint: 'публичное аудио и раритеты' },
   { id: 'itunes', label: 'iTunes', hint: 'превью 30 секунд' },
+  { id: 'deezer', label: 'Deezer', hint: 'превью 30 секунд и метаданные' },
 ];
 
 export function SettingsScreen() {

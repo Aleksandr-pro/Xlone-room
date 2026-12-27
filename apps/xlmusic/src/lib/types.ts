@@ -132,7 +132,7 @@ export function defaultSettings(): Settings {
   return {
     locale: 'ru',
     accent: 'violet',
-    providers: ['audius', 'archive', 'itunes'],
+    providers: ['audius', 'archive', 'itunes', 'deezer'],
     crossfade: true,
     dataSaver: false,
     showWidgetHint: true,
