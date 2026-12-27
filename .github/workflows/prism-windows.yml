@@ -13,6 +13,9 @@ on:
 
 permissions:
   contents: write
+  # без явного checks: write любой не указанный скоуп становится none,
+  # и создание check-run с логом падает с 403
+  checks: write
 
 jobs:
   build:
@@ -86,6 +89,7 @@ jobs:
           PY
           gh api -X POST "repos/$GITHUB_REPOSITORY/check-runs" --input payload.json --silent \
             || echo "check-run publish failed"
+          head -40 excerpt.log | sed 's/^/::error::/'
           exit 0
 
       - name: Publish prerelease with installers
