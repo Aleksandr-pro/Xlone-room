@@ -399,7 +399,16 @@ pub fn paths_equal(left: &Path, right: &Path) -> bool {
             .trim_end_matches('\\')
             .to_lowercase()
     }
-    normalized(left) == normalized(right)
+    if normalized(left) == normalized(right) {
+        return true;
+    }
+    // GetPath and shell PIDL APIs can return short names or extended-path
+    // prefixes for the same file. Canonicalization handles those Windows
+    // representations without weakening comparisons for missing paths.
+    match (left.canonicalize(), right.canonicalize()) {
+        (Ok(left), Ok(right)) => normalized(&left) == normalized(&right),
+        _ => false,
+    }
 }
 
 pub unsafe fn path_from_pidl(pidl: *const c_void) -> Option<PathBuf> {
