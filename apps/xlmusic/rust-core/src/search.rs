@@ -467,7 +467,7 @@ pub fn artist_matches(name: &str, artist: &str) -> bool {
 /// Треки конкретного исполнителя из общего пула выдачи, отсортированные по весу.
 pub fn artist_tracks(name: &str, items: &[Track], limit: usize) -> (Vec<(Track, f64)>, Vec<String>) {
     let mut aliases: Vec<String> = Vec::new();
-    let mut wanted = name.trim().to_string();
+    let wanted = name.trim().to_string();
     if !wanted.is_empty() && !aliases.contains(&wanted) {
         aliases.push(wanted.clone());
     }
@@ -520,11 +520,13 @@ mod artist_tests {
         let items = vec![
             track("Мэддисон", "Плачу"),
             track("Инстасамка", "За деньги да"),
-            track("Maddison", "Плачу (remix)"),
+            track("Кино", "Группа крови"),
+            track("Kino", "Zvezda po imeni Solntse"),
         ];
-        let (found, aliases) = artist_tracks("Мэддисон", &items, 10);
+        let (found, aliases) = artist_tracks("Кино", &items, 10);
         assert_eq!(found.len(), 2);
-        assert!(aliases.iter().any(|alias| alias == "Мэддисон"));
+        assert!(aliases.iter().any(|alias| alias.as_str() == "Кино"));
+        assert!(aliases.iter().any(|alias| alias.as_str() == "Kino"));
         assert!(found.iter().all(|(item, _)| item.artist != "Инстасамка"));
     }
 }

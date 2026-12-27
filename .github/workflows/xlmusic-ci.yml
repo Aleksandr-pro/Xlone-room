@@ -32,8 +32,11 @@ jobs:
           status=$?
           tail -80 /tmp/core.log
           if [ $status -ne 0 ]; then
-            grep -nE "error(\[|:)|^  -->|^---- |panicked at|assertion|left:|right:|FAILED|test result" /tmp/core.log | head -40 | while IFS= read -r line; do
+            grep -nE "error(\[|:)|^  -->|^---- |panicked at|assertion|left:|right:|FAILED|test result" /tmp/core.log | head -20 | while IFS= read -r line; do
               echo "::error::CORE ${line//$'\n'/ }"
+            done
+            (head -12 /tmp/core.log; echo '... tail ...'; tail -20 /tmp/core.log) | while IFS= read -r line; do
+              echo "::error::LOG ${line//$'\n'/ }"
             done
             exit $status
           fi
