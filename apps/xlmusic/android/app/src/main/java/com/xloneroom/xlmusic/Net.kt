@@ -202,21 +202,28 @@ object Net {
             }
             val source = track.optString("source", "")
             val sourceId = track.optString("sourceId", "")
-            val url = when (source) {
-                "archive" -> archiveStreamUrl(sourceId)
+            val stream = when (source) {
+                "archive" -> ResolvedStream(archiveStreamUrl(sourceId), false)
                 "audius" -> {
                     val host = audiusHost() ?: ""
-                    if (host.isEmpty()) "" else "$host/v1/tracks/$sourceId/stream?app_name=XLMusic"
+                    val url = if (host.isEmpty()) "" else "$host/v1/tracks/$sourceId/stream?app_name=XLMusic"
+                    ResolvedStream(url, false)
                 }
-                // Яндекс: прямой mp3-поток через download-info — гость получает
-                // 30 секунд, с токеном пользователя приходит полный трек.
-                "yandex" -> yandexStream(sourceId, track.optString("albumId", ""))
-                    .ifEmpty { previewFallback(track) }
-                // Spotify в приложении не отдаёт поток: играем превью-подборку.
-                "spotify" -> previewFallback(track)
-                else -> ""
+                // Яндекс: прямой поток через download-info — гость получает
+                // 30 секунд, с токеном приходит полный трек (если есть Я.Плюс).
+                "yandex" -> yandexStream(sourceId, track.optString("albumId", "")).let { resolved ->
+                    if (resolved.url.isNotEmpty()) resolved
+                    else ResolvedStream(previewFallback(track), true)
+                }
+                // Spotify в приложении не отдаёт поток: играем превью.
+                "spotify" -> ResolvedStream(previewFallback(track), true)
+                else -> ResolvedStream("", false)
             }
-            JSONObject().put("ok", url.isNotEmpty()).put("url", url).toString()
+            JSONObject()
+                .put("ok", stream.url.isNotEmpty())
+                .put("url", stream.url)
+                .put("preview", stream.preview)
+                .toString()
         } catch (t: Throwable) {
             JSONObject().put("ok", false).put("error", t.message ?: "resolve failed").toString()
         }
@@ -235,8 +242,8 @@ object Net {
      * Гостевая выдача помечена `preview: true` — это те же первые 30 секунд,
      * что играет веб-плеер без аккаунта. Токен в настройках включает полный трек.
      */
-    private fun yandexStream(sourceId: String, albumId: String): String {
-        if (sourceId.isEmpty()) return ""
+    private fun yandexStream(sourceId: String, albumId: String): ResolvedStream {
+        if (sourceId.isEmpty()) return ResolvedStream("", false)
         val token = yandexToken()
         val headers = linkedMapOf(
             "X-Yandex-Music-Client" to "YandexMusicAndroid/24023621",
@@ -245,10 +252,14 @@ object Net {
         )
         if (token.isNotEmpty()) headers["Authorization"] = "OAuth $token"
 
-        val candidates = listOfNotNull(sourceId.takeIf { it.isNotEmpty() }, ("$sourceId:$albumId").takeIf { albumId.isNotEmpty() })
+        val candidates = listOfNotNull(
+            sourceId.takeIf { it.isNotEmpty() },
+            ("$sourceId:$albumId").takeIf { albumId.isNotEmpty() },
+        )
         var infoUrl = ""
-        var bestCodec = ""
-        var bestBitrate = 0
+        var bestPreview = true
+        var bestBitrate = -1
+        var bestMp3 = false
         for (trackKey in candidates) {
             val info = try {
                 JSONObject(fetch("https://api.music.yandex.net/tracks/$trackKey/download-info", headers))
@@ -258,33 +269,42 @@ object Net {
             val list = info.optJSONArray("result") ?: continue
             for (i in 0 until list.length()) {
                 val item = list.optJSONObject(i) ?: continue
-                val codec = item.optString("codec", "")
-                if (codec != "mp3") continue
-                val bitrate = item.optInt("bitrateInKbps", 0)
                 val url = item.optString("downloadInfoUrl", "")
                 if (url.isEmpty()) continue
-                if (infoUrl.isEmpty() || bitrate > bestBitrate) {
+                // Раньше принимался только mp3, и если Яндекс отдавал aac/flac,
+                // источник молча уходил в 30-секундное превью iTunes.
+                val codec = item.optString("codec", "").lowercase()
+                val preview = item.optBoolean("preview", false)
+                val bitrate = item.optInt("bitrateInKbps", 0)
+                val better = when {
+                    preview != bestPreview -> !preview        // полный трек важнее превью
+                    bitrate > bestBitrate -> true             // потом максимальный битрейт
+                    bitrate == bestBitrate && codec == "mp3" && !bestMp3 -> true
+                    else -> false
+                }
+                if (better) {
                     infoUrl = url
-                    bestCodec = codec
+                    bestPreview = preview
                     bestBitrate = bitrate
+                    bestMp3 = codec == "mp3"
                 }
             }
             if (infoUrl.isNotEmpty()) break
         }
-        if (infoUrl.isEmpty() || bestCodec.isEmpty()) return ""
+        if (infoUrl.isEmpty()) return ResolvedStream("", false)
 
         val xml = try {
             fetch(infoUrl, headers)
         } catch (t: Throwable) {
-            return ""
+            return ResolvedStream("", false)
         }
         val host = xmlTag(xml, "host")
         val path = xmlTag(xml, "path")
         val ts = xmlTag(xml, "ts")
         val s = xmlTag(xml, "s")
-        if (host.isEmpty() || path.isEmpty() || ts.isEmpty() || s.isEmpty()) return ""
+        if (host.isEmpty() || path.isEmpty() || ts.isEmpty() || s.isEmpty()) return ResolvedStream("", false)
         val sign = md5Hex(YANDEX_SIGN_SALT + path.substring(1) + s)
-        return "https://$host/get-mp3/$sign/$ts$path"
+        return ResolvedStream("https://$host/get-mp3/$sign/$ts$path", bestPreview)
     }
 
     /** Превью 30 c из iTunes — чтобы тап по треку всегда что-то включал. */

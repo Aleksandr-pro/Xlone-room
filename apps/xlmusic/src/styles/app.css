@@ -2309,3 +2309,11 @@ select {
     transition-duration: 0.01ms !important;
   }
 }
+
+.np__hint {
+  margin-top: 8px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--gold-bright, #ffe680);
+  opacity: 0.85;
+}

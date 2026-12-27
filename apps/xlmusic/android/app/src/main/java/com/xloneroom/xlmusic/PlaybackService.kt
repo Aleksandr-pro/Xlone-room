@@ -69,6 +69,8 @@ class PlaybackService : Service() {
     private var repeatMode: String = "off"
     /** Сколько треков подряд можно пропустить из-за отсутствия потока. */
     private var skipBudget: Int = 0
+    /** Текущий поток — только превью (30 c), а не полный трек. */
+    private var currentPreview: Boolean = false
     private var shuffleEnabled: Boolean = false
     private var prepared: Boolean = false
     private var playing: Boolean = false
@@ -205,13 +207,20 @@ class PlaybackService : Service() {
 
         val directUrl = track.optString("streamUrl", "")
         if (directUrl.isNotEmpty()) {
+            currentPreview = track.optBoolean("preview", false)
             startStream(directUrl, track, autoplay)
             return
         }
         artworkExecutor.execute {
+            var preview = false
             val resolved = try {
                 val response = JSONObject(Net.resolveStream(track.toString()))
-                if (response.optBoolean("ok", false)) response.optString("url", "") else ""
+                if (response.optBoolean("ok", false)) {
+                    preview = response.optBoolean("preview", false)
+                    response.optString("url", "")
+                } else {
+                    ""
+                }
             } catch (t: Throwable) {
                 ""
             }
@@ -228,6 +237,7 @@ class PlaybackService : Service() {
                     }
                 } else {
                     skipBudget = queue.length()
+                    currentPreview = preview
                     track.put("streamUrl", resolved)
                     startStream(resolved, track, autoplay)
                 }
@@ -453,6 +463,7 @@ class PlaybackService : Service() {
         state.put("positionMs", position)
         state.put("durationMs", duration)
         state.put("queueLength", queue.length())
+        state.put("preview", currentPreview)
         state.put("repeat", repeatMode)
         state.put("shuffle", shuffleEnabled)
         val track = currentTrack()

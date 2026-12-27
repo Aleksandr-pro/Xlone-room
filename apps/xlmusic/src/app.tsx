@@ -264,6 +264,16 @@ export function App() {
                   {current.artist}
                   {current.preview ? ` · ${t('превью 30 c', '30s preview')}` : ''}
                 </button>
+                {player.preview ? (
+                  <div className="np__hint">
+                    {current.source === 'yandex'
+                      ? t(
+                          'Сервис отдал 30 секунд: полный трек требует Я.Плюс, а VK-ключ играет целиком и бесплатно',
+                          'The service sent 30 seconds: a full track needs Yandex Plus, while a VK key plays in full for free',
+                        )
+                      : t('Играет 30-секундное превью', 'Playing a 30-second preview')}
+                  </div>
+                ) : null}
               </div>
               <button
                 className="mini__btn"
