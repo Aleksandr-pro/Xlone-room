@@ -254,7 +254,7 @@ fn json_backup_roundtrip() {
     let restored_item_id = r.id.clone();
     // После импорта новые категории не сталкиваются по id с товарами.
     assert_ne!(
-        restored.add_category("Новая", "📦", "#000000").id,
+        restored.add_category("Новая", "package", "#000000").id,
         restored_item_id
     );
 }

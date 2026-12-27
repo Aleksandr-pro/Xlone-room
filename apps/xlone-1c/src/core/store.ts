@@ -8,13 +8,13 @@ import { marginPct, roundMoney, stockStatus } from './calc';
 import { defaultFields } from './fields';
 
 export const DEFAULT_CATEGORIES: Array<Omit<Category, 'id'>> = [
-  { name: 'Трубы и фитинги', icon: '🔩', color: '#0B5FFF' },
-  { name: 'Смесители и душевые', icon: '🚿', color: '#16C784' },
-  { name: 'Запорная арматура', icon: '🔧', color: '#FFB020' },
-  { name: 'Насосы и оборудование', icon: '⚙️', color: '#8B5CF6' },
-  { name: 'Санфаянс', icon: '🚽', color: '#EC4899' },
-  { name: 'Крепёж и расходники', icon: '📎', color: '#64748B' },
-  { name: 'Другое', icon: '📦', color: '#334155' },
+  { name: 'Трубы и фитинги', icon: 'spline', color: '#0B5FFF' },
+  { name: 'Смесители и душевые', icon: 'shower-head', color: '#16C784' },
+  { name: 'Запорная арматура', icon: 'gauge', color: '#FFB020' },
+  { name: 'Насосы и оборудование', icon: 'cog', color: '#8B5CF6' },
+  { name: 'Санфаянс', icon: 'bath', color: '#EC4899' },
+  { name: 'Крепёж и расходники', icon: 'hexagon', color: '#64748B' },
+  { name: 'Другое', icon: 'package', color: '#334155' },
 ];
 
 export function defaultSettings(): Settings {
@@ -47,7 +47,7 @@ export function createEmptyState(withDemo = false): AppState {
 
 // ---------- Категории ----------
 
-export function addCategory(state: AppState, name: string, icon = '📦', color = '#0B5FFF'): Category {
+export function addCategory(state: AppState, name: string, icon = 'package', color = '#0B5FFF'): Category {
   const cat: Category = { id: uid('cat'), name: name.trim() || 'Без названия', icon, color };
   state.categories.push(cat);
   return cat;

@@ -1,0 +1,144 @@
+/* Каталог товаров Xlone 1C — на компонентах OpenUI (@openuidev/react-components):
+   Card / Button / Input / Chips / IconButton + токены --openui-* от ThemeProvider.
+   Раскладка карточек — своя, под мобильную витрину склада. */
+
+.xl1c-catalog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--text);
+}
+.xl1c-catalog .openui-card { font-family: var(--font); }
+.xl1c-catalog h2.catalog-title { margin: 4px 2px 0; font-size: 24px; line-height: 1.15; }
+.xl1c-catalog .catalog-sub { color: var(--text-2); font-size: 13px; margin: 0 2px; }
+
+/* Поиск */
+.catalog-search { position: relative; }
+.catalog-search .search-ic {
+  position: absolute; left: 14px; top: 50%; transform: translateY(-50%);
+  color: var(--text-2); display: flex; pointer-events: none; z-index: 2;
+}
+.catalog-search .openui-input { padding-left: 44px; padding-right: 52px; min-height: 50px; border-radius: 16px; }
+.catalog-search .scan-btn { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); z-index: 2; }
+
+/* Категории-чипы OpenUI */
+.catalog-chips { overflow-x: auto; scrollbar-width: none; margin: 0 -2px; padding: 2px; }
+.catalog-chips::-webkit-scrollbar { display: none; }
+.catalog-chips .openui-chips { flex-wrap: nowrap; width: max-content; max-width: none; }
+
+/* Панель инструментов */
+.catalog-toolbar { display: flex; gap: 8px; align-items: center; }
+.catalog-toolbar .openui-button { min-height: 42px; }
+.catalog-sort {
+  width: auto; min-height: 42px; border-radius: 12px; padding: 0 10px;
+  background: var(--card); border: 1.5px solid var(--line);
+  font-weight: 600; font-size: 14px; color: var(--text);
+}
+.view-toggle { display: flex; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 3px; margin-left: auto; }
+.view-toggle button {
+  width: 38px; height: 36px; border-radius: 9px; color: var(--text-2);
+  display: flex; align-items: center; justify-content: center;
+}
+.view-toggle button.active { background: var(--accent-2); color: #fff; }
+.filter-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); display: inline-block; margin-left: 4px; vertical-align: 2px; }
+
+/* Карточка товара (OpenUI Card) */
+.xl1c-catalog .product-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 14px;
+  gap: 10px;
+}
+.xl1c-catalog .product-card.low { border-color: rgba(245, 158, 11, .55); }
+.xl1c-catalog .product-card.out { opacity: .74; }
+
+.pc-main { display: flex; gap: 12px; align-items: flex-start; }
+.pc-thumb {
+  width: 58px; height: 58px; border-radius: 15px; flex: 0 0 auto; overflow: hidden;
+  border: 1px solid var(--line); background: var(--card-2);
+  display: flex; align-items: center; justify-content: center; padding: 0;
+}
+.pc-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pc-info { flex: 1; min-width: 0; cursor: pointer; padding-top: 1px; }
+.pc-name {
+  font-weight: 700; font-size: 15.5px; line-height: 1.3; color: var(--text);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.pc-sub {
+  font-size: 12.5px; color: var(--text-2); margin-top: 3px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums;
+}
+.pc-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+.pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 4px 10px;
+}
+.pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.pill.ok { background: rgba(34, 197, 94, .14); color: var(--green); }
+.pill.low { background: rgba(245, 158, 11, .16); color: var(--amber); }
+.pill.out { background: rgba(239, 68, 68, .14); color: var(--red); }
+.meta-loc { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-2); }
+.meta-cat { font-size: 12px; color: var(--text-2); font-weight: 600; }
+
+.star-btn {
+  width: 40px; height: 40px; border-radius: 12px; flex: 0 0 auto;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--text-2); background: transparent; padding: 0;
+}
+.star-btn.on { color: #f59e0b; }
+.star-btn:active { transform: scale(.92); }
+
+.pc-fields { display: flex; flex-wrap: wrap; gap: 6px; }
+.field-tag {
+  background: var(--card-2); border: 1px solid var(--line); border-radius: 9px;
+  padding: 4px 9px; font-size: 12px; color: var(--text-2);
+}
+.field-tag b { color: var(--text); font-weight: 700; }
+.field-tag.more { font-weight: 700; color: var(--accent); }
+
+.pc-bottom {
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 10px;
+  border-top: 1px dashed var(--line); padding-top: 11px;
+}
+.pc-price .sell { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.pc-price .sell.unset { font-size: 13.5px; color: var(--text-2); font-weight: 600; }
+.pc-price .buy { font-size: 12px; color: var(--text-2); margin-top: 2px; font-variant-numeric: tabular-nums; }
+.pc-price .buy .margin { color: var(--green); font-weight: 700; }
+.pc-stock { text-align: right; }
+.pc-stock .qty { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.pc-stock .qty .unit { font-size: 12.5px; color: var(--text-2); font-weight: 600; }
+.pc-stock .pack { font-size: 11.5px; color: var(--accent); font-weight: 700; margin-top: 2px; }
+
+.pc-actions { display: flex; gap: 8px; }
+.pc-actions > * { flex: 1; }
+.pc-actions .openui-button { min-height: 42px; justify-content: center; }
+.pc-actions .qa-in { color: var(--green); }
+.pc-actions .qa-out { color: var(--red); }
+
+/* Компактная строка */
+.xl1c-catalog .product-row-card {
+  flex-direction: row; align-items: center; gap: 12px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 15px;
+  padding: 11px 13px; cursor: pointer;
+}
+.xl1c-catalog .product-row-card.out { opacity: .74; }
+.product-row-card .pc-thumb { width: 44px; height: 44px; border-radius: 12px; }
+.product-row-card .grow { flex: 1; min-width: 0; }
+.product-row-card .n { font-weight: 700; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.product-row-card .m { font-size: 12px; color: var(--text-2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.product-row-card .right { text-align: right; flex: 0 0 auto; }
+.product-row-card .right .p { font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; }
+.product-row-card .right .q { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+
+/* Пустое состояние */
+.catalog-empty { text-align: center; padding: 40px 22px; }
+.catalog-empty .empty-ic {
+  width: 88px; height: 88px; border-radius: 50%; margin: 0 auto 16px;
+  background: var(--card); border: 1px solid var(--line);
+  display: flex; align-items: center; justify-content: center; color: var(--text-2);
+}
+.catalog-empty h3 { margin: 0 0 7px; font-size: 19px; }
+.catalog-empty p { margin: 0 auto 18px; color: var(--text-2); font-size: 14px; line-height: 1.55; max-width: 330px; }
+.catalog-empty .empty-btns { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.catalog-empty .openui-button { min-height: 46px; }

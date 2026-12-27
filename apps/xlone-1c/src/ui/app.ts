@@ -17,6 +17,8 @@ import {
 } from '../core/calc';
 import { FIELD_LIBRARY, FIELD_TYPE_LABELS, fieldsForItem, makeFieldDef } from '../core/fields';
 import { saveFileToDevice, stampNow, toastNative } from '../core/fileBridge';
+import { CATEGORY_ICON_KEYS, categoryIcon, icon, normalizeCategoryIcon } from './icons';
+import { renderCatalog, unmountCatalog } from './catalog';
 import { CURRENCIES, UNIT_PRESETS } from '../core/types';
 
 
@@ -35,7 +37,6 @@ type ModalState =
 
 const RELEASES_URL = 'https://github.com/Aleksandr-pro/Xlone-room/releases/download/xlone1c-v1.0.2/XLONE-1C.apk';
 const APP_VERSION = '1.0.0';
-const CATEGORY_ICONS = ['📦', '🔩', '🚿', '🔧', '⚙️', '🚽', '📎', '🛠️', '💡', '🔌', '🏠', '⭐'];
 const CATEGORY_COLORS = ['#0B5FFF', '#16C784', '#FFB020', '#8B5CF6', '#EC4899', '#64748B', '#EF4444', '#06B6D4'];
 
 let state: AppState;
@@ -49,6 +50,7 @@ let toastMsg = '';
 let toastTimer: number | undefined;
 let movementItemFilter: string | null = null;
 let movementTypeFilter: string = 'all';
+let catalogResetKey = 0;
 let showFieldLibrary = false;
 
 interface EditorState {
@@ -75,7 +77,7 @@ function money(n: number): string {
 }
 function persist(): void {
   const ok = saveState(state);
-  if (!ok) showToast('⚠ Не сохранилось: переполнение памяти (много фото?). Сделайте бэкап и уменьшите фото.');
+  if (!ok) showToast('Не сохранилось: переполнение памяти (много фото?). Сделайте бэкап и уменьшите фото.');
 }
 function showToast(msg: string): void {
   toastMsg = msg;
@@ -133,6 +135,7 @@ function render(preserveFocusId?: string): void {
     const el = rootEl.querySelector<HTMLInputElement>(`#${CSS.escape(preserveFocusId)}`);
     if (el) { el.focus(); const v = el.value; el.value = ''; el.value = v; }
   }
+  if (view === 'items') syncCatalog(); else unmountCatalog();
   if (modal?.kind === 'scanner') window.setTimeout(startScanner, 60);
 }
 
@@ -145,26 +148,26 @@ function topbarHtml(): string {
       <div class="org">${esc(s.orgName || 'Мой склад')}</div>
       <div class="sub">Xlone 1C • всё хранится на телефоне</div>
     </div>
-    <button class="icon-btn" data-action="toggle-prices" title="Скрыть цены">${s.hidePrices ? '🙈' : '👁️'}</button>
-    <button class="icon-btn" data-action="goto" data-view="settings" title="Настройки">⚙️</button>
+    <button class="icon-btn" data-action="toggle-prices" title="Скрыть цены">${icon(s.hidePrices ? 'eye-off' : 'eye', 20)}</button>
+    <button class="icon-btn" data-action="goto" data-view="settings" title="Настройки">${icon('settings', 20)}</button>
   </div>`;
 }
 
 function bottomNavHtml(): string {
   const stats = computeStats(state);
   const alerts = stats.lowCount + stats.outCount;
-  const nav = (v: View, icon: string, label: string, badge = 0) => `
+  const nav = (v: View, ic: string, label: string, badge = 0) => `
     <button class="nav-item ${view === v ? 'active' : ''}" data-action="goto" data-view="${v}">
-      <span class="ic">${icon}</span><span>${label}</span>
+      <span class="ic">${icon(ic, 23)}</span><span>${label}</span>
       ${badge > 0 ? `<span class="dot">${badge}</span>` : ''}
     </button>`;
   return `
   <nav class="bottom-nav">
-    ${nav('home', '🏠', 'Главная')}
-    ${nav('items', '📦', 'Товары')}
-    <div class="nav-fab"><button class="fab" data-action="add-item" title="Добавить товар">+</button></div>
-    ${nav('movements', '🔄', 'Движения', alerts)}
-    ${nav('settings', '⚙️', 'Настройки')}
+    ${nav('home', 'home', 'Главная')}
+    ${nav('items', 'package', 'Товары')}
+    <div class="nav-fab"><button class="fab" data-action="add-item" title="Добавить товар">${icon('plus', 28)}</button></div>
+    ${nav('movements', 'arrow-left-right', 'Движения', alerts)}
+    ${nav('settings', 'settings', 'Настройки')}
   </nav>`;
 }
 
@@ -178,7 +181,7 @@ function homeHtml(): string {
   const recent = state.movements.slice(0, 5);
   return `
   <div class="view-enter">
-    <h2 class="screen-title">Привет! 👋</h2>
+    <h2 class="screen-title">Привет!</h2>
     <p class="screen-sub">${esc(state.settings.orgName)} • ${new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
 
     <div class="stats-grid">
@@ -189,20 +192,20 @@ function homeHtml(): string {
     </div>
 
     <div class="btnrow" style="margin-bottom:14px">
-      <button class="btn primary" data-action="add-item">＋ Товар</button>
-      <button class="btn" data-action="export-csv">📊 Экспорт CSV</button>
+      <button class="btn primary" data-action="add-item">${icon('plus', 18)} Товар</button>
+      <button class="btn" data-action="export-csv">${icon('download', 18)} Экспорт CSV</button>
     </div>
     <div class="btnrow" style="margin-bottom:16px">
-      <button class="btn" data-action="goto" data-view="items">📦 К товарам</button>
-      <button class="btn" data-action="backup">💾 Бэкап</button>
+      <button class="btn" data-action="goto" data-view="items">${icon('package', 18)} К товарам</button>
+      <button class="btn" data-action="backup">${icon('database', 18)} Бэкап</button>
     </div>
 
     ${lowItems.length ? `
     <div class="card">
-      <h3>⚠️ Заканчивается / нет в наличии <span class="muted">(${lowItems.length})</span></h3>
+      <h3>${icon('info', 18)} Заканчивается / нет в наличии <span class="muted">(${lowItems.length})</span></h3>
       ${lowItems.slice(0, 6).map((i) => `
         <div class="mini-list-item" data-action="open-item" data-id="${i.id}" style="cursor:pointer">
-          <span>${stockStatus(i).level === 'out' ? '🔴' : '🟡'}</span>
+          <span><span class="status-dot ${stockStatus(i).level}"></span></span>
           <div class="grow"><div class="t">${esc(i.name)}</div><div class="d">остаток ${fmtQty(i.qty)} ${esc(i.unit)} • мин. ${fmtQty(i.minQty)}</div></div>
           <span>›</span>
         </div>`).join('')}
@@ -213,7 +216,7 @@ function homeHtml(): string {
       <h3>По категориям <span class="muted">сумма по продаже</span></h3>
       ${stats.byCategory.map((c) => `
         <div class="bar-row">
-          <div class="lbl"><span>${esc(c.category?.icon ?? '📦')} ${esc(c.category?.name ?? 'Без категории')}</span><span>${c.count} поз. • ${state.settings.hidePrices ? '•••' : fmtMoney(c.sellTotal, cur)}</span></div>
+          <div class="lbl"><span><span class="inline-ic" style="color:${esc(c.category?.color ?? '#94a3b8')}">${categoryIcon(c.category?.icon, 16)}</span> ${esc(c.category?.name ?? 'Без категории')}</span><span>${c.count} поз. • ${state.settings.hidePrices ? '•••' : fmtMoney(c.sellTotal, cur)}</span></div>
           <div class="bar-track"><div class="bar-fill" style="width:${Math.round((c.sellTotal / maxCatTotal) * 100)}%;background:${esc(c.category?.color ?? '#0B5FFF')}"></div></div>
         </div>`).join('')}
     </div>` : ''}
@@ -224,7 +227,7 @@ function homeHtml(): string {
     </div>
 
     <div class="card">
-      <h3>💡 Совет</h3>
+      <h3>${icon('lightbulb', 18)} Совет</h3>
       <div class="hint-text">Для товара можно включить любые поля: диаметр DN, резьбу, материал, штуки в коробке и многое другое — в <b>Настройки → Поля товара</b>. Там же каталог готовых полей под сантехнику.</div>
     </div>
   </div>`;
@@ -233,47 +236,52 @@ function homeHtml(): string {
 // ---------------- Товары ----------------
 
 function itemsHtml(): string {
-  const list = filterItems(state, filter);
-  const counts = new Map<string, number>();
-  for (const i of state.items) if (!i.archived) counts.set(i.categoryId, (counts.get(i.categoryId) ?? 0) + 1);
-  const totalActive = state.items.filter((i) => !i.archived).length;
-  const activeFilter = filter.status !== 'all' || filter.minPrice !== null || filter.maxPrice !== null || (filter.brand !== '') || filter.showArchived;
-  return `
-  <div class="view-enter">
-    <h2 class="screen-title">Товары</h2>
-    <p class="screen-sub">${list.length} из ${totalActive} позиций${filter.query ? ` по запросу «${esc(filter.query)}»` : ''}</p>
+  // Каталог рендерится React-островом на компонентах OpenUI (см. ui/catalog.tsx).
+  // Vanilla-слой только подставляет контейнер; syncCatalog() монтирует/обновляет остров.
+  return '<div id="catalog-root"></div>';
+}
 
-    <div class="search-wrap">
-      <span class="sicon">🔍</span>
-      <input id="search-input" type="search" placeholder="Название, артикул, штрихкод, бренд..." value="${esc(filter.query)}" autocomplete="off" />
-      <button class="scan-btn" data-action="open-scanner-search" title="Сканировать штрихкод">📷</button>
-    </div>
-
-    <div class="chips">
-      <button class="chip ${filter.categoryId === '' ? 'active' : ''}" data-action="cat-chip" data-cat="">Все <span class="cnt">${totalActive}</span></button>
-      <button class="chip ${filter.categoryId === 'fav' ? 'active' : ''}" data-action="cat-chip" data-cat="fav">★ Избранное</button>
-      ${state.categories.map((c) => `
-        <button class="chip ${filter.categoryId === c.id ? 'active' : ''}" data-action="cat-chip" data-cat="${c.id}">
-          ${esc(c.icon)} ${esc(c.name)} <span class="cnt">${counts.get(c.id) ?? 0}</span>
-        </button>`).join('')}
-    </div>
-
-    <div class="toolbar-row">
-      <button class="btn" data-action="open-filter" style="min-height:42px">🎛 Фильтр${activeFilter ? ' •' : ''}</button>
-      <select id="sort-select" style="width:auto;min-height:42px" data-action-change="sort">
-        ${sortOptionsHtml(filter.sort)}
-      </select>
-      <div class="spacer"></div>
-      <div class="seg">
-        <button class="${listMode === 'cards' ? 'active' : ''}" data-action="list-mode" data-mode="cards">▦</button>
-        <button class="${listMode === 'rows' ? 'active' : ''}" data-action="list-mode" data-mode="rows">☰</button>
-      </div>
-    </div>
-
-    <div id="items-list">
-      ${list.length === 0 ? emptyItemsHtml() : listMode === 'cards' ? list.map(itemCardHtml).join('') : list.map(itemRowHtml).join('')}
-    </div>
-  </div>`;
+function syncCatalog(): void {
+  const container = rootEl?.querySelector<HTMLElement>('#catalog-root');
+  if (!container) return;
+  const counts: Record<string, number> = {};
+  let favCount = 0;
+  for (const i of state.items) {
+    if (i.archived) continue;
+    counts[i.categoryId] = (counts[i.categoryId] ?? 0) + 1;
+    if (i.favorite) favCount++;
+  }
+  const baseFilter: ItemFilter = { ...filter, query: '' };
+  renderCatalog(container, {
+    items: filterItems(state, baseFilter),
+    totalActive: state.items.filter((i) => !i.archived).length,
+    hasAnyItems: state.items.length > 0,
+    categories: state.categories.map((c) => ({ ...c, icon: normalizeCategoryIcon(c.icon) })),
+    categoryCounts: counts,
+    favCount,
+    fields: state.fields,
+    filter: baseFilter,
+    initialQuery: filter.query,
+    resetKey: catalogResetKey,
+    listMode,
+    theme: state.settings.theme,
+    currency: state.settings.currency,
+    hidePrices: state.settings.hidePrices,
+    onOpenItem: (id) => openEditor(id),
+    onToggleFav: (id) => {
+      const it = itemById(state, id);
+      if (it) { updateItem(state, id, { favorite: !it.favorite }); persist(); syncCatalog(); }
+    },
+    onMovement: (id, type) => { modal = { kind: 'movement', itemId: id, type }; render(); },
+    onScanSearch: () => { modal = { kind: 'scanner', target: 'search' }; render(); },
+    onOpenFilter: () => { modal = { kind: 'filter' }; render(); },
+    onCategory: (cat) => { filter.categoryId = cat; syncCatalog(); },
+    onSort: (sk) => { filter.sort = sk; syncCatalog(); },
+    onQuery: (qq) => { filter.query = qq; },
+    onListMode: (m) => { listMode = m; },
+    onReset: () => { filter = defaultFilter(state.settings.defaultSort); catalogResetKey++; syncCatalog(); },
+    onAddItem: () => openEditor(),
+  });
 }
 
 function sortOptionsHtml(cur: SortKey): string {
@@ -284,92 +292,15 @@ function sortOptionsHtml(cur: SortKey): string {
   return opts.map(([v, l]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${l}</option>`).join('');
 }
 
-function emptyItemsHtml(): string {
-  if (state.items.length === 0) {
-    return `<div class="empty"><div class="big">📭</div><h3>Склад пуст</h3>
-      <p>Добавьте первый товар — трубу, кран или смеситель.<br/>Диаметр, резьбу и штуки в коробке можно включить одним касанием в настройках полей.</p>
-      <button class="btn primary" data-action="add-item">＋ Добавить товар</button></div>`;
-  }
-  return `<div class="empty"><div class="big">🔍</div><h3>Ничего не нашлось</h3>
-    <p>Попробуйте другой запрос или сбросьте фильтры.</p>
-    <button class="btn" data-action="reset-filter">Сбросить фильтры</button></div>`;
-}
-
-function visibleFieldChips(item: Item): string {
-  const chips: string[] = [];
-  const defs = state.fields.filter((f) => f.inList !== false && (f.categoryId === null || f.categoryId === item.categoryId));
-  for (const f of defs) {
-    const v = item.fields[f.id];
-    if (v === undefined || v === '' || v === 0 || v === false) continue;
-    let disp = formatFieldDisplay(v, f.type === 'diameter' ? undefined : f.unit);
-    if (f.type === 'diameter' && typeof v === 'number') disp = `DN${fmtQty(v)} • ${dnToInchLabel(v)}`;
-    chips.push(`<span class="fchip">${esc(f.label)}: <b>${esc(disp)}</b></span>`);
-  }
-  return chips.join('');
-}
-
-function itemCardHtml(item: Item): string {
-  const st = stockStatus(item);
-  const cat = categoryById(state, item.categoryId);
-  const { packs } = packBreakdown(item.qty, item.perPack);
-  const margin = itemMarginValue(item);
-  return `
-  <div class="item-card ${st.level}">
-    <div class="item-top">
-      <div class="item-thumb" data-action="open-item" data-id="${item.id}" style="cursor:pointer">${item.photo ? `<img src="${item.photo}" alt="" />` : esc(cat?.icon ?? '📦')}</div>
-      <div class="item-main" data-action="open-item" data-id="${item.id}" style="cursor:pointer">
-        esc(item.name)}</div>
-        <div class="item-meta">
-          ${item.sku ? `<span class="mono">Арт. ${esc(item.sku)}</span> • ` : ''}${item.brand ? `${esc(item.brand)} • ` : ''}${item.barcode ? `<span class="mono">${esc(item.barcode)}</span>` : ''}
-        </div>
-        <div style="margin-top:5px;display:flex;gap:5px;flex-wrap:wrap">
-          <span class="badge cat">${esc(cat?.icon ?? '')} ${esc(cat?.name ?? 'Без категории')}</span>
-          <span class="badge ${st.level}">${st.label}</span>
-          ${item.perPack > 0 ? `<span class="badge pack">${fmtQty(packs)} кор. × ${fmtQty(item.perPack)} шт</span>` : ''}
-        </div>
-      </div>
-      <button class="fav-btn" data-action="toggle-fav" data-id="${item.id}" title="Избранное">${item.favorite ? '⭐' : '☆'}</button>
-    </div>
-    ${visibleFieldChips(item) ? `<div class="field-chips">${visibleFieldChips(item)}</div>` : ''}
-    <div class="item-bottom">
-      <div class="price-box">
-        <div class="sell">${item.priceSell > 0 ? money(item.priceSell) : '<span style="color:var(--text-2);font-size:14px">цена не задана</span>'}</div>
-        ${item.priceBuy > 0 && !state.settings.hidePrices ? `<div class="buy">закупка ${money(item.priceBuy)}${margin ? ` • <span class="margin">маржа ${fmtQty(margin)}%</span>` : ''}</div>` : ''}
-      </div>
-      <div class="qty-box">
-        <div class="q">${fmtQty(item.qty)} <span style="font-size:13px;color:var(--text-2)">${esc(item.unit)}</span></div>
-        ${packLabel(item) ? `<div class="packlbl">${esc(packLabel(item))}</div>` : ''}
-        ${item.location ? `<div style="font-size:11px;color:var(--text-2)">📍 ${esc(item.location)}</div>` : ''}
-      </div>
-    </div>
-    <div class="quick-actions">
-      <button class="qa-in" data-action="mov" data-type="in" data-id="${item.id}">＋ Приход</button>
-      <button class="qa-out" data-action="mov" data-type="out" data-id="${item.id}">－ Расход</button>
-      <button class="qa-edit" data-action="open-item" data-id="${item.id}">✏️ Карточка</button>
-    </div>
-  </div>`;
-}
-function itemMarginValue(item: Item): number { return marginPct(item.priceBuy, item.priceSell); }
-
-function itemRowHtml(item: Item): string {
-  const st = stockStatus(item);
-  return `
-  <div class="item-row" data-action="open-item" data-id="${item.id}">
-    <div class="grow"><div class="n">${esc(item.favorite ? '⭐ ' : '')}${esc(item.name)}</div><div class="m">${esc(item.sku || item.brand || categoryById(state, item.categoryId)?.name || '')}</div></div>
-    <span class="badge ${st.level}">${fmtQty(item.qty)} ${esc(item.unit)}</span>
-    <div><div class="p">${item.priceSell > 0 ? money(item.priceSell) : '—'}</div></div>
-  </div>`;
-}
-
 // ---------------- Движения ----------------
 
 function movementRowHtml(m: import('../core/types').Movement): string {
-  const icons: Record<string, string> = { in: '⬇️', out: '⬆️', adjust: '🔢', writeoff: '🗑️' };
+  const icons: Record<string, string> = { in: 'arrow-down-to-line', out: 'arrow-up-from-line', adjust: 'clipboard-check', writeoff: 'trash' };
   const labels: Record<string, string> = { in: 'Приход', out: 'Расход', adjust: 'Инвентаризация', writeoff: 'Списание' };
   const deltaTxt = m.qtyDelta > 0 ? `+${fmtQty(m.qtyDelta)}` : fmtQty(m.qtyDelta);
   return `
   <div class="mov-row">
-    <div class="mov-ic ${m.type}">${icons[m.type] ?? '•'}</div>
+    <div class="mov-ic ${m.type}">${icon(icons[m.type] ?? 'package', 20)}</div>
     <div class="grow">
       <div class="n">${esc(m.itemName)}</div>
       <div class="m">${labels[m.type] ?? m.type}${m.reason ? ` • ${esc(m.reason)}` : ''} • осталось ${fmtQty(m.qtyAfter)} ${esc(m.unit)}</div>
@@ -397,12 +328,12 @@ function movementsHtml(): string {
   <div class="view-enter">
     <h2 class="screen-title">Движения склада</h2>
     <p class="screen-sub">История приходов, расходов, списаний и инвентаризаций</p>
-    ${filteredItem ? `<div class="card" style="display:flex;align-items:center;gap:8px"><span>Товар: <b>${esc(filteredItem.name)}</b></span><span style="flex:1"></span><button class="small-btn" data-action="mov-clear-item">✕ Сбросить</button></div>` : ''}
+    ${filteredItem ? `<div class="card" style="display:flex;align-items:center;gap:8px"><span>Товар: <b>${esc(filteredItem.name)}</b></span><span style="flex:1"></span><button class="small-btn" data-action="mov-clear-item">${icon('x', 15)} Сбросить</button></div>` : ''}
     <div class="chips">
-      ${typeChip('all', 'Все')}${typeChip('in', '⬇️ Приход')}${typeChip('out', '⬆️ Расход')}${typeChip('adjust', '🔢 Инвентар.')}${typeChip('writeoff', '🗑️ Списание')}
+      ${typeChip('all', 'Все')}${typeChip('in', 'Приход')}${typeChip('out', 'Расход')}${typeChip('adjust', 'Инвентар.')}${typeChip('writeoff', 'Списание')}
     </div>
-    ${state.movements.length ? `<button class="btn" data-action="undo-movement" style="margin-bottom:12px">↩️ Отменить последнее движение</button>` : ''}
-    ${list.length === 0 ? `<div class="empty"><div class="big">🔄</div><h3>Пока тихо</h3><p>Движения появятся, когда вы сделаете приход или расход товара.</p></div>` :
+    ${state.movements.length ? `<button class="btn" data-action="undo-movement" style="margin-bottom:12px">${icon('undo-2', 17)} Отменить последнее движение</button>` : ''}
+    ${list.length === 0 ? `<div class="empty"><div class="big">${icon('arrow-left-right', 52)}</div><h3>Пока тихо</h3><p>Движения появятся, когда вы сделаете приход или расход товара.</p></div>` :
       [...groups.entries()].map(([day, items]) => `
         <div class="day-head">${esc(day)}</div>
         ${items.map(movementRowHtml).join('')}`).join('')}
@@ -468,7 +399,7 @@ function dynFieldHtml(f: FieldDef, item: ItemDraft): string {
 function diameterHint(raw: string): string {
   if (!raw.trim()) return 'Можно ввести DN в мм (20) или дюймы (3/4, 1/2, 1-1/2) — пересчитаем сами.';
   const p = parseDiameter(raw);
-  if (!p) return '⚠ Не разобрал диаметр. Примеры: 20, DN20, 3/4, 1-1/2".';
+  if (!p) return 'Не разобрал диаметр. Примеры: 20, DN20, 3/4, 1-1/2".';
   return `→ <b>DN${p.dn}</b> (${dnToInchLabel(p.dn)})`;
 }
 
@@ -485,10 +416,10 @@ function editorHtml(): string {
   return `
   <div style="display:flex;flex-direction:column;flex:1;min-height:0;height:100%">
     <div style="display:flex;align-items:center;gap:6px;padding:8px 14px 0;background:var(--bg-2);border-bottom:1px solid var(--line)">
-      <button class="back-btn" data-action="editor-back">← Назад</button>
+      <button class="back-btn" data-action="editor-back">${icon('chevron-left', 20)} Назад</button>
       <span style="flex:1"></span>
-      ${!isNew ? `<button class="small-btn" data-action="item-duplicate" data-id="${ed.itemId}">⧉ Копия</button>
-      <button class="small-btn" data-action="item-share" data-id="${ed.itemId}">↗ Поделиться</button>` : ''}
+      ${!isNew ? `<button class="small-btn" data-action="item-duplicate" data-id="${ed.itemId}">${icon('copy', 16)} Копия</button>
+      <button class="small-btn" data-action="item-share" data-id="${ed.itemId}">${icon('share-2', 16)} Поделиться</button>` : ''}
     </div>
     <div style="flex:1;overflow-y:auto;padding:8px 14px 16px;min-height:0">
     <h2 class="screen-title" style="padding:0 2px">${isNew ? 'Новый товар' : 'Карточка товара'}</h2>
@@ -507,14 +438,14 @@ function editorHtml(): string {
       <label class="flabel" for="f-barcode">Штрихкод</label>
       <div style="display:flex;gap:8px">
         <input id="f-barcode" type="text" inputmode="numeric" placeholder="460..." value="${esc(d.barcode)}" style="flex:1" />
-        <button class="btn" data-action="open-scanner-barcode" style="min-height:48px">📷</button>
+        <button class="btn" data-action="open-scanner-barcode" style="min-height:48px" aria-label="Сканировать штрихкод">${icon('scan-barcode', 22)}</button>
       </div>
       <label class="flabel" for="f-category">Категория</label>
       <div style="display:flex;gap:8px">
         <select id="f-category" style="flex:1">
           ${state.categories.map((c) => `<option value="${c.id}" ${c.id === d.categoryId ? 'selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('')}
         </select>
-        <button class="btn" data-action="add-category-quick" style="min-height:48px">＋</button>
+        <button class="btn" data-action="add-category-quick" style="min-height:48px" aria-label="Новая категория">${icon('plus', 20)}</button>
       </div>
       <div class="two-col">
         <div><label class="flabel" for="f-unit">Единица измерения</label><input id="f-unit" type="text" list="unit-list" value="${esc(d.unit)}" placeholder="шт" />
@@ -541,7 +472,7 @@ function editorHtml(): string {
       <label class="flabel" for="f-perpack">Штук в упаковке / коробке</label>
       <input id="f-perpack" type="number" inputmode="decimal" step="any" min="0" value="${d.perPack || ''}" placeholder="Например, 25 — если товар в коробках по 25 шт" />
       <div class="card" style="margin:12px 0 0;padding:12px;background:var(--card-2)">
-        <div style="font-weight:800;margin-bottom:6px">🧮 Калькулятор упаковок</div>
+        <div style="font-weight:800;margin-bottom:6px">${icon('calculator', 18)} Калькулятор упаковок</div>
         <div class="three-col">
           <div><label class="flabel" style="margin-top:0" for="pk-boxes">Коробок</label><input id="pk-boxes" type="number" inputmode="decimal" step="any" min="0" placeholder="2" /></div>
           <div><label class="flabel" style="margin-top:0" for="pk-loose">+ россыпью</label><input id="pk-loose" type="number" inputmode="decimal" step="any" min="0" placeholder="3" /></div>
@@ -557,12 +488,12 @@ function editorHtml(): string {
       <p class="desc">Состав полей зависит от категории. Добавить диаметр, резьбу, материал, давление PN или своё поле можно в «Настройки → Поля товара».</p>
       <div id="dyn-fields">${applicable.length ? applicable.map((f) => dynFieldHtml(f, d)).join('') : '<div class="hint-text">Для этой категории пока нет дополнительных полей. Глобальные поля добавляются в настройках.</div>'}</div>
       <div class="photo-box">
-        <div class="thumb">${d.photo ? `<img src="${d.photo}" alt="" />` : '📷'}</div>
+        <div class="thumb">${d.photo ? `<img src="${d.photo}" alt="" />` : icon('camera', 34)}</div>
         <div style="flex:1">
           <div style="font-weight:700" class="t">Фото товара</div>
           <div class="hint-text" style="margin:2px 0 8px">Сфотографируйте или выберите из галереи — хранится только на телефоне.</div>
           <div style="display:flex;gap:8px">
-            <button class="small-btn" data-action="photo-pick">📸 Добавить фото</button>
+            <button class="small-btn" data-action="photo-pick">${icon('camera', 16)} Добавить фото</button>
             ${d.photo ? `<button class="small-btn danger" data-action="photo-remove">Удалить</button>` : ''}
           </div>
         </div>
@@ -572,7 +503,7 @@ function editorHtml(): string {
       <input id="f-supplier" type="text" placeholder="От кого пришёл товар" value="${esc(d.supplier)}" />
       <label class="flabel" for="f-note">Заметка</label>
       <textarea id="f-note" rows="3" placeholder="Комплектация, особенности, где лежит документ...">${esc(d.note)}</textarea>
-      ${switchRow('favorite', d.favorite, '★ Избранное', 'Быстрый доступ через фильтр «Избранное»')}
+      ${switchRow('favorite', d.favorite, 'Избранное', 'Быстрый доступ через фильтр «Избранное»')}
       ${switchRow('archived', d.archived, 'В архив', 'Скрыть товар из основного списка')}
     </div>
 
@@ -582,11 +513,11 @@ function editorHtml(): string {
       <div id="item-history">${itemHistoryHtml(ed.itemId!)}</div>
       <button class="btn block" data-action="item-history-all" data-id="${ed.itemId}">Все движения товара ›</button>
     </div>
-    <button class="btn danger block" data-action="item-delete" data-id="${ed.itemId}" style="margin-bottom:8px">🗑 Удалить товар</button>` : ''}
+    <button class="btn danger block" data-action="item-delete" data-id="${ed.itemId}" style="margin-bottom:8px">${icon('trash', 18)} Удалить товар</button>` : ''}
     </div>
     <div class="save-bar">
       <button class="btn" data-action="editor-back">Отмена</button>
-      <button class="btn primary" data-action="item-save" style="flex:1">${isNew ? '＋ Добавить товар' : '💾 Сохранить'}</button>
+      <button class="btn primary" data-action="item-save" style="flex:1">${isNew ? `${icon('plus', 18)} Добавить товар` : `${icon('save', 18)} Сохранить`}</button>
     </div>
   </div>`;
 }
@@ -704,8 +635,8 @@ function settingsHtml(): string {
     <div class="card">
       <div class="set-row"><div class="lbl"><div class="t">Тема</div><div class="d">Тёмная удобнее на складе при ярком свете</div></div>
         <select data-action-change="theme" style="width:auto">
-          <option value="dark" ${s.theme === 'dark' ? 'selected' : ''}>🌙 Тёмная</option>
-          <option value="light" ${s.theme === 'light' ? 'selected' : ''}>☀️ Светлая</option>
+          <option value="dark" ${s.theme === 'dark' ? 'selected' : ''}>Тёмная</option>
+          <option value="light" ${s.theme === 'light' ? 'selected' : ''}>Светлая</option>
         </select></div>
       <div class="set-row"><div class="lbl"><div class="t">Плотность списка</div><div class="d">Компактная — больше товаров на экране</div></div>
         <select data-action-change="density" style="width:auto">
@@ -721,54 +652,54 @@ function settingsHtml(): string {
       <p class="hint-text" style="margin-top:0">Каждое поле — характеристика на карточке: диаметр, резьба, материал, штуки в коробке и что угодно ещё.
       Поля можно делать обязательными и показывать прямо в списке товаров.</p>
       <div class="btnrow" style="margin:10px 0">
-        <button class="btn primary" data-action="field-add">＋ Своё поле</button>
-        <button class="btn" data-action="toggle-library">${showFieldLibrary ? 'Скрыть каталог' : '📚 Каталог полей'}</button>
+        <button class="btn primary" data-action="field-add">${icon('plus', 18)} Своё поле</button>
+        <button class="btn" data-action="toggle-library">${icon('layers', 17)} ${showFieldLibrary ? 'Скрыть каталог' : 'Каталог полей'}</button>
       </div>
       ${state.fields.map((f) => `
         <div class="set-row">
           <div class="lbl"><div class="t">${esc(f.label)} ${f.required ? '<span style="color:var(--red)">*</span>' : ''}</div>
           <div class="d">${esc(FIELD_TYPE_LABELS[f.type])}${f.unit ? ` • ${esc(f.unit)}` : ''} • ${f.categoryId ? `только: ${esc(categoryById(state, f.categoryId)?.name ?? 'категория удалена')}` : 'для всех товаров'} • в списке: ${f.inList === false ? 'нет' : 'да'}</div></div>
-          <button class="small-btn" data-action="field-toggle-list" data-id="${f.id}" title="Показывать в списке">${f.inList === false ? '👁‍🗨' : '👁'}</button>
-          <button class="small-btn" data-action="field-edit" data-id="${f.id}">✏️</button>
-          <button class="small-btn danger" data-action="field-delete" data-id="${f.id}">🗑</button>
+          <button class="small-btn" data-action="field-toggle-list" data-id="${f.id}" title="Показывать в списке">${icon(f.inList === false ? 'eye-off' : 'eye', 16)}</button>
+          <button class="small-btn" data-action="field-edit" data-id="${f.id}" aria-label="Изменить поле">${icon('pencil', 16)}</button>
+          <button class="small-btn danger" data-action="field-delete" data-id="${f.id}" aria-label="Удалить поле">${icon('trash', 16)}</button>
         </div>`).join('') || '<div class="hint-text">Полей пока нет.</div>'}
     </div>
     ${showFieldLibrary ? `
     <div class="card">
-      <h3>📚 Каталог готовых полей под сантехнику</h3>
+      <h3>${icon('layers', 18)} Каталог готовых полей под сантехнику</h3>
       <p class="desc" style="color:var(--text-2);font-size:13px">Нажмите «Добавить» — поле сразу появится в карточках товаров.</p>
       <div class="lib-grid">
         ${FIELD_LIBRARY.map((p, idx) => {
           const exists = state.fields.some((f) => f.label === p.label && f.categoryId === null);
           return `<div class="lib-item"><div class="grow"><div class="t">${esc(p.label)}<span class="tag">${esc(FIELD_TYPE_LABELS[p.type])}${p.unit ? ' • ' + esc(p.unit) : ''}</span></div><div class="d">${esc(p.hint || p.group)}</div></div>
-          <button class="small-btn" data-action="lib-add" data-idx="${idx}" ${exists ? 'disabled style="opacity:.45"' : ''}>${exists ? 'Добавлено ✓' : '＋ Добавить'}</button></div>`;
+          <button class="small-btn" data-action="lib-add" data-idx="${idx}" ${exists ? 'disabled style="opacity:.45"' : ''}>${exists ? `${icon('check', 15)} Добавлено` : `${icon('plus', 15)} Добавить`}</button></div>`;
         }).join('')}
       </div>
     </div>` : ''}
 
     <div class="divider-label">Категории (папки)</div>
     <div class="card">
-      <button class="btn primary block" data-action="category-add" style="margin-bottom:10px">＋ Новая категория</button>
+      <button class="btn primary block" data-action="category-add" style="margin-bottom:10px">${icon('plus', 18)} Новая категория</button>
       ${state.categories.map((c) => `
         <div class="set-row"><span class="cat-dot" style="background:${esc(c.color)}"></span>
-          <div class="lbl"><div class="t">${esc(c.icon)} ${esc(c.name)}</div><div class="d">${state.items.filter((i) => i.categoryId === c.id).length} товаров • полей категории: ${state.fields.filter((f) => f.categoryId === c.id).length}</div></div>
-          <button class="small-btn" data-action="category-edit" data-id="${c.id}">✏️</button>
-          <button class="small-btn danger" data-action="category-delete" data-id="${c.id}">🗑</button>
+          <div class="lbl"><div class="t"><span class="inline-ic" style="color:${esc(c.color)}">${categoryIcon(c.icon, 18)}</span> ${esc(c.name)}</div><div class="d">${state.items.filter((i) => i.categoryId === c.id).length} товаров • полей категории: ${state.fields.filter((f) => f.categoryId === c.id).length}</div></div>
+          <button class="small-btn" data-action="category-edit" data-id="${c.id}" aria-label="Изменить категорию">${icon('pencil', 16)}</button>
+          <button class="small-btn danger" data-action="category-delete" data-id="${c.id}" aria-label="Удалить категорию">${icon('trash', 16)}</button>
         </div>`).join('')}
     </div>
 
     <div class="divider-label">Данные: экспорт, бэкап, импорт</div>
     <div class="card">
       <div class="btnrow" style="margin-bottom:8px">
-        <button class="btn" data-action="export-csv">📊 CSV для Excel</button>
-        <button class="btn" data-action="backup">💾 Бэкап JSON</button>
+        <button class="btn" data-action="export-csv">${icon('download', 18)} CSV для Excel</button>
+        <button class="btn" data-action="backup">${icon('database', 18)} Бэкап JSON</button>
       </div>
-      <button class="btn block" data-action="import-pick" style="margin-bottom:8px">📥 Импорт CSV или бэкапа</button>
+      <button class="btn block" data-action="import-pick" style="margin-bottom:8px">${icon('upload', 18)} Импорт CSV или бэкапа</button>
       <input type="file" id="import-file" class="hidden-input" accept=".csv,.json,.txt,text/csv,application/json" />
       <div class="hint-text">CSV открывается в Excel/1С (разделитель «;», кириллица поддерживается). Бэкап JSON возвращает всё как было: товары, поля, историю.</div>
       <div class="btnrow" style="margin-top:12px">
-        <button class="btn" data-action="load-demo">🧪 Демо-товары</button>
-        <button class="btn danger" data-action="clear-all">🗑 Очистить всё</button>
+        <button class="btn" data-action="load-demo">${icon('flask-conical', 18)} Демо-товары</button>
+        <button class="btn danger" data-action="clear-all">${icon('trash', 18)} Очистить всё</button>
       </div>
     </div>
 
@@ -808,7 +739,7 @@ function modalHtml(): string {
   if (m.kind === 'movement') {
     const item = itemById(state, m.itemId);
     if (!item) return '';
-    const titles: Record<MovementType, string> = { in: '⬇️ Приход', out: '⬆️ Расход', adjust: '🔢 Инвентаризация', writeoff: '🗑️ Списание' };
+    const titles: Record<MovementType, string> = { in: 'Приход', out: 'Расход', adjust: 'Инвентаризация', writeoff: 'Списание' };
     const reasons: Record<MovementType, string[]> = {
       in: ['Поставка', 'Возврат', 'Произведено'],
       out: ['Продажа', 'Установка у клиента', 'Передача в работу'],
@@ -846,7 +777,7 @@ function modalHtml(): string {
     const brands = distinctBrands(state);
     const seg = (v: string, label: string) => `<button class="${filter.status === v ? 'sel' : ''}" data-action="filter-status" data-v="${v}">${label}</button>`;
     return `<div class="overlay"><div class="sheet"><div class="grab"></div>
-      <h3 class="sheet-title">🎛 Фильтры товаров</h3>
+      <h3 class="sheet-title">${icon('sliders-horizontal', 19)} Фильтры товаров</h3>
       <label class="flabel">Наличие</label>
       <div class="select-chips">${seg('all', 'Все')}${seg('in', 'В наличии')}${seg('low', 'Заканчивается')}${seg('out', 'Нет в наличии')}</div>
       <div class="two-col">
@@ -864,7 +795,7 @@ function modalHtml(): string {
   }
   if (m.kind === 'scanner') {
     return `<div class="overlay"><div class="sheet"><div class="grab"></div>
-      <h3 class="sheet-title">📷 Сканирование штрихкода</h3>
+      <h3 class="sheet-title">${icon('scan-barcode', 19)} Сканирование штрихкода</h3>
       <div class="sheet-sub">Наведите камеру на штрихкод товара. Если камера недоступна — просто введите код вручную ниже.</div>
       <div class="scan-frame"><video id="scan-video" class="scanner-video" playsinline muted></video><div class="scan-line"></div></div>
       <div class="hint-text" id="scan-status">Запускаем камеру…</div>
@@ -878,7 +809,7 @@ function modalHtml(): string {
     const existing = m.fieldId ? state.fields.find((f) => f.id === m.fieldId) : undefined;
     const f: FieldDef = existing ?? makeFieldDef({ label: '', type: 'text', categoryId: null });
     return `<div class="overlay"><div class="sheet"><div class="grab"></div>
-      <h3 class="sheet-title">${existing ? '✏️ Изменить поле' : '＋ Новое поле товара'}</h3>
+      <h3 class="sheet-title">${existing ? 'Изменить поле' : 'Новое поле товара'}</h3>
       <div class="sheet-sub">Например: «Диаметр DN» (тип Диаметр), «Штук в коробке» (целое число) или список «Материал» со своими вариантами.</div>
       <label class="flabel" for="fe-label">Название поля *</label>
       <input id="fe-label" type="text" placeholder="Диаметр DN" value="${esc(f.label)}" />
@@ -906,15 +837,15 @@ function modalHtml(): string {
   }
   if (m.kind === 'categoryEdit') {
     const existing = m.categoryId ? categoryById(state, m.categoryId) : undefined;
-    const icon = existing?.icon ?? '📦';
+    const iconValue = normalizeCategoryIcon(existing?.icon ?? 'package');
     const color = existing?.color ?? '#0B5FFF';
     return `<div class="overlay"><div class="sheet"><div class="grab"></div>
-      <h3 class="sheet-title">${existing ? '✏️ Категория' : '＋ Новая категория'}</h3>
+      <h3 class="sheet-title">${existing ? 'Категория' : 'Новая категория'}</h3>
       <label class="flabel" for="ce-name">Название</label>
       <input id="ce-name" type="text" placeholder="Например, Радиаторы и котлы" value="${esc(existing?.name ?? '')}" />
       <label class="flabel">Значок</label>
-      <div class="select-chips" id="ce-icons">${CATEGORY_ICONS.map((ic) => `<button data-action="ce-icon" data-v="${ic}" class="${ic === icon ? 'sel' : ''}" style="font-size:19px">${ic}</button>`).join('')}</div>
-      <input type="hidden" id="ce-icon-value" value="${esc(icon)}" />
+      <div class="select-chips" id="ce-icons">${CATEGORY_ICON_KEYS.map((icKey) => `<button data-action="ce-icon" data-v="${icKey}" class="${icKey === iconValue ? 'sel' : ''}" aria-label="${icKey}">${icon(icKey, 20)}</button>`).join('')}</div>
+      <input type="hidden" id="ce-icon-value" value="${esc(iconValue)}" />
       <label class="flabel">Цвет</label>
       <div class="select-chips" id="ce-colors">${CATEGORY_COLORS.map((col) => `<button data-action="ce-color" data-v="${col}" class="${col === color ? 'sel' : ''}" style="min-width:44px"><span style="display:inline-block;width:16px;height:16px;border-radius:50%;background:${col};vertical-align:-3px"></span></button>`).join('')}</div>
       <input type="hidden" id="ce-color-value" value="${esc(color)}" />
@@ -1094,7 +1025,8 @@ function onClick(ev: MouseEvent): void {
       render(); break;
     case 'reset-filter':
       filter = defaultFilter(state.settings.defaultSort);
-      render('search-input'); break;
+      catalogResetKey++;
+      render(); break;
     case 'open-filter':
       modal = { kind: 'filter' }; render(); break;
     case 'filter-status':
@@ -1187,7 +1119,7 @@ function onClick(ev: MouseEvent): void {
       btn.dataset.on = String(next);
       btn.classList.toggle('on', next);
       const lbl = btn.parentElement?.querySelector('.t');
-      if (lbl && field === 'favorite') lbl.textContent = next ? '★ Избранное' : 'Избранное';
+      if (lbl && field === 'favorite') lbl.textContent = 'Избранное';
       // Сохраняем в draft сразу, чтобы не потерялось при перерисовке
       const d = harvestEditor();
       if (d && (field === 'favorite' || field === 'archived')) {
@@ -1394,7 +1326,7 @@ function onClick(ev: MouseEvent): void {
       rootEl?.querySelectorAll('#ce-icons button').forEach((b) => b.classList.remove('sel'));
       btn.classList.add('sel');
       const h = rootEl?.querySelector<HTMLInputElement>('#ce-icon-value');
-      if (h) h.value = btn.dataset.v ?? '📦';
+      if (h) h.value = btn.dataset.v ?? 'package';
       break;
     }
     case 'ce-color': {
@@ -1407,7 +1339,7 @@ function onClick(ev: MouseEvent): void {
     case 'category-save': {
       const name = rootEl?.querySelector<HTMLInputElement>('#ce-name')?.value.trim() ?? '';
       if (!name) { showToast('Укажите название категории'); break; }
-      const icon = rootEl?.querySelector<HTMLInputElement>('#ce-icon-value')?.value ?? '📦';
+      const icon = rootEl?.querySelector<HTMLInputElement>('#ce-icon-value')?.value ?? 'package';
       const color = rootEl?.querySelector<HTMLInputElement>('#ce-color-value')?.value ?? '#0B5FFF';
       if (id) updateCategory(state, id, { name, icon, color });
       else addCategory(state, name, icon, color);
@@ -1498,16 +1430,6 @@ function fallbackCopy(text: string, done: () => void): void {
 
 function onInput(ev: Event): void {
   const t = ev.target as HTMLInputElement;
-  if (t.id === 'search-input') {
-    filter.query = t.value;
-    // Перерисовываем только список, чтобы поиск не терял фокус при печати.
-    const listEl = rootEl?.querySelector('#items-list');
-    const list = filterItems(state, filter);
-    if (listEl) listEl.innerHTML = list.length === 0 ? emptyItemsHtml() : listMode === 'cards' ? list.map(itemCardHtml).join('') : list.map(itemRowHtml).join('');
-    const sub = rootEl?.querySelector('.screen-sub');
-    if (sub) sub.textContent = `${list.length} из ${state.items.filter((i) => !i.archived).length} позиций${filter.query ? ` по запросу «${filter.query}»` : ''}`;
-    return;
-  }
   // Подсказки в редакторе: диаметр и маржа, упаковка.
   if (t.id.startsWith('dyn-') && t.id.endsWith('-hint') === false) {
     const hint = rootEl?.querySelector(`#${CSS.escape(t.id)}-hint`);
