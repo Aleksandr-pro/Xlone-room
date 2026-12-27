@@ -1,0 +1,26 @@
+[package]
+name = "prism"
+version = "1.0.0"
+description = "Prism — единое стеклянное окно для WhatsApp и Telegram на Rust и Tauri"
+authors = ["Prism"]
+edition = "2021"
+rust-version = "1.82"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2.0.0", features = [] }
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+# unstable — нужен Window::add_child для встраивания дочерних webview в окно;
+# tray-icon  — включает модуль tauri::tray (окно прячется в трей при закрытии);
+# image-png  — разрешает tauri::image::Image::from_bytes для иконки трея.
+tauri = { version = "2.0.0", features = ["unstable", "tray-icon", "image-png"] }
+tauri-plugin-global-shortcut = { version = "2.0.0", features = [] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

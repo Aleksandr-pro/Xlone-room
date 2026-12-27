@@ -1,0 +1,33 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Prism",
+  "version": "1.0.0",
+  "identifier": "app.prism.messenger",
+  "build": {
+    "frontendDist": "ui"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": []
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "msi"],
+    "category": "SocialNetworking",
+    "publisher": "Prism",
+    "shortDescription": "WhatsApp и Telegram в одном стеклянном окне",
+    "longDescription": "Prism объединяет WhatsApp Web и Telegram Web в одном нативном окне для Windows: один вход навсегда, мгновенное переключение между мессенджерами, бейджи непрочитанного и интерфейс в стиле liquid glass.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      }
+    }
+  }
+}

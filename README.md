@@ -39,6 +39,26 @@
 
 ---
 
+## Prism — десктопный мессенджер на Rust (Windows)
+
+**Prism** ([`apps/prism`](./apps/prism)) — отдельный нативный проект на Rust + Tauri v2,
+который объединяет WhatsApp и Telegram в одном стеклянном окне для Windows.
+Тяжёлые клиенты устанавливать не нужно, и повторный вход не нужен: Prism открывает
+официальные WhatsApp Web и Telegram Web во встроенных webview и навсегда сохраняет
+сессии в профиле WebView2. Интерфейс — liquid glass (чёрный, белый, серый), с бейджами
+непрочитанного, треем, командной палитрой и глобальными горячими клавишами.
+
+```bash
+cd apps/prism
+cargo install tauri-cli --version "^2.0"
+cargo tauri build    # установщики в target/release/bundle/
+```
+
+Подробности: [`apps/prism/README.md`](./apps/prism/README.md) и
+[`apps/prism/ARCHITECTURE.md`](./apps/prism/ARCHITECTURE.md).
+
+---
+
 ## Разработка
 
 ```bash

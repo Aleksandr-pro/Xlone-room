@@ -1,0 +1,62 @@
+//! Разделяемое состояние приложения, доступное командам Tauri.
+//!
+//! Внутри — `Arc`, поэтому любой клон `AppState` (управляемый Tauri через
+//! `manage`, локальный в `setup`, захваченный меню трея) читает и пишет одни и
+//! те же настройки. Иначе копии расходились бы: например, событие `Resized`
+//! записывало бы устаревший снапшот и откатывало активный сервис.
+
+use crate::settings::{Settings, SETTINGS_FILE};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use tauri::{AppHandle, Manager};
+
+#[derive(Debug)]
+struct StateInner {
+    settings: Mutex<Settings>,
+    settings_path: PathBuf,
+}
+
+#[derive(Debug, Clone)]
+pub struct AppState {
+    inner: Arc<StateInner>,
+}
+
+impl AppState {
+    /// Загружает настройки из каталога данных приложения.
+    ///
+    /// Каталог вычисляет Tauri по identifier приложения, поэтому на Windows
+    /// это `%APPDATA%\app.prism.messenger` — рядом с профилем WebView2, в котором
+    /// живут сессии мессенджеров. Настройки и сессии переживают перезапуск.
+    pub fn load(app: &AppHandle) -> Result<Self, String> {
+        let dir = app.path().app_data_dir().map_err(|error| error.to_string())?;
+        let settings_path = dir.join(SETTINGS_FILE);
+        let settings = Settings::load(&settings_path);
+        Ok(Self {
+            inner: Arc::new(StateInner {
+                settings: Mutex::new(settings),
+                settings_path,
+            }),
+        })
+    }
+
+    /// Возвращает копию текущих настроек.
+    pub fn read(&self) -> Settings {
+        self.inner.settings.lock().unwrap().clone()
+    }
+
+    /// Атомарно изменяет настройки и сохраняет их на диск.
+    pub fn update(&self, mutate: impl FnOnce(&mut Settings)) {
+        {
+            let mut settings = self.inner.settings.lock().unwrap();
+            mutate(&mut settings);
+        }
+        self.save();
+    }
+
+    pub fn save(&self) {
+        let settings = self.inner.settings.lock().unwrap().clone();
+        if let Err(error) = settings.save(&self.inner.settings_path) {
+            eprintln!("[prism] не удалось сохранить настройки: {error}");
+        }
+    }
+}
