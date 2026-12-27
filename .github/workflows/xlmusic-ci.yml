@@ -72,12 +72,12 @@ jobs:
           echo "Используем NDK: $NDK_PATH"
 
       - name: Build Rust core for Android ABIs
-        working-directory: apps/xlmusic
+        working-directory: apps/xlmusic/rust-core
         run: |
           set +e
           cargo ndk -p 24 -t arm64-v8a -t armeabi-v7a -t x86_64 \
-            -o android/app/src/main/jniLibs \
-            build --release --manifest-path rust-core/Cargo.toml > /tmp/ndk.log 2>&1
+            -o ../android/app/src/main/jniLibs \
+            build --release > /tmp/ndk.log 2>&1
           status=$?
           tail -60 /tmp/ndk.log
           if [ $status -ne 0 ]; then
@@ -87,7 +87,7 @@ jobs:
             echo "::error::NDK env: NDK_HOME=$ANDROID_NDK_HOME SDK=$ANDROID_SDK_ROOT"
             exit $status
           fi
-          find android/app/src/main/jniLibs -name '*.so' -exec ls -lh {} \;
+          find ../android/app/src/main/jniLibs -name '*.so' -exec ls -lh {} \;
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
