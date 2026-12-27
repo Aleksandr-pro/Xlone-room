@@ -5,6 +5,7 @@ on:
     branches: [main, 'arena/**']
     paths:
       - 'apps/xlmusic/**'
+      - '!apps/xlmusic/**/*.md'
       - '.github/workflows/xlmusic-ci.yml'
       - 'package-lock.json'
   workflow_dispatch:
