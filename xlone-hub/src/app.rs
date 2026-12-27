@@ -150,7 +150,7 @@ impl HubApp {
             let already_listed = cards.iter().any(|card| card.folder.path.as_path() == selected.as_path());
             if !already_listed
                 && selected.is_dir()
-                && selected.parent() == Some(self.manager.root().as_path())
+                && selected.parent() == Some(self.manager.root())
             {
                 let folder = FolderEntry {
                     name: selected
