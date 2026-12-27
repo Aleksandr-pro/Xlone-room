@@ -253,7 +253,7 @@ object ShareCard {
         var cursor = top + size + 130f
         cursor = drawWrapped(
             canvas, title.ifBlank { "Без названия" }, PAD, cursor, W - PAD * 2,
-            Paint.ANTI_ALIAS_FLAG.apply {
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = INK
                 textSize = 82f
                 typeface = Typeface.create("sans-serif", Typeface.BOLD)
