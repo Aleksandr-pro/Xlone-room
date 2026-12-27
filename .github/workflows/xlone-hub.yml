@@ -39,18 +39,18 @@ jobs:
       - name: Report executable size
         shell: pwsh
         run: |
-          $file = Get-Item "./target/release/xlone-hub.exe"
+          $file = Get-Item "./target/release/xlone-desktop.exe"
           Write-Host "Executable size: $($file.Length) bytes"
 
       - name: Upload Windows executable
         uses: actions/upload-artifact@v4
         with:
-          name: Xlone-Hub-Windows
-          path: xlone-hub/target/release/xlone-hub.exe
+          name: Xlone-Desktop-Widget
+          path: xlone-hub/target/release/xlone-desktop.exe
 
       - name: Publish Windows release
         if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true
         env:
           GH_TOKEN: ${{ github.token }}
         run: >-
-          gh release create "xlone-hub-v0.2.1" "${{ github.workspace }}/xlone-hub/target/release/xlone-hub.exe" --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Xlone Hub v0.2.1" --notes "Phone-style desktop folders for Windows: fixed square rounded cards, a 4x4 grid with up to 16 app/file shortcuts, folder names, color labels, and Explorer integration. Originals stay in place. Smaller Windows build using system fonts."
+          gh release create "xlone-desktop-v0.3.0" "${{ github.workspace }}/xlone-hub/target/release/xlone-desktop.exe" --repo "${{ github.repository }}" --target "${{ github.sha }}" --title "Xlone Desktop Widget v0.3.0" --notes "A borderless transparent desktop widget for Windows: phone-style square folders directly on the desktop, a 4x4 grid with up to 16 app/file shortcuts, folder names, color labels, and Explorer integration. Originals stay in place. Drag the header to move the widget; use the x button to close it."

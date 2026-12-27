@@ -64,6 +64,8 @@ pub struct HubApp {
     pub(crate) new_folder_name: String,
     pub(crate) rename_input: String,
     pub(crate) search_input: String,
+    pub(crate) show_new_folder: bool,
+    pub(crate) show_settings: bool,
     pub(crate) notice: Option<Notice>,
 }
 
@@ -81,6 +83,8 @@ impl HubApp {
             new_folder_name: String::new(),
             rename_input: String::new(),
             search_input: String::new(),
+            show_new_folder: false,
+            show_settings: false,
             notice: None,
         };
         app.refresh();
@@ -147,6 +151,7 @@ impl HubApp {
         let root = PathBuf::from(self.root_input.trim());
         match self.manager.set_root(root) {
             Ok(()) => {
+                self.show_settings = false;
                 self.back_to_desktop();
                 if self.refresh() {
                     self.notice = Some(Notice::success("Рабочий каталог обновлён."));
@@ -169,16 +174,31 @@ impl HubApp {
         }
     }
 
+    pub(crate) fn open_new_folder_dialog(&mut self) {
+        self.new_folder_name.clear();
+        self.show_settings = false;
+        self.show_new_folder = true;
+        self.notice = None;
+    }
+
+    pub(crate) fn open_settings(&mut self) {
+        self.root_input = self.manager.root().display().to_string();
+        self.show_new_folder = false;
+        self.show_settings = true;
+        self.notice = None;
+    }
+
     pub(crate) fn create_folder(&mut self) {
         match self.manager.create(&self.new_folder_name) {
             Ok(entry) => {
                 self.new_folder_name.clear();
-                self.selected_path = Some(entry.path.clone());
-                self.rename_input = entry.name.clone();
-                self.view = View::Folder;
+                self.show_new_folder = false;
+                self.selected_path = None;
+                self.rename_input.clear();
+                self.view = View::Desktop;
                 if self.refresh() {
                     self.notice = Some(Notice::success(format!(
-                        "Папка «{}» создана. Теперь добавьте до 16 объектов.",
+                        "Папка «{}» создана. Откройте её, чтобы добавить до 16 объектов.",
                         entry.name
                     )));
                 }

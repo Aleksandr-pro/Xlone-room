@@ -5,7 +5,6 @@ use crate::{
 };
 use eframe::egui::{self, Align2, Color32, FontId, RichText, Sense, Stroke};
 
-const SIDEBAR_WIDTH: f32 = 280.0;
 const FOLDER_CARD_SIZE: f32 = 240.0;
 const ITEM_TILE_WIDTH: f32 = 112.0;
 
@@ -13,180 +12,102 @@ impl eframe::App for HubApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         theme::apply_style(ctx);
 
-        egui::TopBottomPanel::top("header").show(ctx, |ui| {
-            self.render_header(ui);
-        });
-        egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
-            ui.add_space(8.0);
-            self.render_status(ui);
-            ui.add_space(8.0);
-        });
-        egui::SidePanel::left("sidebar")
-            .default_width(SIDEBAR_WIDTH)
-            .min_width(245.0)
-            .max_width(340.0)
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::none()
+                    .fill(Color32::TRANSPARENT)
+                    .inner_margin(14.0),
+            )
             .show(ctx, |ui| {
-                self.render_sidebar(ui);
+                self.render_header(ui);
+                ui.add_space(12.0);
+                match self.view {
+                    View::Desktop => self.render_desktop(ui),
+                    View::Folder => self.render_folder(ui),
+                }
             });
-        egui::CentralPanel::default().show(ctx, |ui| {
-            match self.view {
-                View::Desktop => self.render_desktop(ui),
-                View::Folder => self.render_folder(ui),
-            }
-        });
+
+        self.render_notice(ctx);
+        self.render_dialogs(ctx);
+    }
+
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        [0.0; 4]
     }
 }
 
 impl HubApp {
-    fn render_header(&self, ui: &mut egui::Ui) {
-        ui.add_space(16.0);
+    fn render_header(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.label(
-                RichText::new("xlone")
-                    .size(26.0)
-                    .strong()
-                    .color(theme::accent()),
+            let drag = ui.add(
+                egui::Label::new(
+                    RichText::new("xlone desktop")
+                        .size(18.0)
+                        .strong()
+                        .color(theme::accent()),
+                )
+                .sense(Sense::click_and_drag()),
             );
-            ui.label(
-                RichText::new("HUB")
-                    .size(26.0)
-                    .strong()
-                    .color(theme::primary_text()),
-            );
-            ui.separator();
-            ui.label(
-                RichText::new("DESKTOP FOLDERS")
-                    .size(11.0)
-                    .color(theme::muted_text()),
-            );
-        });
-        ui.add_space(4.0);
-        ui.horizontal(|ui| {
-            ui.add_space(2.0);
-            ui.label(
-                RichText::new("Папки как на телефоне. Порядок и цвет — по-твоему.")
-                    .size(12.0)
-                    .color(theme::muted_text()),
-            );
-        });
-        ui.add_space(14.0);
-    }
+            if drag.drag_started() {
+                ui.ctx()
+                    .send_viewport_cmd(egui::ViewportCommand::StartDrag);
+            }
+            let _ = drag.on_hover_text("Перетащите виджет за этот заголовок");
 
-    fn render_sidebar(&mut self, ui: &mut egui::Ui) {
-        egui::ScrollArea::vertical()
-            .id_source("sidebar_scroll")
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                ui.add_space(18.0);
-                ui.label(section_label("КАТАЛОГ РАБОЧЕГО СТОЛА"));
-                ui.add_space(8.0);
-                let width = ui.available_width();
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.root_input)
-                        .desired_width(width)
-                        .hint_text("C:\\Users\\...\\Desktop"),
-                );
-                ui.add_space(8.0);
-                if ui.button("Выбрать каталог").clicked() {
-                    self.choose_root();
-                }
-                if ui.button("Применить каталог").clicked() {
-                    self.apply_root();
-                }
-
-                ui.add_space(20.0);
-                ui.separator();
-                ui.add_space(18.0);
-                ui.label(section_label("НОВАЯ ПАПКА"));
-                ui.add_space(8.0);
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.new_folder_name)
-                        .desired_width(width)
-                        .hint_text("Например, Игры"),
-                );
-                ui.add_space(8.0);
+            ui.add_space(10.0);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
-                    .add(
-                        egui::Button::new("+  Создать папку")
-                            .fill(theme::accent())
-                            .stroke(Stroke::new(0.0, Color32::TRANSPARENT)),
-                    )
+                    .button("×")
+                    .on_hover_text("Закрыть виджет")
                     .clicked()
                 {
-                    self.create_folder();
+                    ui.ctx()
+                        .send_viewport_cmd(egui::ViewportCommand::Close);
                 }
-
-                ui.add_space(20.0);
-                ui.separator();
-                ui.add_space(16.0);
-                match self.view {
-                    View::Desktop => {
-                        ui.label(
-                            RichText::new(
-                                "Создай папку, затем добавь в неё программы и файлы. Внутри будет сетка 4 × 4.",
-                            )
-                            .size(11.0)
-                            .color(theme::muted_text()),
-                        );
-                    }
-                    View::Folder => {
-                        ui.label(section_label("ОТКРЫТА ПАПКА"));
-                        ui.add_space(8.0);
-                        if ui.button("+ Добавить программы и файлы").clicked() {
-                            self.add_items();
-                        }
-                        ui.add_space(8.0);
-                        if ui.button("Открыть в Проводнике").clicked() {
-                            self.open_folder_external();
-                        }
-                        ui.add_space(8.0);
-                        if ui.button("← На рабочий стол").clicked() {
-                            self.back_to_desktop();
-                        }
-                    }
+                if ui.button("Настройки").clicked() {
+                    self.open_settings();
                 }
-                ui.add_space(18.0);
+                if ui.button("+ Папка").clicked() {
+                    self.open_new_folder_dialog();
+                }
             });
+        });
+        ui.add_space(3.0);
+        ui.label(
+            RichText::new("Ваши папки прямо на рабочем столе")
+                .size(11.0)
+                .color(theme::muted_text()),
+        );
     }
 
     fn render_desktop(&mut self, ui: &mut egui::Ui) {
-        ui.add_space(24.0);
         ui.horizontal(|ui| {
             ui.label(
                 RichText::new("Рабочий стол")
-                    .size(29.0)
+                    .size(25.0)
                     .strong()
                     .color(theme::primary_text()),
             );
             ui.label(
                 RichText::new(format!("  {}", self.folders.len()))
-                    .size(15.0)
+                    .size(14.0)
                     .strong()
                     .color(theme::accent()),
             );
-        });
-        ui.add_space(6.0);
-        ui.label(
-            RichText::new("Квадратные папки со скруглениями · внутри до 16 объектов")
-                .size(13.0)
-                .color(theme::muted_text()),
-        );
-        ui.add_space(18.0);
-
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new("ПОИСК")
-                    .size(10.0)
-                    .strong()
-                    .color(theme::muted_text()),
-            );
+            ui.add_space(8.0);
             ui.add(
                 egui::TextEdit::singleline(&mut self.search_input)
                     .hint_text("Найти папку...")
-                    .desired_width(280.0),
+                    .desired_width(180.0),
             );
         });
-        ui.add_space(20.0);
+        ui.add_space(4.0);
+        ui.label(
+            RichText::new("Квадратные папки со скруглениями · внутри до 16 объектов")
+                .size(12.0)
+                .color(theme::muted_text()),
+        );
+        ui.add_space(12.0);
 
         let query = self.search_input.trim().to_lowercase();
         let cards: Vec<FolderCard> = self
@@ -196,20 +117,24 @@ impl HubApp {
             .cloned()
             .collect();
 
-        if cards.is_empty() {
-            self.render_empty_desktop(ui, query.is_empty());
-        } else {
-            egui::ScrollArea::vertical()
-                .id_source("desktop_folders")
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        for card in &cards {
-                            self.render_folder_card(ui, card);
-                        }
-                    });
-                });
+        if !query.is_empty() && cards.is_empty() {
+            self.render_no_results(ui);
+            return;
         }
+
+        egui::ScrollArea::vertical()
+            .id_source("desktop_widget_folders")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    for card in &cards {
+                        self.render_folder_card(ui, card);
+                    }
+                    if query.is_empty() {
+                        self.render_new_folder_card(ui);
+                    }
+                });
+            });
     }
 
     fn render_folder_card(&mut self, ui: &mut egui::Ui, card: &FolderCard) {
@@ -265,44 +190,68 @@ impl HubApp {
         ui.add_space(16.0);
     }
 
-    fn render_empty_desktop(&self, ui: &mut egui::Ui, no_folders: bool) {
-        let mut frame = egui::Frame::none()
+    fn render_new_folder_card(&mut self, ui: &mut egui::Ui) {
+        let (rect, response) = ui.allocate_exact_size(
+            egui::vec2(FOLDER_CARD_SIZE, FOLDER_CARD_SIZE),
+            Sense::click(),
+        );
+        ui.painter().rect_filled(
+            rect,
+            18.0,
+            Color32::from_rgba_unmultiplied(23, 27, 41, 150),
+        );
+        ui.painter().rect_stroke(
+            rect,
+            18.0,
+            Stroke::new(1.0, theme::border_color()),
+        );
+
+        let center = rect.center();
+        ui.painter().text(
+            egui::pos2(center.x, center.y - 22.0),
+            Align2::CENTER_CENTER,
+            "+",
+            FontId::proportional(38.0),
+            theme::accent(),
+        );
+        ui.painter().text(
+            egui::pos2(center.x, center.y + 24.0),
+            Align2::CENTER_CENTER,
+            "Новая папка",
+            FontId::proportional(15.0),
+            theme::primary_text(),
+        );
+
+        if response.clicked() {
+            self.open_new_folder_dialog();
+        }
+        ui.add_space(16.0);
+    }
+
+    fn render_no_results(&self, ui: &mut egui::Ui) {
+        egui::Frame::none()
             .fill(theme::panel_fill())
             .stroke(Stroke::new(1.0, theme::border_color()))
             .rounding(18.0)
-            .inner_margin(28.0);
-        frame.show(ui, |ui| {
-            ui.vertical_centered(|ui| {
-                ui.add_space(52.0);
-                ui.label(
-                    RichText::new(if no_folders { "✦" } else { "⌕" })
-                        .size(42.0)
-                        .color(theme::accent()),
-                );
-                ui.add_space(16.0);
-                ui.label(
-                    RichText::new(if no_folders {
-                        "Здесь появятся твои папки"
-                    } else {
-                        "Ничего не найдено"
-                    })
-                    .size(22.0)
-                    .strong()
-                    .color(theme::primary_text()),
-                );
-                ui.add_space(8.0);
-                ui.label(
-                    RichText::new(if no_folders {
-                        "Создай первую папку слева — внутри будет место для 16 объектов."
-                    } else {
-                        "Попробуй другое название или очисть поиск."
-                    })
-                    .size(12.0)
-                    .color(theme::muted_text()),
-                );
-                ui.add_space(24.0);
+            .inner_margin(28.0)
+            .show(ui, |ui| {
+                ui.vertical_centered(|ui| {
+                    ui.add_space(36.0);
+                    ui.label(
+                        RichText::new("Ничего не найдено")
+                            .size(21.0)
+                            .strong()
+                            .color(theme::primary_text()),
+                    );
+                    ui.add_space(8.0);
+                    ui.label(
+                        RichText::new("Попробуйте другое название или очистите поиск.")
+                            .size(12.0)
+                            .color(theme::muted_text()),
+                    );
+                    ui.add_space(20.0);
+                });
             });
-        });
     }
 
     fn render_folder(&mut self, ui: &mut egui::Ui) {
@@ -311,14 +260,17 @@ impl HubApp {
             return;
         };
 
-        ui.add_space(20.0);
         ui.horizontal(|ui| {
-            if ui.button("← На рабочий стол").clicked() {
+            if ui
+                .button("←")
+                .on_hover_text("Вернуться на рабочий стол")
+                .clicked()
+            {
                 self.back_to_desktop();
             }
             ui.label(
                 RichText::new(&card.folder.name)
-                    .size(27.0)
+                    .size(25.0)
                     .strong()
                     .color(theme::primary_text()),
             );
@@ -329,18 +281,28 @@ impl HubApp {
                     .color(theme::label_color(card.label)),
             );
         });
-        ui.add_space(8.0);
-        ui.label(
-            RichText::new("Сетка 4 × 4 · исходники остаются на месте, внутри — только ярлыки.")
-                .size(12.0)
-                .color(theme::muted_text()),
-        );
-        ui.add_space(16.0);
+        ui.add_space(6.0);
+
+        ui.horizontal(|ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut self.rename_input).desired_width(210.0),
+            );
+            if ui.button("Сохранить").clicked() {
+                self.rename_selected();
+            }
+            if ui.button("+ Добавить").clicked() {
+                self.add_items();
+            }
+            if ui.button("Проводник").clicked() {
+                self.open_folder_external();
+            }
+        });
+        ui.add_space(6.0);
 
         ui.horizontal(|ui| {
             ui.label(
-                RichText::new("ЦВЕТНАЯ МЕТКА")
-                    .size(10.0)
+                RichText::new("Метка")
+                    .size(11.0)
                     .strong()
                     .color(theme::muted_text()),
             );
@@ -357,31 +319,7 @@ impl HubApp {
                 }
             }
         });
-        ui.add_space(12.0);
-
-        ui.horizontal(|ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut self.rename_input).desired_width(260.0),
-            );
-            if ui.button("Сохранить название").clicked() {
-                self.rename_selected();
-            }
-            if ui.button("Открыть в Проводнике").clicked() {
-                self.open_folder_external();
-            }
-        });
-        ui.add_space(14.0);
-        if ui
-            .add(
-                egui::Button::new("+  Добавить программы и файлы")
-                    .fill(theme::accent())
-                    .stroke(Stroke::new(0.0, Color32::TRANSPARENT)),
-            )
-            .clicked()
-        {
-            self.add_items();
-        }
-        ui.add_space(18.0);
+        ui.add_space(10.0);
 
         egui::ScrollArea::vertical()
             .id_source("folder_items_grid")
@@ -407,91 +345,156 @@ impl HubApp {
 
     fn render_item_tile(&mut self, ui: &mut egui::Ui, card: &FolderCard, item: &FolderItem) {
         let color = theme::label_color(card.label);
-        let mut frame = egui::Frame::none()
+        egui::Frame::none()
             .fill(theme::panel_fill())
             .stroke(Stroke::new(1.0, theme::border_color()))
             .rounding(14.0)
-            .inner_margin(10.0);
-        frame.show(ui, |ui| {
-            ui.set_width(ITEM_TILE_WIDTH);
-            ui.vertical(|ui| {
-                let (rect, _) = ui.allocate_exact_size(egui::vec2(38.0, 38.0), Sense::hover());
-                ui.painter().rect_filled(rect, 10.0, color);
-                ui.painter().text(
-                    rect.center(),
-                    Align2::CENTER_CENTER,
-                    initial(&item.name),
-                    FontId::proportional(17.0),
-                    Color32::WHITE,
-                );
-                ui.add_space(7.0);
-                ui.label(
-                    RichText::new(short_name(&item.name, 14))
-                        .size(12.0)
-                        .strong()
-                        .color(theme::primary_text()),
-                );
-                ui.add_space(7.0);
-                ui.horizontal(|ui| {
-                    if ui.small_button("Открыть").clicked() {
-                        self.open_item(item);
-                    }
-                    if ui
-                        .small_button("×")
-                        .on_hover_text("Убрать ярлык, исходник останется")
-                        .clicked()
-                    {
-                        self.remove_item(item);
-                    }
+            .inner_margin(10.0)
+            .show(ui, |ui| {
+                ui.set_width(ITEM_TILE_WIDTH);
+                ui.vertical(|ui| {
+                    let (rect, _) = ui.allocate_exact_size(egui::vec2(38.0, 38.0), Sense::hover());
+                    ui.painter().rect_filled(rect, 10.0, color);
+                    ui.painter().text(
+                        rect.center(),
+                        Align2::CENTER_CENTER,
+                        initial(&item.name),
+                        FontId::proportional(17.0),
+                        Color32::WHITE,
+                    );
+                    ui.add_space(7.0);
+                    ui.label(
+                        RichText::new(short_name(&item.name, 14))
+                            .size(12.0)
+                            .strong()
+                            .color(theme::primary_text()),
+                    );
+                    ui.add_space(7.0);
+                    ui.horizontal(|ui| {
+                        if ui.small_button("Открыть").clicked() {
+                            self.open_item(item);
+                        }
+                        if ui
+                            .small_button("×")
+                            .on_hover_text("Убрать ярлык, исходник останется")
+                            .clicked()
+                        {
+                            self.remove_item(item);
+                        }
+                    });
                 });
             });
-        });
     }
 
     fn render_empty_item_slot(&mut self, ui: &mut egui::Ui) {
-        let mut frame = egui::Frame::none()
-            .fill(Color32::from_rgb(19, 23, 35))
+        egui::Frame::none()
+            .fill(Color32::from_rgba_unmultiplied(19, 23, 35, 180))
             .stroke(Stroke::new(1.0, theme::border_color()))
             .rounding(14.0)
-            .inner_margin(10.0);
-        frame.show(ui, |ui| {
-            ui.set_width(ITEM_TILE_WIDTH);
-            ui.vertical_centered(|ui| {
-                ui.add_space(22.0);
-                if ui.button("+").clicked() {
-                    self.add_items();
-                }
-                ui.add_space(5.0);
-                ui.label(
-                    RichText::new("свободно")
-                        .size(10.0)
-                        .color(theme::muted_text()),
-                );
+            .inner_margin(10.0)
+            .show(ui, |ui| {
+                ui.set_width(ITEM_TILE_WIDTH);
+                ui.vertical_centered(|ui| {
+                    ui.add_space(22.0);
+                    if ui.button("+").clicked() {
+                        self.add_items();
+                    }
+                    ui.add_space(5.0);
+                    ui.label(
+                        RichText::new("свободно")
+                            .size(10.0)
+                            .color(theme::muted_text()),
+                    );
+                });
             });
-        });
     }
 
-    fn render_status(&self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(format!("Папок: {}", self.folders.len()))
-                    .size(11.0)
-                    .color(theme::muted_text()),
-            );
-            if let Some(notice) = &self.notice {
-                ui.separator();
-                let color = match notice.kind {
-                    NoticeKind::Success => theme::success_text(),
-                    NoticeKind::Error => theme::error_text(),
-                    NoticeKind::Info => theme::muted_text(),
-                };
-                ui.label(
-                    RichText::new(&notice.text)
-                        .size(11.0)
-                        .color(color),
-                );
+    fn render_notice(&self, ctx: &egui::Context) {
+        let Some(notice) = self.notice.clone() else {
+            return;
+        };
+        let color = match notice.kind {
+            NoticeKind::Success => theme::success_text(),
+            NoticeKind::Error => theme::error_text(),
+            NoticeKind::Info => theme::muted_text(),
+        };
+
+        egui::Area::new("widget_notice")
+            .anchor(egui::Align2::BOTTOM_RIGHT, [-12.0, -12.0])
+            .show(ctx, |ui| {
+                egui::Frame::none()
+                    .fill(theme::panel_fill())
+                    .stroke(Stroke::new(1.0, theme::border_color()))
+                    .rounding(10.0)
+                    .inner_margin(8.0)
+                    .show(ui, |ui| {
+                        ui.label(
+                            RichText::new(notice.text)
+                                .size(11.0)
+                                .color(color),
+                        );
+                    });
+            });
+    }
+
+    fn render_dialogs(&mut self, ctx: &egui::Context) {
+        if self.show_new_folder {
+            let mut open = self.show_new_folder;
+            egui::Window::new("Новая папка")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .open(&mut open)
+                .show(ctx, |ui| {
+                    ui.label("Название папки на рабочем столе:");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.new_folder_name)
+                            .desired_width(260.0),
+                    );
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Создать").clicked() {
+                            self.create_folder();
+                        }
+                        if ui.button("Отмена").clicked() {
+                            self.show_new_folder = false;
+                        }
+                    });
+                });
+            if !open {
+                self.show_new_folder = false;
             }
-        });
+        }
+
+        if self.show_settings {
+            let mut open = self.show_settings;
+            egui::Window::new("Каталог рабочего стола")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .open(&mut open)
+                .show(ctx, |ui| {
+                    ui.label("В этом каталоге виджет создаёт ваши папки:");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.root_input).desired_width(360.0),
+                    );
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Выбрать каталог").clicked() {
+                            self.choose_root();
+                        }
+                        if ui.button("Применить").clicked() {
+                            self.apply_root();
+                        }
+                        if ui.button("Отмена").clicked() {
+                            self.show_settings = false;
+                        }
+                    });
+                });
+            if !open {
+                self.show_settings = false;
+            }
+        }
     }
 }
 
@@ -525,13 +528,6 @@ fn render_mini_grid(ui: &mut egui::Ui, card: &FolderCard) {
             ui.add_space(5.0);
         }
     }
-}
-
-fn section_label(text: &str) -> RichText {
-    RichText::new(text)
-        .size(10.0)
-        .strong()
-        .color(theme::muted_text())
 }
 
 fn initial(name: &str) -> String {

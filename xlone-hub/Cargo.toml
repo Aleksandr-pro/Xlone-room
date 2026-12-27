@@ -1,9 +1,9 @@
 [package]
-name = "xlone-hub"
-version = "0.2.1"
+name = "xlone-desktop"
+version = "0.3.0"
 edition = "2021"
 rust-version = "1.75"
-description = "Xlone Hub — beautiful folder management for Windows"
+description = "Xlone Desktop — phone-style folder widget for the Windows desktop"
 publish = false
 resolver = "2"
 

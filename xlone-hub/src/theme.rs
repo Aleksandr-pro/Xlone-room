@@ -6,11 +6,11 @@ pub fn accent() -> Color32 {
 }
 
 pub fn background() -> Color32 {
-    Color32::from_rgb(14, 17, 27)
+    Color32::TRANSPARENT
 }
 
 pub fn panel_fill() -> Color32 {
-    Color32::from_rgb(23, 27, 41)
+    Color32::from_rgba_unmultiplied(23, 27, 41, 235)
 }
 
 pub fn border_color() -> Color32 {
