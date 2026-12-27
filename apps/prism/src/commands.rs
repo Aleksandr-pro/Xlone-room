@@ -5,9 +5,10 @@
 //! `invoke('switch_service', { service: 'telegram' })`.
 
 use crate::app_state::AppState;
+use crate::browser;
 use crate::layout;
-use crate::services::{self, BoolUpdate, ServiceUpdate, StatusUpdate};
-use crate::settings::Settings;
+use crate::services::{self, BoolUpdate, ExternalUpdate, ServiceUpdate, StatusUpdate};
+use crate::settings::{self, Settings};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, Window};
 
@@ -49,13 +50,40 @@ pub fn find_webview(window: &Window, label: &str) -> Option<tauri::Webview> {
         .find(|webview| webview.label() == label)
 }
 
-/// Делает сервис активным: прячет остальные webview, показывает и подгоняет
-/// геометрию выбранного, запоминает выбор.
+/// Делает сервис активным.
+///
+/// Два режима (настройка «Где открывать мессенджер»):
+///
+/// * встроенный — webview сервиса показывается, остальные прячутся; переключение
+///   не перезагружает страницу, поэтому черновики и прокрутка остаются;
+/// * в браузере — webview прячутся все, а мессенджер поднимается окном
+///   выбранного браузера на отдельном профиле (`browser::open_service`).
 pub fn activate_service(app: &AppHandle, state: &AppState, service_id: &str) -> Result<(), String> {
     let service =
         services::by_id(service_id).ok_or_else(|| format!("Неизвестный сервис: {service_id}"))?;
     let window = main_window(app)?;
-    let mini = state.read().mini;
+    let (mini, in_browser) = {
+        let settings = state.read();
+        (settings.mini, settings.opens_in_browser())
+    };
+
+    // Выбор запоминаем в любом режиме: в браузерном своего webview может и не быть.
+    state.update(|settings| settings.active_service = service.id.to_string());
+    let _ = window.emit(
+        "prism:service",
+        ServiceUpdate {
+            service: service.id.to_string(),
+        },
+    );
+
+    if in_browser {
+        for webview in window.webviews() {
+            if is_service_webview(webview.label()) {
+                let _ = webview.hide();
+            }
+        }
+        return open_in_browser(app, state, &window, service);
+    }
 
     let mut found = false;
     for webview in window.webviews() {
@@ -72,17 +100,56 @@ pub fn activate_service(app: &AppHandle, state: &AppState, service_id: &str) -> 
         }
     }
     if !found {
-        return Err(format!("Webview сервиса «{}» не найден", service.name));
+        return Err(format!(
+            "Webview сервиса «{}» не найден — перезапустите Prism",
+            service.name
+        ));
+    }
+    Ok(())
+}
+
+/// Открывает активный мессенджер в выбранном браузере и сообщает результат.
+///
+/// Ошибку не возвращаем: окно Prism при этом живёт дальше, а причину интерфейс
+/// показывает из события `prism:external` (там же подсказка «выбрать другой
+/// браузер»). Иначе переключение на недоступный браузер выглядело бы зависанием.
+fn open_in_browser(
+    app: &AppHandle,
+    state: &AppState,
+    window: &Window,
+    service: &'static services::Service,
+) -> Result<(), String> {
+    let browser_id = state.read().messenger_browser.clone();
+    let name = browser::label(app, &browser_id);
+    let result = browser::open_service(app, &browser_id, service.url, service.id);
+    let error = match &result {
+        Ok(()) => None,
+        Err(error) => Some(error.clone()),
+    };
+    state.update(|settings| settings.browser_error = error.clone());
+
+    if error.is_none() {
+        let _ = window.set_title(&format!("Prism — {} · {name}", service.name));
     }
 
-    state.update(|settings| settings.active_service = service.id.to_string());
     let _ = window.emit(
-        "prism:service",
-        ServiceUpdate {
+        "prism:external",
+        ExternalUpdate {
             service: service.id.to_string(),
+            browser: name,
+            opened: error.is_none(),
+            error,
         },
     );
     Ok(())
+}
+
+/// True, если браузер можно выбрать: он найден в системе или это служебное
+/// значение (`embedded` / `default`).
+fn browser_available(app: &AppHandle, id: &str) -> bool {
+    id == browser::EMBEDDED
+        || id == browser::SYSTEM_DEFAULT
+        || browser::detect(app).iter().any(|info| info.id == id)
 }
 
 // ---------------- Команды, доступные из интерфейса ----------------
@@ -98,6 +165,7 @@ pub struct StateView {
     #[serde(flatten)]
     pub settings: Settings,
     pub hotkey_conflicts: Vec<String>,
+    pub browser_error: Option<String>,
 }
 
 /// Текущее состояние приложения — читается при загрузке UI.
@@ -106,6 +174,7 @@ pub fn get_state(state: State<'_, AppState>) -> StateView {
     let settings = state.read();
     StateView {
         hotkey_conflicts: settings.hotkey_conflicts.clone(),
+        browser_error: settings.browser_error.clone(),
         settings,
     }
 }
@@ -135,10 +204,15 @@ pub fn switch_service(
 #[tauri::command]
 pub fn set_mini(app: AppHandle, state: State<'_, AppState>, mini: bool) -> Result<(), String> {
     let window = main_window(&app)?;
-    let active = state.read().active_service.clone();
+    let (active, in_browser) = {
+        let settings = state.read();
+        (settings.active_service.clone(), settings.opens_in_browser())
+    };
     state.update(|settings| settings.mini = mini);
-    if let Some(webview) = find_webview(&window, &active) {
-        layout::apply_webview_bounds(&webview, &window, mini)?;
+    if !in_browser {
+        if let Some(webview) = find_webview(&window, &active) {
+            layout::apply_webview_bounds(&webview, &window, mini)?;
+        }
     }
     let _ = window.emit("prism:mini", BoolUpdate { value: mini });
     Ok(())
@@ -213,7 +287,20 @@ pub fn set_stage_enabled(
     enabled: bool,
 ) -> Result<(), String> {
     let window = main_window(&app)?;
-    let active = state.read().active_service.clone();
+    let (active, in_browser) = {
+        let settings = state.read();
+        (settings.active_service.clone(), settings.opens_in_browser())
+    };
+    if in_browser {
+        // Мессенджер живёт в браузере: webview скрыты всегда, иначе они закрыли бы
+        // панель настроек и карточку режима.
+        for webview in window.webviews() {
+            if is_service_webview(webview.label()) {
+                let _ = webview.hide();
+            }
+        }
+        return Ok(());
+    }
     let webview = find_webview(&window, &active).ok_or("Сервис не найден")?;
     if enabled {
         let mini = state.read().mini;
@@ -230,7 +317,14 @@ pub fn set_stage_enabled(
 #[tauri::command]
 pub fn focus_stage(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
     let window = main_window(&app)?;
-    let active = state.read().active_service.clone();
+    let (active, in_browser) = {
+        let settings = state.read();
+        (settings.active_service.clone(), settings.opens_in_browser())
+    };
+    if in_browser {
+        // Фокус отдаём окну Prism: переписка сейчас в браузере.
+        return window.set_focus().map_err(|error| error.to_string());
+    }
     let webview = find_webview(&window, &active).ok_or("Сервис не найден")?;
     webview.set_focus().map_err(|error| error.to_string())
 }
@@ -269,4 +363,90 @@ pub fn quit_app(app: AppHandle, state: State<'_, AppState>) -> Result<(), String
     state.save();
     app.exit(0);
     Ok(())
+}
+
+// ---------------- Команды настроек браузера ----------------
+
+/// Список браузеров, найденных в системе (+ встроенный просмотрщик).
+#[tauri::command]
+pub fn get_browsers(app: AppHandle) -> Vec<browser::BrowserInfo> {
+    browser::list(&app)
+}
+
+/// Чем открывать мессенджер: `embedded` или id браузера.
+///
+/// Применяется сразу: сервис переезжает в выбранный браузер (или обратно в окно
+/// Prism) без перезапуска — webview никуда не деваются, а браузер получает своё
+/// окно на своём профиле.
+#[tauri::command]
+pub fn set_messenger_browser(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    browser_id: String,
+) -> Result<(), String> {
+    if !browser_available(&app, &browser_id) {
+        return Err(format!("Браузер «{browser_id}» не найден"));
+    }
+    let (welcome_seen, active) = {
+        let settings = state.read();
+        (settings.welcome_seen, settings.active_service.clone())
+    };
+    state.update(|settings| settings.messenger_browser = browser_id.clone());
+
+    if welcome_seen {
+        // Переезд мгновенный: сервис открывается в новом месте, а результат
+        // интерфейс узнаёт из `prism:external` / `prism:service`.
+        activate_service(&app, &state, &active)?;
+        return Ok(());
+    }
+
+    // Знакомство ещё не пройдено — просто подсказываем, что будет после.
+    let message = format!(
+        "Мессенджер будет открываться: {}",
+        browser::label(&app, &browser_id)
+    );
+    let _ = main_window(&app)?.emit("prism:status", StatusUpdate { message });
+    Ok(())
+}
+
+/// Чем открывать ссылки из чатов: `default` (системный) или id браузера.
+#[tauri::command]
+pub fn set_links_browser(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    browser_id: String,
+) -> Result<(), String> {
+    if !browser_available(&app, &browser_id) {
+        return Err(format!("Браузер «{browser_id}» не найден"));
+    }
+    state.update(|settings| settings.links_browser = browser_id.clone());
+    let message = format!(
+        "Ссылки будут открываться: {}",
+        browser::label(&app, &browser_id)
+    );
+    let _ = app.emit("prism:status", StatusUpdate { message });
+    Ok(())
+}
+
+/// Что открывать при запуске: `last` | `whatsapp` | `telegram`.
+#[tauri::command]
+pub fn set_startup(state: State<'_, AppState>, service: String) -> Result<(), String> {
+    if !matches!(
+        service.as_str(),
+        settings::STARTUP_LAST | settings::STARTUP_WHATSAPP | settings::STARTUP_TELEGRAM
+    ) {
+        return Err(format!("Неизвестный вариант запуска: {service}"));
+    }
+    state.update(|settings| settings.startup = service);
+    Ok(())
+}
+
+/// Повторяет попытку открыть браузер (кнопка в панели-подсказке).
+#[tauri::command]
+pub fn retry_browser(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    if !state.read().welcome_seen {
+        return Err("Сначала завершите знакомство".to_string());
+    }
+    let active = state.read().active_service.clone();
+    activate_service(&app, &state, &active)
 }

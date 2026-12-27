@@ -142,3 +142,14 @@ pub struct StatusUpdate {
 pub struct HotkeyUpdate {
     pub action: String,
 }
+
+/// Мессенджер вынесен в окно внешнего браузера (режим «внешний браузер»).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExternalUpdate {
+    pub service: String,
+    /// Имя браузера для строки состояния.
+    pub browser: String,
+    pub opened: bool,
+    /// Текст ошибки, если запустить не удалось.
+    pub error: Option<String>,
+}

@@ -24,6 +24,8 @@ const ICONS = {
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.8 3.8v4.4h-4.4"/></svg>',
   reset:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4.5h5v15h-5"/><path d="M4 12h10"/><path d="M10.5 8 6.5 12l4 4"/></svg>',
+  settings:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.8v2.4M12 18.8v2.4M4.7 4.7l1.7 1.7M17.6 17.6l1.7 1.7M2.8 12h2.4M18.8 12h2.4M4.7 19.3l1.7-1.7M17.6 6.4l1.7-1.7"/></svg>',
   tray: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16"/><path d="M12 4v16" stroke-opacity=".45"/></svg>',
   quit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v8"/><path d="M6.4 6.4a8 8 0 1 0 11.2 0"/></svg>',
 };
@@ -33,6 +35,13 @@ const state = {
   mini: false,
   top: false,
   welcomeSeen: false,
+  // Настройки браузеров: чем открывать мессенджер и ссылки, что стартовать.
+  messengerBrowser: 'embedded',
+  linksBrowser: 'default',
+  startup: 'last',
+  browsers: [],
+  browserError: null,
+  browserName: '',
   unread: {},
   loading: {},
 };
@@ -46,6 +55,7 @@ const ACTIONS = [
   { id: 'top', icon: ICONS.top, title: 'Поверх всех окон', hint: 'Ctrl+Shift+P', run: toggleTop },
   { id: 'reload', icon: ICONS.reload, title: 'Перезагрузить страницу', hint: 'Ctrl+R', run: reload },
   { id: 'reset', icon: ICONS.reset, title: 'Сбросить сессию', hint: 'Ctrl+Shift+R', run: resetSession },
+  { id: 'settings', icon: ICONS.settings, title: 'Настройки и браузеры', hint: '', run: openSettings },
   { id: 'tray', icon: ICONS.tray, title: 'Скрыть окно в трей', hint: '', run: () => run('close_app') },
   { id: 'quit', icon: ICONS.quit, title: 'Выход', hint: 'Ctrl+Q', run: quit },
 ];
@@ -90,6 +100,16 @@ async function init() {
   ui.btnReload = $('#btn-reload');
   ui.btnReset = $('#btn-reset');
   ui.btnPalette = $('#btn-palette');
+  ui.btnSettings = $('#btn-settings');
+  ui.settings = $('#settings');
+  ui.optStartup = $('#opt-startup');
+  ui.optMessenger = $('#opt-messenger');
+  ui.optLinks = $('#opt-links');
+  ui.settingsNote = $('#settings-note');
+  ui.browser = $('#browser-panel');
+  ui.browserTitle = $('#browser-title');
+  ui.browserText = $('#browser-text');
+  ui.browserError = $('#browser-error');
 
   bindControls();
   bindPalette();
@@ -97,6 +117,9 @@ async function init() {
 
   const settings = await invoke('get_state');
   applySettings(settings);
+  // Список браузеров нужен и для панели, и для подписи режима: читаем один раз
+  // при старте, обновляем при открытии настроек.
+  await loadBrowsers();
   if (settings.welcome_seen) {
     hideWelcome();
   } else {
@@ -124,12 +147,36 @@ function bindControls() {
   ui.btnReload.addEventListener('click', reload);
   ui.btnReset.addEventListener('click', resetSession);
   ui.btnPalette.addEventListener('click', togglePalette);
+  ui.btnSettings.addEventListener('click', () => (ui.settings.hidden ? openSettings() : closeSettings()));
+  $('#btn-settings-close').addEventListener('click', closeSettings);
+  $('#btn-settings-done').addEventListener('click', closeSettings);
+  $('[data-close-settings]').addEventListener('click', closeSettings);
+  $('#btn-browser-retry').addEventListener('click', () => run('retry_browser'));
+  $('#btn-browser-embedded').addEventListener('click', () => setMessengerBrowser('embedded'));
+  $('#btn-browser-settings').addEventListener('click', openSettings);
+
+  ui.optStartup.addEventListener('change', async () => {
+    state.startup = ui.optStartup.value;
+    await run('set_startup', { service: state.startup });
+    setStatus('При запуске будет открываться ' + (state.startup === 'last' ? 'последний сервис' : nameOf(state.startup)));
+  });
+  ui.optMessenger.addEventListener('change', () => setMessengerBrowser(ui.optMessenger.value));
+  ui.optLinks.addEventListener('change', async () => {
+    state.linksBrowser = ui.optLinks.value;
+    await run('set_links_browser', { browserId: state.linksBrowser });
+    render();
+  });
 
   $('#btn-start').addEventListener('click', startWelcome);
 
   // Локальный дубликат горячих клавиш: срабатывает, только когда фокус в
   // самом окне (глобальные шорткаты приходят отдельным событием).
   window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !ui.settings.hidden) {
+      event.preventDefault();
+      closeSettings();
+      return;
+    }
     if (!(event.ctrlKey || event.metaKey)) return;
     const key = event.key.toLowerCase();
     if (key === 'k') {
@@ -184,6 +231,13 @@ async function subscribe() {
     render();
   });
   await listen('prism:status', (event) => setStatus(event.payload.message));
+  await listen('prism:external', (event) => {
+    const { browser: name, opened, error } = event.payload;
+    state.browserName = name || '';
+    state.browserError = opened ? null : error || 'неизвестная ошибка';
+    render();
+    if (!opened) setStatus(`Не удалось открыть браузер: ${state.browserError}`);
+  });
   await listen('prism:hotkey', (event) => dispatchAction(event.payload.action));
   await listen('prism:welcome', () => showWelcome());
 }
@@ -193,6 +247,10 @@ function applySettings(settings) {
   state.mini = Boolean(settings.mini);
   state.top = Boolean(settings.always_on_top);
   state.welcomeSeen = Boolean(settings.welcome_seen);
+  state.startup = settings.startup || 'last';
+  state.messengerBrowser = settings.messenger_browser || 'embedded';
+  state.linksBrowser = settings.links_browser || 'default';
+  state.browserError = settings.browser_error ?? null;
 }
 
 // ------------------------------ Рендер ------------------------------
@@ -212,6 +270,33 @@ function render() {
   ui.activeService.textContent = nameOf(state.active);
   ui.btnTop.classList.toggle('on', state.top);
   ui.btnMini.classList.toggle('on', state.mini);
+  renderBrowserPanel();
+}
+
+// Карточка «мессенджер в браузере»: видна только когда webview скрыты, то есть
+// в режимном выборе указан реальный браузер и знакомство уже пройдено.
+function renderBrowserPanel() {
+  const inBrowser = state.messengerBrowser !== 'embedded' && state.welcomeSeen;
+  ui.browser.hidden = !inBrowser;
+  if (!inBrowser) return;
+
+  const name = browserNameOf(state.messengerBrowser);
+  const service = nameOf(state.active);
+  ui.browserTitle.textContent = state.browserError
+    ? `${service}: браузер не открылся`
+    : `${service} открыт в браузере`;
+  ui.browserText.textContent = state.browserError
+    ? 'Prism не смог запустить выбранный браузер. Он мог быть обновлён или перенесён — выберите другой.'
+    : `«${name}» поднял окно без вкладок. Это окно остаётся панелью Prism: переключайте мессенджеры, они поднимутся там же.`;
+  ui.browserError.hidden = !state.browserError;
+  if (state.browserError) ui.browserError.textContent = state.browserError;
+  ui.btnSettings.classList.toggle('on', !ui.settings.hidden);
+}
+
+function browserNameOf(id) {
+  if (id === 'embedded') return 'встроенный просмотрщик';
+  if (id === 'default') return 'системный браузер';
+  return state.browsers.find((browser) => browser.id === id)?.name || id;
 }
 
 function nameOf(id) {
@@ -444,5 +529,88 @@ function dispatchAction(action) {
       break;
     default:
       break;
+  }
+}
+
+// ------------------------------ Настройки ------------------------------
+
+// Панель настроек рисуется в родительском окне, а webview мессенджеров лежат
+// поверх — поэтому на время открытия их прячем (тот же приём, что у палитры).
+async function openSettings() {
+  if (!ui.settings.hidden) return;
+  await loadBrowsers();
+  if (state.welcomeSeen) await run('set_stage_enabled', { enabled: false });
+  ui.settings.hidden = false;
+  ui.btnSettings.classList.add('on');
+  fillSettings();
+}
+
+function closeSettings() {
+  if (ui.settings.hidden) return;
+  ui.settings.hidden = true;
+  ui.btnSettings.classList.remove('on');
+  if (state.welcomeSeen) {
+    run('set_stage_enabled', { enabled: true }).then(() => run('focus_stage'));
+  }
+  render();
+}
+
+function fillSettings() {
+  ui.optStartup.value = state.startup;
+
+  // Первый пункт — «внутри Prism»: он есть всегда, даже если браузеров нет.
+  ui.optMessenger.innerHTML = '';
+  ui.optLinks.innerHTML = '';
+
+  const option = (id, label) => {
+    const node = document.createElement('option');
+    node.value = id;
+    node.textContent = label;
+    return node;
+  };
+
+  ui.optMessenger.appendChild(option('embedded', 'Внутри Prism'));
+  ui.optLinks.appendChild(option('default', 'Системный по умолчанию'));
+  for (const browser of state.browsers.filter((item) => item.id !== 'embedded')) {
+    ui.optMessenger.appendChild(option(browser.id, browser.name));
+    ui.optLinks.appendChild(option(browser.id, browser.name));
+  }
+
+  // Значение могло остаться с прошлого компа или после удаления браузера:
+  // если его нет в списке — показываем реальное положение дел.
+  if (![...ui.optMessenger.options].some((node) => node.value === state.messengerBrowser)) {
+    ui.optMessenger.value = 'embedded';
+  } else {
+    ui.optMessenger.value = state.messengerBrowser;
+  }
+  if (![...ui.optLinks.options].some((node) => node.value === state.linksBrowser)) {
+    ui.optLinks.value = 'default';
+  } else {
+    ui.optLinks.value = state.linksBrowser;
+  }
+
+  const found = state.browsers.filter((browser) => browser.path).length;
+  ui.settingsNote.textContent = found
+    ? `Найдено браузеров: ${found}. Значения применяются сразу, перезапуск не нужен.`
+    : 'Браузеры не найдены — доступен встроенный просмотрщик Prism.';
+}
+
+// Обновляет список браузеров: установка или удаление программы между запусками
+// Prism не должна требовать переустановки самой Prism.
+async function loadBrowsers() {
+  const browsers = await run('get_browsers');
+  if (Array.isArray(browsers)) state.browsers = browsers;
+}
+
+async function setMessengerBrowser(id) {
+  const previous = state.messengerBrowser;
+  state.messengerBrowser = id;
+  state.browserError = null;
+  render();
+  const result = await run('set_messenger_browser', { browserId: id });
+  if (result === null && previous !== id) {
+    // Команда отвалилась — возвращаем прежнее значение в интерфейсе.
+    state.messengerBrowser = previous;
+    render();
   }
 }

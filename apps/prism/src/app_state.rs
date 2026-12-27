@@ -14,6 +14,9 @@ use tauri::{AppHandle, Manager};
 struct StateInner {
     settings: Mutex<Settings>,
     settings_path: PathBuf,
+    /// `%LOCALAPPDATA%\app.prism.messenger` — профиль WebView2 и каталоги
+    /// профилей внешних браузеров.
+    data_dir: PathBuf,
 }
 
 #[derive(Debug, Clone)]
@@ -34,12 +37,22 @@ impl AppState {
             .map_err(|error| error.to_string())?;
         let settings_path = dir.join(SETTINGS_FILE);
         let settings = Settings::load(&settings_path);
+        let data_dir = app
+            .path()
+            .app_local_data_dir()
+            .map_err(|error| error.to_string())?;
         Ok(Self {
             inner: Arc::new(StateInner {
                 settings: Mutex::new(settings),
                 settings_path,
+                data_dir,
             }),
         })
+    }
+
+    /// Каталог локальных данных приложения (профили браузеров и WebView2).
+    pub fn data_dir(&self) -> PathBuf {
+        self.inner.data_dir.clone()
     }
 
     /// Возвращает копию текущих настроек.

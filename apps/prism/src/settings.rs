@@ -1,30 +1,40 @@
-//! Настройки приложения, которые переживают перезапуск.
+//! Настройки приложения: что открывать, чем открывать и где стоять окну.
 //!
-//! Хранятся в `%APPDATA%\app.prism.messenger\prism-settings.json` рядом с
-//! профилем WebView2, поэтому положение окна, активный мессенджер, режим
-//! компактной панели и флаг «поверх всех окон» восстанавливаются мгновенно.
+//! Храним в `%APPDATA%\app.prism.messenger\prism-settings.json` — каталоге
+//! конфигурации Tauri, который переживает обновление и удаление программы.
+//! Лицо меняется без перезапуска, поэтому у каждого поля есть `&str`-представление
+//! и разбор: команды интерфейса принимают текст, а не сериализуемые перечисления,
+//! и значения можно написать руками в файле при починке.
 
+use crate::services;
 use serde::{Deserialize, Serialize};
+use std::fs;
 use std::path::Path;
 
-pub const SETTINGS_FILE: &str = "prism-settings.json";
-pub const DEFAULT_WIDTH: u32 = 1280;
-pub const DEFAULT_HEIGHT: u32 = 860;
+const DEFAULT_WINDOW_WIDTH: u32 = 1280;
+const DEFAULT_WINDOW_HEIGHT: u32 = 820;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+pub const SETTINGS_FILE: &str = "prism-settings.json";
+
+/// Что показывать при запуске.
+pub const STARTUP_LAST: &str = "last";
+pub const STARTUP_WHATSAPP: &str = "whatsapp";
+pub const STARTUP_TELEGRAM: &str = "telegram";
+
+/// Мессенджер по умолчанию при первом запуске (в настройках ещё не выбран).
+pub const DEFAULT_SERVICE: &str = services::WHATSAPP.id;
+
+/// Геометрия окна в логических пикселях (физические зависят от DPI).
+///
+/// `positioned` — признак, что окно реально двигали: без него позицию не
+/// восстанавливаем, иначе окно может стартовать за пределами экрана.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WindowBounds {
-    #[serde(default)]
     pub x: i32,
-    #[serde(default)]
     pub y: i32,
-    #[serde(default = "default_width")]
     pub width: u32,
-    #[serde(default = "default_height")]
     pub height: u32,
-    #[serde(default)]
     pub maximized: bool,
-    /// Появляется после первого реального перемещения окна: пока флага нет,
-    /// окно при старте центрируется, а не восстанавливается из (0, 0).
     #[serde(default)]
     pub positioned: bool,
 }
@@ -34,71 +44,106 @@ impl Default for WindowBounds {
         Self {
             x: 0,
             y: 0,
-            width: DEFAULT_WIDTH,
-            height: DEFAULT_HEIGHT,
+            width: DEFAULT_WINDOW_WIDTH,
+            height: DEFAULT_WINDOW_HEIGHT,
             maximized: false,
             positioned: false,
         }
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Всё, что пользователь может настроить в Prism.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Settings {
-    #[serde(default = "default_service")]
+    /// Какой мессенджер показывать сейчас.
     pub active_service: String,
-    #[serde(default)]
+    /// Что открывать при запуске: `last` | `whatsapp` | `telegram`.
+    pub startup: String,
+    /// Чем открывать мессенджер: `embedded` (webview внутри Prism) или id
+    /// браузера из `browser::list()`.
+    pub messenger_browser: String,
+    /// Чем открывать ссылки из чатов: `default` (системный) или id браузера.
+    pub links_browser: String,
+    /// Компактная боковая панель (иконки без подписей).
     pub mini: bool,
-    #[serde(default)]
+    /// Поверх всех окон.
     pub always_on_top: bool,
-    #[serde(default)]
+    /// Экран знакомства пройден — на второй запуска сразу мессенджер.
     pub welcome_seen: bool,
-    #[serde(default)]
+    /// Позиция, размер и состояние окна.
     pub window: WindowBounds,
-    /// Горячие клавиши, которые не удалось занять (комбинация принадлежит другой
-    /// программе). Не сохраняется: это результат текущего запуска, а не настройка.
-    #[serde(skip, default)]
+    /// Диагноз запуска, а не настройка: `serde(skip)` — на диск не пишем.
+    #[serde(skip)]
     pub hotkey_conflicts: Vec<String>,
+    /// Причина, по которой браузер не открылся (см. `browser::open_service`).
+    /// Состояние текущего запуска, поэтому тоже `skip`: интерфейс узнаёт о нём
+    /// через `get_state` и `prism:external`.
+    #[serde(skip)]
+    pub browser_error: Option<String>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            active_service: default_service(),
+            active_service: DEFAULT_SERVICE.to_string(),
+            startup: STARTUP_LAST.to_string(),
+            messenger_browser: crate::browser::EMBEDDED.to_string(),
+            links_browser: crate::browser::SYSTEM_DEFAULT.to_string(),
             mini: false,
             always_on_top: false,
             welcome_seen: false,
-            window: WindowBounds::default(),
+            window: WindowBounds {
+                width: DEFAULT_WINDOW_WIDTH,
+                height: DEFAULT_WINDOW_HEIGHT,
+                ..Default::default()
+            },
             hotkey_conflicts: Vec::new(),
+            browser_error: None,
         }
     }
 }
 
-fn default_service() -> String {
-    crate::services::WHATSAPP.id.to_string()
-}
-
-fn default_width() -> u32 {
-    DEFAULT_WIDTH
-}
-
-fn default_height() -> u32 {
-    DEFAULT_HEIGHT
-}
-
 impl Settings {
-    /// Читает настройки, прощая отсутствие файла или повреждённое содержимое.
+    /// id сервиса, который показываем на старте.
+    pub fn startup_service(&self) -> &'static str {
+        let id = match self.startup.as_str() {
+            STARTUP_WHATSAPP => services::WHATSAPP.id,
+            STARTUP_TELEGRAM => services::TELEGRAM.id,
+            _ => self.active_service.as_str(),
+        };
+        services::by_id(id)
+            .map(|service| service.id)
+            .unwrap_or(DEFAULT_SERVICE)
+    }
+
+    /// Мессенджер открывается вне окна Prism?
+    pub fn opens_in_browser(&self) -> bool {
+        self.messenger_browser != crate::browser::EMBEDDED
+    }
+
+    /// Читает настройки, молча возвращая значения по умолчанию при проблеме.
+    ///
+    /// Повреждённый или несовместимый файл не должен лишать пользователя
+    /// сохранённой позиции окна и выбранных браузеров целиком: при успехе
+    /// разбора читаем из него всё, при неудаче — стартуем с дефолтов и
+    /// перезаписываем файл.
     pub fn load(path: &Path) -> Self {
-        std::fs::read_to_string(path)
+        fs::read_to_string(path)
             .ok()
             .and_then(|raw| serde_json::from_str(&raw).ok())
             .unwrap_or_default()
     }
 
-    pub fn save(&self, path: &Path) -> std::io::Result<()> {
+    pub fn save(&self, path: &Path) -> Result<(), String> {
         if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
+            fs::create_dir_all(parent).map_err(|error| error.to_string())?;
         }
-        let raw = serde_json::to_string_pretty(self).unwrap_or_default();
-        std::fs::write(path, raw)
+        let raw = serde_json::to_string_pretty(self).map_err(|error| error.to_string())?;
+        // Запись через временный файл: обрыв на середине не должен оставлять
+        // на половинку битый JSON.
+        let temp = path.with_extension("json.tmp");
+        fs::write(&temp, raw).map_err(|error| error.to_string())?;
+        fs::rename(&temp, path).map_err(|error| error.to_string())
     }
 }

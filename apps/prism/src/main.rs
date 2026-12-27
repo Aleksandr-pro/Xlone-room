@@ -16,6 +16,7 @@
 //! пришлось бы входить заново — именно то, чего Prism и избегает.
 
 mod app_state;
+mod browser;
 mod commands;
 mod layout;
 mod services;
@@ -59,6 +60,11 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
             commands::get_state,
+            commands::get_browsers,
+            commands::set_messenger_browser,
+            commands::set_links_browser,
+            commands::set_startup,
+            commands::retry_browser,
             commands::welcome_done,
             commands::switch_service,
             commands::set_mini,
@@ -90,7 +96,10 @@ fn main() {
             setup_window_events(&handle, &window);
 
             if settings.welcome_seen {
-                commands::activate_service(&handle, &state, &settings.active_service)?;
+                // Стартуем с того, что выбрано в настройках: с последнего
+                // сервиса или сразу с WhatsApp/Telegram.
+                let startup = settings.startup_service().to_string();
+                commands::activate_service(&handle, &state, &startup)?;
             } else {
                 // Первый запуск: мессенджеры уже грузятся в фоне, а экран
                 // знакомства рисуется в родительском окне и должен быть виден.
@@ -127,6 +136,11 @@ fn context() -> tauri::Context {
     let mut context = tauri::generate_context!();
     for command in [
         "get_state",
+        "get_browsers",
+        "set_messenger_browser",
+        "set_links_browser",
+        "set_startup",
+        "retry_browser",
         "welcome_done",
         "switch_service",
         "set_mini",
@@ -320,6 +334,7 @@ fn create_service_webviews(window: &Window, data_dir: &Path, app: &AppHandle) {
         let title_app = app.clone();
         let title_counts = unread_counts.clone();
         let nav_hosts = allowed_hosts.clone();
+        let link_app = app.clone();
 
         let builder = WebviewBuilder::new(
             service.id,
@@ -357,7 +372,7 @@ fn create_service_webviews(window: &Window, data_dir: &Path, app: &AppHandle) {
         // Ссылки из чатов открываются в обычном браузере: приложение
         // остаётся чистым «оконным приёмником», а сессия не разлогинивается.
         .on_new_window(move |url, _features| {
-            open_in_browser(url.as_str());
+            open_in_browser(&link_app, url.as_str());
             NewWindowResponse::Deny
         });
 
@@ -454,17 +469,15 @@ fn host_allowed(host: &str, allowed: &[String]) -> bool {
         .any(|allowed_host| host == allowed_host || host.ends_with(&format!(".{allowed_host}")))
 }
 
-/// Открывает ссылку в системном браузере.
-#[cfg(target_os = "windows")]
-fn open_in_browser(url: &str) {
-    let _ = std::process::Command::new("cmd")
-        .args(["/C", "start", "", url])
-        .spawn();
-}
-
-#[cfg(not(target_os = "windows"))]
-fn open_in_browser(url: &str) {
-    let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+/// Открывает ссылку в браузере из настройки `links_browser`.
+///
+/// «Системный по умолчанию» — особое значение: его выбирает сам Windows через
+/// ассоциации протоколов, поэтому запускаем не exe, а `start`.
+fn open_in_browser(app: &AppHandle, url: &str) {
+    let browser_id = app.state::<AppState>().read().links_browser;
+    if let Err(error) = browser::open_url(app, &browser_id, url) {
+        eprintln!("[prism] {error}");
+    }
 }
 
 // ------------------------- События окна -------------------------

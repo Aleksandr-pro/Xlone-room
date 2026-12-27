@@ -745,3 +745,257 @@ body.mini .service__label {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ------------------------- Мессенджер в браузере ------------------------- */
+
+/* Показывается, когда webview мессенджеров скрыты: интерфейс остаётся единственным
+   содержимым окна, и эта карточка объясняет, где теперь переписка. */
+.browser {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.browser__card {
+  width: 520px;
+  max-width: 100%;
+  padding: 30px 34px 26px;
+  border-radius: 24px;
+  background: linear-gradient(180deg, rgba(22, 22, 28, 0.78), rgba(11, 11, 15, 0.78));
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow:
+    0 30px 80px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(26px) saturate(150%);
+  text-align: center;
+  animation: rise 0.38s var(--ease);
+}
+
+.browser__glyph {
+  width: 46px;
+  height: 46px;
+  margin: 0 auto 12px;
+  display: grid;
+  place-items: center;
+  border-radius: 15px;
+  color: var(--text);
+  background: var(--glass);
+  border: 1px solid var(--stroke);
+}
+
+.browser__glyph svg {
+  width: 25px;
+  height: 25px;
+}
+
+.browser__title {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+}
+
+.browser__text,
+.browser__hint {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.browser__error {
+  margin: 10px 0 0;
+  padding: 9px 12px;
+  border-radius: 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #ff9c9c;
+  background: rgba(255, 120, 120, 0.08);
+  border: 1px solid rgba(255, 140, 140, 0.2);
+}
+
+.browser__hint {
+  margin-top: 14px;
+  color: var(--muted-2);
+}
+
+.browser__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 18px;
+}
+
+.pill {
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  color: var(--text);
+  background: var(--glass);
+  border: 1px solid var(--stroke);
+  cursor: pointer;
+  transition: background 0.18s var(--ease), border-color 0.18s var(--ease), transform 0.12s var(--ease);
+}
+
+.pill:hover {
+  background: var(--glass-strong);
+  border-color: var(--stroke-strong);
+}
+
+.pill:active {
+  transform: scale(0.98);
+}
+
+.pill--primary {
+  background: rgba(244, 244, 246, 0.92);
+  color: #0a0a0e;
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.pill--primary:hover {
+  background: #fff;
+}
+
+/* ------------------------------ Настройки ------------------------------ */
+
+.settings {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  animation: fade-in 0.18s var(--ease);
+}
+
+.settings__backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(3, 3, 5, 0.55);
+  backdrop-filter: blur(6px);
+}
+
+.settings__panel {
+  position: relative;
+  width: 520px;
+  max-width: calc(100% - 48px);
+  max-height: calc(100% - 48px);
+  overflow: auto;
+  margin: 8vh auto 0;
+  border-radius: 20px;
+  background: linear-gradient(180deg, rgba(26, 26, 33, 0.92), rgba(13, 13, 17, 0.92));
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow:
+    0 30px 80px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(28px) saturate(160%);
+  animation: rise 0.22s var(--ease);
+}
+
+.settings__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 20px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.settings__head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+}
+
+.settings__close {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.settings__close:hover {
+  color: var(--text);
+  background: var(--glass);
+  border-color: var(--stroke);
+}
+
+.settings__close svg {
+  width: 16px;
+  height: 16px;
+}
+
+.settings__group {
+  display: grid;
+  gap: 14px;
+  padding: 18px 20px 6px;
+}
+
+.field {
+  display: grid;
+  gap: 7px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.field__title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.field__hint {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--muted-2);
+}
+
+.field__select {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  margin-top: 2px;
+  padding: 9px 34px 9px 12px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  color: var(--text);
+  background-color: rgba(10, 10, 14, 0.9);
+  border: 1px solid var(--stroke);
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%239b9ba4' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+}
+
+.field__select:hover,
+.field__select:focus {
+  border-color: var(--stroke-strong);
+  outline: none;
+}
+
+.field__select option {
+  background: #0f0f14;
+  color: var(--text);
+}
+
+.settings__note {
+  margin: 10px 20px 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--muted-2);
+}
+
+.settings__footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 14px 20px 18px;
+}

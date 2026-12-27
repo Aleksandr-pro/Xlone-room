@@ -93,6 +93,12 @@
                 <path d="M10.5 8 6.5 12l4 4" />
               </svg>
             </button>
+            <button class="tool" id="btn-settings" title="Настройки" aria-label="Настройки">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3.1" />
+                <path d="M12 2.8v2.4M12 18.8v2.4M4.7 4.7l1.7 1.7M17.6 17.6l1.7 1.7M2.8 12h2.4M18.8 12h2.4M4.7 19.3l1.7-1.7M17.6 6.4l1.7-1.7" />
+              </svg>
+            </button>
             <button class="tool" id="btn-palette" title="Командная палитра" aria-label="Командная палитра">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="10.8" cy="10.8" r="6.3" />
@@ -140,6 +146,72 @@
               </ul>
               <button class="welcome__cta" id="btn-start">Начать работу</button>
               <p class="welcome__hint">При первом входе отсканируйте QR-код в каждом мессенджере — это нужно сделать лишь один раз.</p>
+            </div>
+          </section>
+
+          <!-- Мессенджер открыт снаружи: окно Prism остаётся панелью -->
+          <section class="browser" id="browser-panel" hidden>
+            <div class="browser__card">
+              <div class="browser__glyph" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                  <circle cx="12" cy="12" r="8.6" />
+                  <path d="M3.6 12h16.8" />
+                  <path d="M12 3.4c2.2 2.4 3.3 5.3 3.3 8.6s-1.1 6.2-3.3 8.6c-2.2-2.4-3.3-5.3-3.3-8.6s1.1-6.2 3.3-8.6z" />
+                </svg>
+              </div>
+              <h2 class="browser__title" id="browser-title">Мессенджер открыт в браузере</h2>
+              <p class="browser__text" id="browser-text"></p>
+              <p class="browser__error" id="browser-error" hidden></p>
+              <div class="browser__actions">
+                <button class="pill pill--primary" id="btn-browser-retry">Открыть снова</button>
+                <button class="pill" id="btn-browser-embedded">Вернуть в Prism</button>
+                <button class="pill" id="btn-browser-settings">Настройки браузера</button>
+              </div>
+              <p class="browser__hint">Вход в этом окне живёт в отдельном профиле Prism и не смешивается с вашим обычным браузером.</p>
+            </div>
+          </section>
+
+          <!-- Настройки -->
+          <section class="settings" id="settings" hidden>
+            <div class="settings__backdrop" data-close-settings></div>
+            <div class="settings__panel" role="dialog" aria-modal="true" aria-label="Настройки">
+              <header class="settings__head">
+                <h2>Настройки</h2>
+                <button class="settings__close" id="btn-settings-close" aria-label="Закрыть">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                    <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
+                  </svg>
+                </button>
+              </header>
+
+              <div class="settings__group">
+                <label class="field" for="opt-startup">
+                  <span class="field__title">Мессенджер при запуске</span>
+                  <span class="field__hint">Каким окном встречает Prism после старта</span>
+                  <select id="opt-startup" class="field__select">
+                    <option value="last">Последний использованный</option>
+                    <option value="whatsapp">WhatsApp</option>
+                    <option value="telegram">Telegram</option>
+                  </select>
+                </label>
+
+                <label class="field" for="opt-messenger">
+                  <span class="field__title">Браузер для мессенджеров</span>
+                  <span class="field__hint">«Внутри Prism» — как раньше; браузер откроет окно без вкладок со своим входом</span>
+                  <select id="opt-messenger" class="field__select"></select>
+                </label>
+
+                <label class="field" for="opt-links">
+                  <span class="field__title">Браузер для ссылок</span>
+                  <span class="field__hint">Чем открывать ссылки из чатов</span>
+                  <select id="opt-links" class="field__select"></select>
+                </label>
+              </div>
+
+              <p class="settings__note" id="settings-note">Найденные браузеры обновляются при каждом открытии настроек.</p>
+              <footer class="settings__footer">
+                <button class="pill pill--primary" id="btn-settings-done">Готово</button>
+              </footer>
             </div>
           </section>
 
