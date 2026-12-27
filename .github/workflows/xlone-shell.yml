@@ -37,6 +37,9 @@ jobs:
       - name: Run native shortcut loading smoke test
         run: cargo test win32::tests::native_shortcut_loads -- --exact --nocapture
 
+      - name: Run native shortcut target readability smoke test
+        run: cargo test win32::tests::native_shortcut_target_is_readable -- --exact --nocapture
+
       - name: Run native shortcut target smoke test
         run: cargo test win32::tests::native_shortcut_target_round_trip -- --exact --nocapture
 

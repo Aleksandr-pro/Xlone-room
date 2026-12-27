@@ -1075,29 +1075,45 @@ mod tests {
         }
     }
 
+    unsafe fn read_target(link: &ComPtr) -> (HRESULT, Option<PathBuf>) {
+        let mut buffer = [0u16; 260]; // MAX_PATH, as documented for GetPath
+        let hr = com_call!(
+            link.as_ptr(),
+            3,
+            unsafe extern "system" fn(
+                *mut c_void,
+                PWSTR,
+                i32,
+                *mut c_void,
+                u32
+            ) -> HRESULT,
+            buffer.as_mut_ptr(),
+            buffer.len() as i32,
+            ptr::null_mut(),
+            4 // SLGP_RAWPATH
+        );
+        (hr, path_from_wide(buffer.as_ptr()))
+    }
+
+    #[test]
+    fn native_shortcut_target_is_readable() {
+        let fixture = Fixture::new();
+        unsafe {
+            let (link, _persist) = load_link(&fixture.destination);
+            let (hr, target) = read_target(&link);
+            assert!(succeeded(hr), "reading shortcut target failed: {hr:08X}");
+            assert!(target.is_some(), "GetPath returned an empty target");
+        }
+    }
+
     #[test]
     fn native_shortcut_target_round_trip() {
         let fixture = Fixture::new();
         unsafe {
             let (link, _persist) = load_link(&fixture.destination);
-            let mut buffer = vec![0u16; 32_768];
-            let hr = com_call!(
-                link.as_ptr(),
-                3,
-                unsafe extern "system" fn(
-                    *mut c_void,
-                    PWSTR,
-                    i32,
-                    *mut c_void,
-                    u32
-                ) -> HRESULT,
-                buffer.as_mut_ptr(),
-                buffer.len() as i32,
-                ptr::null_mut(),
-                4 // SLGP_RAWPATH
-            );
+            let (hr, target) = read_target(&link);
             assert!(succeeded(hr), "reading shortcut target failed: {hr:08X}");
-            let loaded = path_from_wide(buffer.as_ptr()).unwrap();
+            let loaded = target.unwrap();
             assert!(
                 paths_equal(&loaded, &fixture.source),
                 "loaded {loaded:?} instead of {:?}",
