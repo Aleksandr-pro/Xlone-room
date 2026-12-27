@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>XLMusic · обложки</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin:0; padding:26px; background: radial-gradient(120% 80% at 12% 0%, #17140c, #070707 60%); color:#f4efe2;
+         font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
+  h1 { font-size:19px; font-weight:700; margin:0 0 4px; letter-spacing:-0.01em; }
+  p.sub { margin:0 0 22px; color:#9d9789; font-size:13px; }
+  .row { display:flex; gap:14px; flex-wrap:wrap; align-items:flex-end; margin-bottom:26px; }
+  .label { font-size:11px; color:#8c8678; margin:8px 0 0; }
+  .cover {
+  position: relative;
+  flex: 0 0 auto;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 8px 20px rgba(0, 0, 0, 0.34);
+}
+
+/* Нарисованная обложка: свет, дорожки винила, зерно и монограмма. */
+.cover__art {
+  position: absolute;
+  inset: -1px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.cover__glow {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(120% 92% at 20% 6%, var(--cover-glow, rgba(255, 236, 170, 0.5)), transparent 62%),
+    radial-gradient(100% 80% at 104% 108%, rgba(0, 0, 0, 0.55), transparent 62%),
+    linear-gradient(200deg, rgba(255, 255, 255, 0.16), transparent 42%);
+}
+
+.cover__grooves {
+  position: absolute;
+  inset: -30%;
+  opacity: 0;
+  background: repeating-radial-gradient(
+    circle at 52% 56%,
+    rgba(255, 255, 255, 0.16) 0 1px,
+    rgba(255, 255, 255, 0) 1px 12px
+  );
+  mix-blend-mode: overlay;
+  transition: opacity 0.3s ease;
+}
+
+.cover--lg .cover__grooves {
+  opacity: 0.55;
+}
+
+.cover__grain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.2;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='120' height='120' filter='url(%23n)' opacity='0.55'/></svg>");
+  background-size: 120px 120px;
+}
+
+.cover__mark {
+  position: relative;
+  font-size: var(--cover-letter, 16px);
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  color: var(--cover-ink, rgba(255, 250, 235, 0.9));
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 8px 22px rgba(0, 0, 0, 0.35);
+  transform: translateY(0.02em);
+}
+
+.cover--lg .cover__mark {
+  letter-spacing: -0.02em;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.5), 0 14px 34px rgba(0, 0, 0, 0.42);
+}
+
+.cover__mark--icon {
+  display: grid;
+  place-items: center;
+  opacity: 0.82;
+}
+
+.cover__img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  opacity: 0;
+  transform: scale(1.05);
+  transition: opacity 0.38s ease, transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.cover__img--in {
+  opacity: 1;
+  transform: scale(1);
+}
+
+
+</style></head>
+<body>
+  <h1>Обложки, нарисованные приложением</h1>
+  <p class="sub">Видны там, где у трека нет картинки или она не загрузилась. Цвет и монограмма — по имени трека, всегда одинаковые.</p>
+  <div class="row"><div class="cover cover--lg" style="width:300px;height:300px;border-radius:28px;background:linear-gradient(152deg,#0e0a02 0%,#4a3405 46%,#f5c73c 118%);--cover-glow:rgba(255,236,170,0.55);--cover-ink:rgba(255,250,235,0.92);--cover-letter:71px">
+        <span class="cover__art"><span class="cover__glow"></span><span class="cover__grooves"></span><span class="cover__grain"></span><span class="cover__mark">ММ</span></span>
+      </div><div class="cover cover--lg" style="width:300px;height:300px;border-radius:28px;background:linear-gradient(152deg,#080808 0%,#2b220a 52%,#c9a227 124%);--cover-glow:rgba(255,214,10,0.42);--cover-ink:rgba(255,251,236,0.9);--cover-letter:71px">
+        <span class="cover__art"><span class="cover__glow"></span><span class="cover__grooves"></span><span class="cover__grain"></span><span class="cover__mark">МД</span></span>
+      </div><div class="cover cover--lg" style="width:300px;height:300px;border-radius:28px;background:linear-gradient(152deg,#140d05 0%,#5a3c0b 44%,#ffd968 120%);--cover-glow:rgba(255,245,205,0.52);--cover-ink:rgba(28,20,4,0.82);--cover-letter:71px">
+        <span class="cover__art"><span class="cover__glow"></span><span class="cover__grooves"></span><span class="cover__grain"></span><span class="cover__mark">ИС</span></span>
+      </div><div class="cover cover--lg" style="width:300px;height:300px;border-radius:28px;background:linear-gradient(152deg,#0a1012 0%,#22323a 52%,#9fc2b7 124%);--cover-glow:rgba(214,255,244,0.42);--cover-ink:rgba(240,255,250,0.9);--cover-letter:71px">
+        <span class="cover__art"><span class="cover__glow"></span><span class="cover__grooves"></span><span class="cover__grain"></span><span class="cover__mark">КГ</span></span>
+      </div><div class="cover cover--lg" style="width:300px;height:300px;border-radius:28px;background:linear-gradient(152deg,#190d04 0%,#6a3410 44%,#ffc061 120%);--cover-glow:rgba(255,226,178,0.5);--cover-ink:rgba(255,247,230,0.92);--cover-letter:71px">
+        <span class="cover__art"><span class="cover__glow"></span><span class="cover__grooves"></span><span class="cover__grain"></span><span class="cover__mark">ЛС</span></span>
+      </div><div class="cover cover--lg" style="width:300px;height:300px;border-radius:28px;background:linear-gradient(152deg,#0c0f05 0%,#39401a 48%,#dfe77e 124%);--cover-glow:rgba(245,255,200,0.42);--cover-ink:rgba(250,255,225,0.9);--cover-letter:71px">
+        <span class="cover__art"><span class="cover__glow"></span><span class="cover__grooves"></span><span class="cover__grain"></span><span class="cover__mark">ММ</span></span>
+      </div><div class="cover cover--lg" style="width:300px;height:300px;border-radius:28px;background:linear-gradient(152deg,#0b0904 0%,#3d2c06 40%,#ffe27a 116%);--cover-glow:rgba(255,250,214,0.6);--cover-ink:rgba(30,22,4,0.78);--cover-letter:71px">
+        <span class="cover__art"><span class="cover__glow"></span><span class="cover__grooves"></span><span class="cover__grain"></span><span class="cover__mark">ДП</span></span>
+      </div></div><div class="row"><div class="cover cover--lg" style="width:120px;height:120px;border-radius:18px;background:linear-gradient(152deg,#0e0a02 0%,#4a3405 46%,#f5c73c 118%);--cover-glow:rgba(255,236,170,0.55);--cover-ink:rgba(255,250,235,0.92);--cover-letter:29px">
+        <span class="cover__art"><span class="cover__glow"></span><span class="cover__grooves"></span><span class="cover__grain"></span><span class="cover__mark">ММ</span></span>
+      </div><div class="cover cover--lg" style="width:120px;height:120px;border-radius:18px;background:linear-gradient(152deg,#080808 0%,#2b220a 52%,#c9a227 124%);--cover-glow:rgba(255,214,10,0.42);--cover-ink:rgba(255,251,236,0.9);--cover-letter:29px">
+        <span class="cover__art"><span class="cover__glow"></span><span class="cover__grooves"></span><span class="cover__grain"></span><span class="cover__mark">МД</span></span>
+      </div><div class="cover cover--lg" style="width:120px;height:120px;border-radius:18px;background:linear-gradient(152deg,#140d05 0%,#5a3c0b 44%,#ffd968 120%);--cover-glow:rgba(255,245,205,0.52);--cover-ink:rgba(28,20,4,0.82);--cover-letter:29px">
+        <span class="cover__art"><span class="cover__glow"></span><span class="cover__grooves"></span><span class="cover__grain"></span><span class="cover__mark">ИС</span></span>
+      </div><div class="cover cover--lg" style="width:120px;height:120px;border-radius:18px;background:linear-gradient(152deg,#0a1012 0%,#22323a 52%,#9fc2b7 124%);--cover-glow:rgba(214,255,244,0.42);--cover-ink:rgba(240,255,250,0.9);--cover-letter:29px">
+        <span class="cover__art"><span class="cover__glow"></span><span class="cover__grooves"></span><span class="cover__grain"></span><span class="cover__mark">КГ</span></span>
+      </div><div class="cover cover--lg" style="width:120px;height:120px;border-radius:18px;background:linear-gradient(152deg,#190d04 0%,#6a3410 44%,#ffc061 120%);--cover-glow:rgba(255,226,178,0.5);--cover-ink:rgba(255,247,230,0.92);--cover-letter:29px">
+        <span class="cover__art"><span class="cover__glow"></span><span class="cover__grooves"></span><span class="cover__grain"></span><span class="cover__mark">ЛС</span></span>
+      </div><div class="cover cover--lg" style="width:120px;height:120px;border-radius:18px;background:linear-gradient(152deg,#0c0f05 0%,#39401a 48%,#dfe77e 124%);--cover-glow:rgba(245,255,200,0.42);--cover-ink:rgba(250,255,225,0.9);--cover-letter:29px">
+        <span class="cover__art"><span class="cover__glow"></span><span class="cover__grooves"></span><span class="cover__grain"></span><span class="cover__mark">ММ</span></span>
+      </div><div class="cover cover--lg" style="width:120px;height:120px;border-radius:18px;background:linear-gradient(152deg,#0b0904 0%,#3d2c06 40%,#ffe27a 116%);--cover-glow:rgba(255,250,214,0.6);--cover-ink:rgba(30,22,4,0.78);--cover-letter:29px">
+        <span class="cover__art"><span class="cover__glow"></span><span class="cover__grooves"></span><span class="cover__grain"></span><span class="cover__mark">ДП</span></span>
+      </div></div><div class="row"><div class="cover" style="width:44px;height:44px;border-radius:12px;background:linear-gradient(152deg,#0e0a02 0%,#4a3405 46%,#f5c73c 118%);--cover-glow:rgba(255,236,170,0.55);--cover-ink:rgba(255,250,235,0.92);--cover-letter:13px">
+        <span class="cover__art"><span class="cover__glow"></span><span class="cover__grain"></span><span class="cover__mark">ММ</span></span>
+      </div><div class="cover" style="width:44px;height:44px;border-radius:12px;background:linear-gradient(152deg,#080808 0%,#2b220a 52%,#c9a227 124%);--cover-glow:rgba(255,214,10,0.42);--cover-ink:rgba(255,251,236,0.9);--cover-letter:13px">
+        <span class="cover__art"><span class="cover__glow"></span><span class="cover__grain"></span><span class="cover__mark">МД</span></span>
+      </div><div class="cover" style="width:44px;height:44px;border-radius:12px;background:linear-gradient(152deg,#140d05 0%,#5a3c0b 44%,#ffd968 120%);--cover-glow:rgba(255,245,205,0.52);--cover-ink:rgba(28,20,4,0.82);--cover-letter:13px">
+        <span class="cover__art"><span class="cover__glow"></span><span class="cover__grain"></span><span class="cover__mark">ИС</span></span>
+      </div><div class="cover" style="width:44px;height:44px;border-radius:12px;background:linear-gradient(152deg,#0a1012 0%,#22323a 52%,#9fc2b7 124%);--cover-glow:rgba(214,255,244,0.42);--cover-ink:rgba(240,255,250,0.9);--cover-letter:13px">
+        <span class="cover__art"><span class="cover__glow"></span><span class="cover__grain"></span><span class="cover__mark">КГ</span></span>
+      </div><div class="cover" style="width:44px;height:44px;border-radius:12px;background:linear-gradient(152deg,#190d04 0%,#6a3410 44%,#ffc061 120%);--cover-glow:rgba(255,226,178,0.5);--cover-ink:rgba(255,247,230,0.92);--cover-letter:13px">
+        <span class="cover__art"><span class="cover__glow"></span><span class="cover__grain"></span><span class="cover__mark">ЛС</span></span>
+      </div><div class="cover" style="width:44px;height:44px;border-radius:12px;background:linear-gradient(152deg,#0c0f05 0%,#39401a 48%,#dfe77e 124%);--cover-glow:rgba(245,255,200,0.42);--cover-ink:rgba(250,255,225,0.9);--cover-letter:13px">
+        <span class="cover__art"><span class="cover__glow"></span><span class="cover__grain"></span><span class="cover__mark">ММ</span></span>
+      </div><div class="cover" style="width:44px;height:44px;border-radius:12px;background:linear-gradient(152deg,#0b0904 0%,#3d2c06 40%,#ffe27a 116%);--cover-glow:rgba(255,250,214,0.6);--cover-ink:rgba(30,22,4,0.78);--cover-letter:13px">
+        <span class="cover__art"><span class="cover__glow"></span><span class="cover__grain"></span><span class="cover__mark">ДП</span></span>
+      </div></div>
+</body></html>

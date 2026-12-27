@@ -535,3 +535,17 @@ describe('самопроверка воспроизведения', () => {
     expect(text).toContain('ни одна не отдала звук');
   });
 });
+
+describe('обложки', () => {
+  it('одна и та же подпись даёт одну и ту же обложку', async () => {
+    const { coverTheme, gradientFor } = await import('../src/ui/kit');
+    expect(coverTheme('Миша Марвин').bg).toBe(coverTheme('Миша Марвин').bg);
+    expect(gradientFor('Миша Марвин')).toContain('linear-gradient');
+    const themes = new Set(
+      ['Миша Марвин', 'Мэддисон', 'Инстасамка', 'Каспийский груз', 'Лоспи', 'Дипинс', 'Моя Мишель'].map(
+        (name) => coverTheme(name).bg,
+      ),
+    );
+    expect(themes.size).toBeGreaterThan(1);
+  });
+});

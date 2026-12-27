@@ -247,7 +247,11 @@ export function App() {
             </div>
 
             <div className="np__art">
-              <Cover url={current.artworkUrl} label={current.artist || current.title} />
+              <Cover
+                url={current.artworkUrl}
+                label={current.artist || current.title}
+                className="np__cover"
+              />
             </div>
 
             <div className="row row--between" style={{ gap: 12 }}>

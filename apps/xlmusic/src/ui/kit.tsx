@@ -174,19 +174,40 @@ export function Icon({
 }
 
 /** Палитра обложек: тёплые песочно-золотые и графитные градиенты. */
-const COVER_GRADIENTS = [
-  'linear-gradient(140deg,#ffe680,#ffb703)',
-  'linear-gradient(140deg,#ffd60a,#ff9f0a)',
-  'linear-gradient(140deg,#fff2b8,#ffcf3f)',
-  'linear-gradient(140deg,#ffcf3f,#f2b705)',
-  'linear-gradient(140deg,#f7e27a,#e0a800)',
-  'linear-gradient(140deg,#ffe066,#f5b301)',
+/**
+ * Палитра обложек. Своих картинок у части треков нет, поэтому обложка
+ * рисуется: тёплый дуотон «уголь → золото» с мягким светом, дорожками
+ * винила и зерном. Всё детерминировано по имени — у трека всегда одна и та
+ * же обложка, и она живая, а не плоский прямоугольник.
+ */
+interface CoverTheme {
+  bg: string;
+  glow: string;
+  ink: string;
+}
+
+const COVER_THEMES: CoverTheme[] = [
+  { bg: 'linear-gradient(152deg,#0e0a02 0%,#4a3405 46%,#f5c73c 118%)', glow: 'rgba(255,236,170,0.55)', ink: 'rgba(255,250,235,0.92)' },
+  { bg: 'linear-gradient(152deg,#080808 0%,#2b220a 52%,#c9a227 124%)', glow: 'rgba(255,214,10,0.42)', ink: 'rgba(255,251,236,0.9)' },
+  { bg: 'linear-gradient(152deg,#140d05 0%,#5a3c0b 44%,#ffd968 120%)', glow: 'rgba(255,245,205,0.52)', ink: 'rgba(28,20,4,0.82)' },
+  { bg: 'linear-gradient(152deg,#0a1012 0%,#22323a 52%,#9fc2b7 124%)', glow: 'rgba(214,255,244,0.42)', ink: 'rgba(240,255,250,0.9)' },
+  { bg: 'linear-gradient(152deg,#190d04 0%,#6a3410 44%,#ffc061 120%)', glow: 'rgba(255,226,178,0.5)', ink: 'rgba(255,247,230,0.92)' },
+  { bg: 'linear-gradient(152deg,#0c0f05 0%,#39401a 48%,#dfe77e 124%)', glow: 'rgba(245,255,200,0.42)', ink: 'rgba(250,255,225,0.9)' },
+  { bg: 'linear-gradient(152deg,#0b0904 0%,#3d2c06 40%,#ffe27a 116%)', glow: 'rgba(255,250,214,0.6)', ink: 'rgba(30,22,4,0.78)' },
 ];
 
-export function gradientFor(seed: string): string {
+function hashSeed(seed: string): number {
   let hash = 0;
-  for (let i = 0; i < seed.length; i += 1) hash = (hash * 31 + seed.charCodeAt(i)) % 9973;
-  return COVER_GRADIENTS[hash % COVER_GRADIENTS.length];
+  for (let i = 0; i < seed.length; i += 1) hash = (hash * 31 + seed.charCodeAt(i)) % 99731;
+  return hash;
+}
+
+export function coverTheme(seed: string): CoverTheme {
+  return COVER_THEMES[hashSeed(seed) % COVER_THEMES.length];
+}
+
+export function gradientFor(seed: string): string {
+  return coverTheme(seed).bg;
 }
 
 export function Cover({
@@ -207,25 +228,49 @@ export function Cover({
   onPlay?: () => void;
 }) {
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const theme = coverTheme(label || 'xlmusic');
+  const big =
+    (size ?? 0) >= 96 ||
+    className.includes('np__cover') ||
+    className.includes('tile__cover') ||
+    className.includes('hero__cover');
   const style: CSSProperties = {
     width: size,
     height: size,
     borderRadius: radius,
-    background: gradientFor(label),
-    ['--cover-letter' as any]: `${Math.max(13, Math.round((size ?? 120) / 4.6))}px`,
+    background: theme.bg,
+    ['--cover-glow' as any]: theme.glow,
+    ['--cover-ink' as any]: theme.ink,
+    ['--cover-letter' as any]: `${Math.max(13, Math.round((size ?? 120) / 4.2))}px`,
   };
   const marks = initials(label);
+  const showArtwork = Boolean(url) && !failed;
   return (
-    <div className={`cover ${className}`} style={style}>
-      {url && !failed ? (
-        <img src={url} alt="" loading="lazy" onError={() => setFailed(true)} />
-      ) : marks ? (
-        <div className="cover__fallback">{marks}</div>
-      ) : (
-        <div className="cover__fallback cover__fallback--icon">
-          <Icon name="music" size={Math.max(14, Math.round((size ?? 120) / 3.4))} strokeWidth={1.5} />
-        </div>
-      )}
+    <div className={`cover ${big ? 'cover--lg' : ''} ${className}`} style={style}>
+      <span className="cover__art" aria-hidden>
+        <span className="cover__glow" />
+        <span className="cover__grooves" />
+        <span className="cover__grain" />
+        {showArtwork ? null : marks ? (
+          <span className="cover__mark">{marks}</span>
+        ) : (
+          <span className="cover__mark cover__mark--icon">
+            <Icon name="music" size={Math.max(14, Math.round((size ?? 120) / 3.4))} strokeWidth={1.4} />
+          </span>
+        )}
+      </span>
+      {showArtwork ? (
+        <img
+          className={`cover__img ${loaded ? 'cover__img--in' : ''}`}
+          src={url}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onLoad={() => setLoaded(true)}
+          onError={() => setFailed(true)}
+        />
+      ) : null}
       {showPlay ? (
         <button
           className="cover__play"
