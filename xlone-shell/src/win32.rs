@@ -1033,7 +1033,7 @@ mod tests {
         }
     }
 
-    unsafe fn load_link(source: &Path) -> (ComPtr, ComPtr) {
+    unsafe fn load_link(shortcut: &Path) -> (ComPtr, ComPtr) {
         let mut raw_link: *mut c_void = ptr::null_mut();
         let hr = CoCreateInstance(
             &CLSID_ShellLink,
@@ -1048,12 +1048,12 @@ mod tests {
         let hr = query_interface(link.as_ptr(), &IID_IPersistFile, &mut raw_persist);
         assert!(succeeded(hr) && !raw_persist.is_null());
         let persist = ComPtr::from_raw(raw_persist);
-        let source_wide = wide_from_path(source);
+        let shortcut_wide = wide_from_path(shortcut);
         let hr = com_call!(
             persist.as_ptr(),
             5,
             unsafe extern "system" fn(*mut c_void, PCWSTR, u32) -> HRESULT,
-            source_wide.as_ptr(),
+            shortcut_wide.as_ptr(),
             0
         );
         assert!(succeeded(hr), "loading shortcut failed: {hr:08X}");
@@ -1071,7 +1071,7 @@ mod tests {
     fn native_shortcut_loads() {
         let fixture = Fixture::new();
         unsafe {
-            let (_link, _persist) = load_link(&fixture.source);
+            let (_link, _persist) = load_link(&fixture.destination);
         }
     }
 
@@ -1079,7 +1079,7 @@ mod tests {
     fn native_shortcut_target_round_trip() {
         let fixture = Fixture::new();
         unsafe {
-            let (link, _persist) = load_link(&fixture.source);
+            let (link, _persist) = load_link(&fixture.destination);
             let mut buffer = vec![0u16; 32_768];
             let hr = com_call!(
                 link.as_ptr(),
