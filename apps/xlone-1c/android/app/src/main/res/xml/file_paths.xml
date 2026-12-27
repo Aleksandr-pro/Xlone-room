@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Пути для FileProvider: сюда DownloadManager складывает скачанное обновление -->
+<paths>
+    <external-files-path name="app_downloads" path="Download/" />
+</paths>

@@ -5,9 +5,9 @@ import type { AppState, FieldDef, FieldType, Item, MovementType, SortKey } from 
 import { emptyFieldValue } from '../core/types';
 import {
   addCategory, addField, addItem, applyDemoData, applyMovement, blankItemDraft,
-  categoryById, computeStats, createEmptyState, defaultFilter, deleteCategory, deleteField,
+  categoryById, computeStats, createEmptyState, defaultFilter, defaultSettings, deleteCategory, deleteField,
   deleteItem, distinctBrands, duplicateItem, exportBackupJson, exportCsv,
-  filterItems, importBackupJson, importCsv, itemById, loadState, saveState, undoLastMovement,
+  filterItems, genBarcode, importBackupJson, importCsv, itemById, loadState, saveState, undoLastMovement,
   updateCategory, updateField, updateItem, validateItem,
 } from '../core/store';
 import type { ItemDraft, ItemFilter } from '../core/store';
@@ -16,9 +16,10 @@ import {
   markupPct, packBreakdown, packLabel, parseDiameter, sellFromMarkup, stockStatus,
 } from '../core/calc';
 import { FIELD_LIBRARY, FIELD_TYPE_LABELS, fieldsForItem, makeFieldDef } from '../core/fields';
-import { saveFileToDevice, stampNow, toastNative } from '../core/fileBridge';
+import { appVersionNative, downloadUpdate, saveFileToDevice, stampNow, toastNative } from '../core/fileBridge';
 import { CATEGORY_ICON_KEYS, categoryIcon, icon, normalizeCategoryIcon } from './icons';
 import { renderCatalog, unmountCatalog } from './catalog';
+import { checkForUpdates, type UpdateInfo } from '../core/updates';
 import { CURRENCIES, UNIT_PRESETS } from '../core/types';
 
 
@@ -33,16 +34,21 @@ type ModalState =
   | { kind: 'fieldEdit'; fieldId?: string }
   | { kind: 'categoryEdit'; categoryId?: string }
   | { kind: 'filter' }
+  | { kind: 'update' }
   | null;
 
 const RELEASES_URL = 'https://github.com/Aleksandr-pro/Xlone-room/releases/download/xlone1c-v1.0.5/XLONE-1C.apk';
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.0.5';
 const CATEGORY_COLORS = ['#0B5FFF', '#16C784', '#FFB020', '#8B5CF6', '#EC4899', '#64748B', '#EF4444', '#06B6D4'];
 
 let state: AppState;
 let view: View = 'home';
 let filter: ItemFilter;
 let listMode: ListMode = 'cards';
+let pendingUpdate: UpdateInfo | null = null;
+let updateStatus: 'idle' | 'checking' | 'latest' | 'available' | 'error' = 'idle';
+let updateCheckedAt = 0;
+let updateError = '';
 let modal: ModalState = null;
 let confirmCb: (() => void) | null = null;
 let promptCb: ((v: string) => void) | null = null;
@@ -110,10 +116,29 @@ export function mountApp(root: HTMLElement): void {
   state = loaded ?? createEmptyState(true);
   if (!loaded) persist();
   filter = defaultFilter(state.settings.defaultSort);
+  listMode = state.settings.catalogView;
   root.addEventListener('click', onClick);
   root.addEventListener('input', onInput);
   root.addEventListener('change', onChange);
   render();
+  try {
+    window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
+      if (state.settings.theme === 'system') render();
+    });
+  } catch { /* noop */ }
+  if (state.settings.autoCheckUpdates) void refreshUpdateCheck(false);
+}
+
+function resolveTheme(): 'dark' | 'light' {
+  const t = state.settings.theme;
+  if (t === 'system') {
+    try {
+      return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    } catch {
+      return 'dark';
+    }
+  }
+  return t;
 }
 
 function render(preserveFocusId?: string): void {
@@ -121,7 +146,7 @@ function render(preserveFocusId?: string): void {
   const s = state.settings;
   const inEditor = view === 'editor';
   rootEl.innerHTML = `
-    <div class="phone ${s.density === 'compact' ? 'density-compact' : ''}" data-theme="${s.theme}">
+    <div class="phone ${s.density === 'compact' ? 'density-compact' : ''}" data-theme="${resolveTheme()}">
       ${inEditor ? '' : topbarHtml()}
       <div class="main" id="main-scroll" ${inEditor ? 'style="padding:0;overflow:hidden;display:flex;flex-direction:column"' : ''}>${view === 'home' ? homeHtml() : view === 'items' ? itemsHtml() : view === 'movements' ? movementsHtml() : view === 'settings' ? settingsHtml() : editorHtml()}</div>
       ${inEditor ? '' : bottomNavHtml()}
@@ -154,6 +179,7 @@ function topbarHtml(): string {
 }
 
 function bottomNavHtml(): string {
+  const s = state.settings;
   const stats = computeStats(state);
   const alerts = stats.lowCount + stats.outCount;
   const nav = (v: View, ic: string, label: string, badge = 0) => `
@@ -166,8 +192,8 @@ function bottomNavHtml(): string {
     ${nav('home', 'home', 'Главная')}
     ${nav('items', 'package', 'Товары')}
     <div class="nav-fab"><button class="fab" data-action="add-item" title="Добавить товар">${icon('plus', 28)}</button></div>
-    ${nav('movements', 'arrow-left-right', 'Движения', alerts)}
-    ${nav('settings', 'settings', 'Настройки')}
+    ${s.movementsTab ? nav('movements', 'arrow-left-right', 'Движения', alerts) : ''}
+    ${nav('settings', 'settings', 'Настройки', pendingUpdate ? 1 : 0)}
   </nav>`;
 }
 
@@ -183,6 +209,7 @@ function homeHtml(): string {
   <div class="view-enter">
     <h2 class="screen-title">Привет!</h2>
     <p class="screen-sub">${esc(state.settings.orgName)} • ${new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+    ${pendingUpdate ? `<button class="update-banner" data-action="open-update">${icon('package-check', 20)}<span><b>Вышло обновление ${esc(pendingUpdate.tag.replace('xlone1c-v', 'v'))}</b><small>Нажмите, чтобы посмотреть и установить. Данные не пострадают.</small></span>${icon('chevron-right', 18)}</button>` : ''}
 
     <div class="stats-grid">
       <div class="stat-card"><div class="k">Позиций</div><div class="v">${stats.skuCount}</div><div class="hint">избранных: ${stats.favCount}</div></div>
@@ -264,9 +291,14 @@ function syncCatalog(): void {
     initialQuery: filter.query,
     resetKey: catalogResetKey,
     listMode,
-    theme: state.settings.theme,
+    theme: resolveTheme(),
     currency: state.settings.currency,
     hidePrices: state.settings.hidePrices,
+    showStock: state.settings.showStock,
+    barcodeScanner: state.settings.barcodeScanner,
+    packsEnabled: state.settings.packsEnabled,
+    photosEnabled: state.settings.photosEnabled,
+    favoritesEnabled: state.settings.favoritesEnabled,
     onOpenItem: (id) => openEditor(id),
     onToggleFav: (id) => {
       const it = itemById(state, id);
@@ -438,12 +470,12 @@ function editorHtml(): string {
       <label class="flabel" for="f-barcode">Штрихкод</label>
       <div style="display:flex;gap:8px">
         <input id="f-barcode" type="text" inputmode="numeric" placeholder="460..." value="${esc(d.barcode)}" style="flex:1" />
-        <button class="btn" data-action="open-scanner-barcode" style="min-height:48px" aria-label="Сканировать штрихкод">${icon('scan-barcode', 22)}</button>
+        ${state.settings.barcodeScanner ? `<button class="btn" data-action="open-scanner-barcode" style="min-height:48px" aria-label="Сканировать штрихкод">${icon('scan-barcode', 22)}</button>` : ''}
       </div>
       <label class="flabel" for="f-category">Категория</label>
       <div style="display:flex;gap:8px">
         <select id="f-category" style="flex:1">
-          ${state.categories.map((c) => `<option value="${c.id}" ${c.id === d.categoryId ? 'selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('')}
+          ${state.categories.map((c) => `<option value="${c.id}" ${c.id === d.categoryId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
         </select>
         <button class="btn" data-action="add-category-quick" style="min-height:48px" aria-label="Новая категория">${icon('plus', 20)}</button>
       </div>
@@ -469,7 +501,7 @@ function editorHtml(): string {
         <div><label class="flabel" for="f-qty">Остаток (${esc(d.unit || 'шт')}) *</label><input id="f-qty" type="number" inputmode="decimal" step="any" min="0" value="${d.qty}" placeholder="0" /></div>
         <div><label class="flabel" for="f-minqty">Мин. остаток (сигнал «заканчивается»)</label><input id="f-minqty" type="number" inputmode="decimal" step="any" min="0" value="${d.minQty || ''}" placeholder="0" /></div>
       </div>
-      <label class="flabel" for="f-perpack">Штук в упаковке / коробке</label>
+      ${state.settings.packsEnabled ? `<label class="flabel" for="f-perpack">Штук в упаковке / коробке</label>
       <input id="f-perpack" type="number" inputmode="decimal" step="any" min="0" value="${d.perPack || ''}" placeholder="Например, 25 — если товар в коробках по 25 шт" />
       <div class="card" style="margin:12px 0 0;padding:12px;background:var(--card-2)">
         <div style="font-weight:800;margin-bottom:6px">${icon('calculator', 18)} Калькулятор упаковок</div>
@@ -480,14 +512,14 @@ function editorHtml(): string {
         </div>
         <button class="btn" data-action="pack-apply" style="width:100%;margin-top:10px;min-height:44px">Подставить итого в остаток</button>
         <div class="hint-text">Сколько штук в коробке задано выше — калькулятор использует его сам.</div>
-      </div>
+      </div>` : ''}
     </div>
 
     <div class="form-section" id="dyn-fields-section">
       <h3>Характеристики товара</h3>
       <p class="desc">Состав полей зависит от категории. Добавить диаметр, резьбу, материал, давление PN или своё поле можно в «Настройки → Поля товара».</p>
       <div id="dyn-fields">${applicable.length ? applicable.map((f) => dynFieldHtml(f, d)).join('') : '<div class="hint-text">Для этой категории пока нет дополнительных полей. Глобальные поля добавляются в настройках.</div>'}</div>
-      <div class="photo-box">
+      ${state.settings.photosEnabled ? `<div class="photo-box">
         <div class="thumb">${d.photo ? `<img src="${d.photo}" alt="" />` : icon('camera', 34)}</div>
         <div style="flex:1">
           <div style="font-weight:700" class="t">Фото товара</div>
@@ -498,12 +530,12 @@ function editorHtml(): string {
           </div>
         </div>
       </div>
-      <input type="file" id="photo-file" class="hidden-input" accept="image/*" capture="environment" />
+      <input type="file" id="photo-file" class="hidden-input" accept="image/*" capture="environment" />` : ''}
       <label class="flabel" for="f-supplier">Поставщик</label>
       <input id="f-supplier" type="text" placeholder="От кого пришёл товар" value="${esc(d.supplier)}" />
       <label class="flabel" for="f-note">Заметка</label>
       <textarea id="f-note" rows="3" placeholder="Комплектация, особенности, где лежит документ...">${esc(d.note)}</textarea>
-      ${switchRow('favorite', d.favorite, 'Избранное', 'Быстрый доступ через фильтр «Избранное»')}
+      ${state.settings.favoritesEnabled ? switchRow('favorite', d.favorite, 'Избранное', 'Быстрый доступ через фильтр «Избранное»') : ''}
       ${switchRow('archived', d.archived, 'В архив', 'Скрыть товар из основного списка')}
     </div>
 
@@ -593,6 +625,7 @@ function saveEditor(): void {
     updateItem(state, itemId, d);
     showToast('Карточка сохранена');
   } else {
+    if (state.settings.autoBarcode && !d.barcode.trim()) d.barcode = genBarcode();
     const item = addItem(state, d);
     if (d.qty > 0) applyMovement(state, item.id, { type: 'in', qty: d.qty, reason: 'Начальный остаток' });
     showToast(`Товар «${item.name}» добавлен`);
@@ -629,6 +662,8 @@ function settingsHtml(): string {
       ${switchHtml('set-toggle-hideprices', s.hidePrices, 'Скрывать цены', 'Вместо сумм — «•••». Удобно показывать экран покупателю.')}
       ${switchHtml('set-toggle-confirm', s.confirmDelete, 'Подтверждать удаление', 'Спрашивать перед удалением товара, поля или категории.')}
       ${switchHtml('set-toggle-archived', s.showArchived, 'Показывать архивные товары', 'В списке товаров появятся товары из архива.')}
+      ${switchHtml('set-toggle-autobarcode', s.autoBarcode, 'Штрихкод автоматически', 'Для новых товаров без штрихкода приложение само придумает номер из 13 цифр.')}
+      ${switchHtml('set-toggle-negstock', s.allowNegativeStock, 'Разрешать остаток в минус', 'Списание больше фактического остатка уводит количество ниже нуля вместо блокировки с ошибкой.')}
     </div>
 
     <div class="divider-label">Внешний вид</div>
@@ -637,6 +672,7 @@ function settingsHtml(): string {
         <select data-action-change="theme" style="width:auto">
           <option value="dark" ${s.theme === 'dark' ? 'selected' : ''}>Тёмная</option>
           <option value="light" ${s.theme === 'light' ? 'selected' : ''}>Светлая</option>
+          <option value="system" ${s.theme === 'system' ? 'selected' : ''}>Как на телефоне</option>
         </select></div>
       <div class="set-row"><div class="lbl"><div class="t">Плотность списка</div><div class="d">Компактная — больше товаров на экране</div></div>
         <select data-action-change="density" style="width:auto">
@@ -645,6 +681,22 @@ function settingsHtml(): string {
         </select></div>
       <div class="set-row"><div class="lbl"><div class="t">Сортировка по умолчанию</div></div>
         <select data-action-change="default-sort" style="width:auto">${sortOptionsHtml(s.defaultSort)}</select></div>
+      <div class="set-row"><div class="lbl"><div class="t">Вид каталога «Товары»</div><div class="d">Что открывать по умолчанию при входе в товары</div></div>
+        <select data-action-change="catalog-view" style="width:auto">
+          <option value="cards" ${s.catalogView === 'cards' ? 'selected' : ''}>Карточки</option>
+          <option value="rows" ${s.catalogView === 'rows' ? 'selected' : ''}>Список</option>
+        </select></div>
+    </div>
+
+    <div class="divider-label">Функции и модули</div>
+    <div class="card">
+      <p class="hint-text" style="margin-top:0">Выключайте то, чем не пользуетесь: интерфейс станет чище. Данные при этом не удаляются — вернёте переключатель, и всё появится обратно.</p>
+      ${switchHtml('set-toggle-showstock', s.showStock, 'Показывать остаток в каталоге', 'Количество на складе (и упаковка) на карточках и строках товаров.')}
+      ${switchHtml('set-toggle-barcode', s.barcodeScanner, 'Сканер штрихкодов', 'Кнопка камеры в поиске товаров и в карточке товара. Штрихкод можно по-прежнему вводить руками.')}
+      ${switchHtml('set-toggle-packs', s.packsEnabled, 'Упаковки и коробки', '«Штук в упаковке», кнопки «+1 коробка» при приходе/расходе и калькулятор упаковок.')}
+      ${switchHtml('set-toggle-photos', s.photosEnabled, 'Фото товаров', 'Блок фото в карточке товара и миниатюры в каталоге. Сами фотографии при этом не удаляются.')}
+      ${switchHtml('set-toggle-fav', s.favoritesEnabled, 'Избранное', 'Звёздочки у товаров и быстрый фильтр «Избранное» в каталоге.')}
+      ${switchHtml('set-toggle-movtab', s.movementsTab, 'Вкладка «Движения»', 'Журнал приходов и расходов внизу экрана. История пишется всегда — вкладку можно просто спрятать.')}
     </div>
 
     <div class="divider-label">Поля товара — настройка под любые товары</div>
@@ -699,8 +751,21 @@ function settingsHtml(): string {
       <div class="hint-text">CSV открывается в Excel/1С (разделитель «;», кириллица поддерживается). Бэкап JSON возвращает всё как было: товары, поля, историю.</div>
       <div class="btnrow" style="margin-top:12px">
         <button class="btn" data-action="load-demo">${icon('flask-conical', 18)} Демо-товары</button>
+        <button class="btn" data-action="reset-settings">${icon('settings', 18)} Сброс настроек</button>
         <button class="btn danger" data-action="clear-all">${icon('trash', 18)} Очистить всё</button>
       </div>
+    </div>
+
+    <div class="divider-label">Обновления приложения</div>
+    <div class="card">
+      <div class="set-row"><div class="lbl"><div class="t">Установленная версия</div><div class="d">${esc(updateVersionLabel())}</div></div></div>
+      ${switchHtml('set-toggle-autocheck', s.autoCheckUpdates, 'Проверять обновления при входе', 'Приложение само спросит GitHub, не вышел ли новый Xlone 1C. Нужен интернет; без сети просто пропустит.')}
+      <div class="update-status">${updateStatusHtml()}</div>
+      <div class="btnrow" style="margin-top:10px">
+        <button class="btn" data-action="check-updates" ${updateStatus === 'checking' ? 'disabled' : ''}>${icon('refresh-cw', 17)} ${updateStatus === 'checking' ? 'Проверяем…' : 'Проверить обновления'}</button>
+        ${pendingUpdate ? `<button class="btn primary" data-action="open-update">${icon('download', 17)} Обновить до ${esc(pendingUpdate.tag.replace('xlone1c-v', 'v'))}</button>` : ''}
+      </div>
+      <div class="hint-text" style="margin-top:10px">${icon('shield-check', 14)} Обновление ставится поверх текущего APK той же подписью: товары, настройки и история движений сохраняются автоматически. Перед обновлением можно одним нажатием сохранить резервную копию JSON.</div>
     </div>
 
     <div class="divider-label">О приложении</div>
@@ -736,6 +801,20 @@ function modalHtml(): string {
       <div class="actions"><button class="btn" data-action="modal-close">Отмена</button>
       <button class="btn primary" data-action="prompt-ok">Готово</button></div></div></div>`;
   }
+  if (m.kind === 'update') {
+    if (!pendingUpdate) return '';
+    const notes = pendingUpdate.body.replace(/[#>*`]/g, '').trim().slice(0, 700);
+    return `<div class="overlay"><div class="sheet"><div class="grab"></div>
+      <h3 class="sheet-title">${icon('package-check', 20)} Обновление ${esc(pendingUpdate.tag.replace('xlone1c-v', 'v'))}</h3>
+      <div class="sheet-sub">${esc(pendingUpdate.name)}</div>
+      ${notes ? `<div class="update-notes">${esc(notes)}</div>` : ''}
+      <div class="hint-text">${icon('shield-check', 14)} Все данные (товары, настройки, история) сохранятся: новый APK ставится поверх с той же подписью. На всякий случай можно сначала скачать резервную копию JSON.</div>
+      <div class="actions" style="flex-direction:column;align-items:stretch">
+        <button class="btn primary" data-action="update-with-backup">${icon('database', 17)} Бэкап — и обновить</button>
+        <button class="btn" data-action="update-direct">${icon('download', 17)} Обновить без бэкапа</button>
+        <button class="btn" data-action="modal-close">Позже</button>
+      </div></div></div>`;
+  }
   if (m.kind === 'movement') {
     const item = itemById(state, m.itemId);
     if (!item) return '';
@@ -749,14 +828,14 @@ function modalHtml(): string {
     const isAdjust = m.type === 'adjust';
     return `<div class="overlay"><div class="sheet"><div class="grab"></div>
       <h3 class="sheet-title">${titles[m.type]}</h3>
-      <div class="sheet-sub">${esc(item.name)} • сейчас на складе: <b>${fmtQty(item.qty)} ${esc(item.unit)}</b>${item.perPack > 0 ? ` • упаковка: ${fmtQty(item.perPack)} ${esc(item.unit)}/кор` : ''}</div>
+      <div class="sheet-sub">${esc(item.name)} • сейчас на складе: <b>${fmtQty(item.qty)} ${esc(item.unit)}</b>${state.settings.packsEnabled && item.perPack > 0 ? ` • упаковка: ${fmtQty(item.perPack)} ${esc(item.unit)}/кор` : ''}</div>
       <label class="flabel" for="mov-qty">${isAdjust ? 'Новый остаток' : 'Количество'} (${esc(item.unit)})</label>
       <div class="qty-stepper">
         <button data-action="mov-step" data-delta="-1">−</button>
         <input id="mov-qty" type="number" inputmode="decimal" step="any" min="0" value="${isAdjust ? item.qty : 1}" />
         <button data-action="mov-step" data-delta="1">+</button>
       </div>
-      ${item.perPack > 0 ? `<div class="select-chips">
+      ${state.settings.packsEnabled && item.perPack > 0 ? `<div class="select-chips">
         <button data-action="mov-pack" data-mult="1">+1 кор. (${fmtQty(item.perPack)})</button>
         <button data-action="mov-pack" data-mult="2">+2 кор.</button>
         <button data-action="mov-pack" data-mult="5">+5 кор.</button>
@@ -927,6 +1006,52 @@ function doExportCsv(): void {
   saveFileToDevice(`xlone1c-export-${stampNow()}.csv`, csv, 'text/csv;charset=utf-8');
   showToast('CSV сохранён в загрузки (Downloads/Xlone1C на телефоне)');
 }
+function updateVersionLabel(): string {
+  const nv = appVersionNative();
+  return nv ? `v${nv}` : `v${APP_VERSION}`;
+}
+
+function updateStatusHtml(): string {
+  if (updateStatus === 'checking') return 'Проверяем свежие релизы на GitHub…';
+  if (updateStatus === 'available' && pendingUpdate) {
+    return `Доступна версия ${esc(pendingUpdate.tag.replace('xlone1c-v', 'v'))} — обновиться можно прямо сейчас, кнопка рядом.`;
+  }
+  if (updateStatus === 'latest') {
+    const when = updateCheckedAt ? new Date(updateCheckedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '';
+    return `Установлена последняя версия.${when ? ` Проверено сегодня в ${when}.` : ''}`;
+  }
+  if (updateStatus === 'error') return `Не удалось проверить: ${esc(updateError)}. Нужен интернет — попробуйте ещё раз.`;
+  return 'В этом запуске обновления ещё не проверялись.';
+}
+
+async function refreshUpdateCheck(manual: boolean): Promise<void> {
+  if (updateStatus === 'checking') return;
+  updateStatus = 'checking';
+  updateError = '';
+  if (view === 'settings') render();
+  try {
+    const info = await checkForUpdates();
+    pendingUpdate = info;
+    updateStatus = info ? 'available' : 'latest';
+    updateCheckedAt = Date.now();
+    if (manual) showToast(info ? `Доступно обновление ${info.tag.replace('xlone1c-v', 'v')}` : 'Установлена последняя версия');
+  } catch (e) {
+    updateStatus = 'error';
+    updateError = e instanceof Error ? e.message : 'ошибка сети';
+    if (manual) showToast(`Не удалось проверить обновления: ${updateError}`);
+  }
+  if (view !== 'editor') render();
+}
+
+function startUpdateInstall(withBackup: boolean): void {
+  if (!pendingUpdate) return;
+  if (withBackup) doBackup();
+  const ok = downloadUpdate(pendingUpdate.apkUrl);
+  if (ok) showToast('Обновление загружается… Android предложит установку после скачивания. Данные сохранятся.');
+  else showToast('Открыл страницу загрузки — скачайте APK и установите поверх: данные сохранятся.');
+  render();
+}
+
 function doBackup(): void {
   saveFileToDevice(`xlone1c-backup-${stampNow()}.json`, exportBackupJson(state), 'application/json');
   showToast('Бэкап сохранён. Импорт — в Настройки → Данные.');
@@ -1081,6 +1206,10 @@ function onClick(ev: MouseEvent): void {
       const qty = Number(input?.value ?? 0);
       if (!(qty > 0) && type !== 'adjust') { showToast('Укажите количество больше нуля'); break; }
       const item = itemById(state, id);
+      if (item && !state.settings.allowNegativeStock && (type === 'out' || type === 'writeoff') && qty > item.qty) {
+        showToast(`Нельзя списать больше, чем на складе: ${fmtQty(item.qty)} ${item.unit}. Включите «Разрешать остаток в минус» в настройках, если так задумано.`);
+        break;
+      }
       const mv = applyMovement(state, id, {
         type, qty,
         reason: rootEl?.querySelector<HTMLInputElement>('#mov-reason')?.value ?? '',
@@ -1251,6 +1380,48 @@ function onClick(ev: MouseEvent): void {
       state.settings.confirmDelete = btn.dataset.on !== 'true'; persist(); render(); break;
     case 'set-toggle-archived':
       state.settings.showArchived = btn.dataset.on !== 'true'; persist(); render(); break;
+    case 'set-toggle-showstock':
+      state.settings.showStock = btn.dataset.on !== 'true'; persist(); render(); break;
+    case 'set-toggle-barcode':
+      state.settings.barcodeScanner = btn.dataset.on !== 'true'; persist(); render(); break;
+    case 'set-toggle-packs':
+      state.settings.packsEnabled = btn.dataset.on !== 'true'; persist(); render(); break;
+    case 'set-toggle-photos':
+      state.settings.photosEnabled = btn.dataset.on !== 'true'; persist(); render(); break;
+    case 'set-toggle-fav':
+      state.settings.favoritesEnabled = btn.dataset.on !== 'true';
+      if (!state.settings.favoritesEnabled && filter.categoryId === 'fav') filter.categoryId = '';
+      persist(); render(); break;
+    case 'set-toggle-movtab':
+      state.settings.movementsTab = btn.dataset.on !== 'true';
+      if (!state.settings.movementsTab && view === 'movements') view = 'home';
+      persist(); render(); break;
+    case 'set-toggle-autobarcode':
+      state.settings.autoBarcode = btn.dataset.on !== 'true'; persist(); render(); break;
+    case 'set-toggle-negstock':
+      state.settings.allowNegativeStock = btn.dataset.on !== 'true'; persist(); render(); break;
+    case 'set-toggle-autocheck':
+      state.settings.autoCheckUpdates = btn.dataset.on !== 'true'; persist(); render();
+      if (state.settings.autoCheckUpdates) void refreshUpdateCheck(true);
+      break;
+    case 'check-updates':
+      void refreshUpdateCheck(true); break;
+    case 'open-update':
+      modal = { kind: 'update' }; render(); break;
+    case 'update-direct':
+      modal = null; startUpdateInstall(false); break;
+    case 'update-with-backup':
+      modal = null; startUpdateInstall(true); break;
+    case 'reset-settings': {
+      openConfirm('Сбросить настройки?', 'Все переключатели, тема и сортировка вернутся к стандартным. Товары, поля, категории и история не тронуты.', 'Сбросить', () => {
+        const org = state.settings.orgName;
+        state.settings = { ...defaultSettings(), orgName: org };
+        listMode = state.settings.catalogView;
+        if (!state.settings.movementsTab && view === 'movements') view = 'home';
+        persist(); render(); showToast('Настройки сброшены');
+      });
+      break;
+    }
     case 'toggle-library':
       showFieldLibrary = !showFieldLibrary; render(); break;
     case 'field-add':
@@ -1485,8 +1656,9 @@ function onChange(ev: Event): void {
   }
   const actionChange = sel.dataset.actionChange;
   if (actionChange === 'currency') { state.settings.currency = sel.value; persist(); render(); showToast('Валюта изменена'); }
-  else if (actionChange === 'theme') { state.settings.theme = sel.value as 'dark' | 'light'; persist(); render(); }
+  else if (actionChange === 'theme') { state.settings.theme = sel.value as 'dark' | 'light' | 'system'; persist(); render(); }
   else if (actionChange === 'density') { state.settings.density = sel.value as 'comfort' | 'compact'; persist(); render(); }
+  else if (actionChange === 'catalog-view') { state.settings.catalogView = sel.value as 'cards' | 'rows'; listMode = state.settings.catalogView; persist(); showToast('Вид каталога по умолчанию сохранён'); }
   else if (actionChange === 'default-sort') { state.settings.defaultSort = sel.value as SortKey; persist(); showToast('Сортировка по умолчанию сохранена'); }
 
   if (t.id === 'import-file' && t instanceof HTMLInputElement && t.files?.[0]) {

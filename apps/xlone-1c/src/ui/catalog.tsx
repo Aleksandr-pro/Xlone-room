@@ -97,6 +97,12 @@ export interface CatalogProps {
   theme: 'dark' | 'light';
   currency: string;
   hidePrices: boolean;
+  // Модули из настроек: что показывать в каталоге
+  showStock: boolean;
+  barcodeScanner: boolean;
+  packsEnabled: boolean;
+  photosEnabled: boolean;
+  favoritesEnabled: boolean;
   onOpenItem: (id: string) => void;
   onToggleFav: (id: string) => void;
   onMovement: (id: string, type: 'in' | 'out') => void;
@@ -169,11 +175,11 @@ function Catalog(props: CatalogProps) {
 
   const chipItems = [
     { value: '', label: `Все · ${props.totalActive}` },
-    {
+    ...(props.favoritesEnabled ? [{
       value: 'fav',
       label: `Избранное · ${props.favCount}`,
       icon: <Star size={14} />,
-    },
+    }] : []),
     ...props.categories.map((c) => ({
       value: c.id,
       label: `${c.name} · ${props.categoryCounts[c.id] ?? 0}`,
@@ -183,7 +189,7 @@ function Catalog(props: CatalogProps) {
 
   const renderThumb = (item: Item, size = 24) => {
     const cat = catById(item.categoryId);
-    if (item.photo) return <img src={item.photo} alt="" />;
+    if (props.photosEnabled && item.photo) return <img src={item.photo} alt="" />;
     return <CategoryGlyph iconKey={cat?.icon ?? 'package'} color={cat?.color ?? '#94a3b8'} size={size} />;
   };
 
@@ -193,12 +199,12 @@ function Catalog(props: CatalogProps) {
     const margin = marginPct(item.priceBuy, item.priceSell);
     const chips = fieldChips(item, props.fields);
     const sub = [item.sku ? `Арт. ${item.sku}` : '', item.brand, item.barcode].filter(Boolean).join(' · ');
-    const pl = packLabel(item);
+    const pl = props.packsEnabled ? packLabel(item) : '';
     return (
       <Card key={item.id} variant="card" width="full" className={`product-card ${st.level}`}>
         <div className="pc-main">
           <button type="button" className="pc-thumb" aria-label={item.name}
-            style={{ backgroundColor: item.photo ? undefined : hexToRgba(cat?.color ?? '#334155', 0.14) }}
+            style={{ backgroundColor: props.photosEnabled && item.photo ? undefined : hexToRgba(cat?.color ?? '#334155', 0.14) }}
             onClick={() => props.onOpenItem(item.id)}>
             {renderThumb(item)}
           </button>
@@ -213,10 +219,12 @@ function Catalog(props: CatalogProps) {
               )}
             </div>
           </div>
-          <button type="button" className={`star-btn ${item.favorite ? 'on' : ''}`}
-            aria-label="В избранное" onClick={() => props.onToggleFav(item.id)}>
-            <Star size={20} fill={item.favorite ? 'currentColor' : 'none'} />
-          </button>
+          {props.favoritesEnabled && (
+            <button type="button" className={`star-btn ${item.favorite ? 'on' : ''}`}
+              aria-label="В избранное" onClick={() => props.onToggleFav(item.id)}>
+              <Star size={20} fill={item.favorite ? 'currentColor' : 'none'} />
+            </button>
+          )}
         </div>
 
         {chips.length > 0 && (
@@ -241,10 +249,12 @@ function Catalog(props: CatalogProps) {
               <div className="sell unset">цена не задана</div>
             )}
           </div>
-          <div className="pc-stock">
-            <div className="qty">{fmtQty(item.qty)} <span className="unit">{item.unit}</span></div>
-            {!!pl && <div className="pack">{pl}</div>}
-          </div>
+          {props.showStock && (
+            <div className="pc-stock">
+              <div className="qty">{fmtQty(item.qty)} <span className="unit">{item.unit}</span></div>
+              {!!pl && <div className="pack">{pl}</div>}
+            </div>
+          )}
         </div>
 
         <div className="pc-actions">
@@ -272,7 +282,7 @@ function Catalog(props: CatalogProps) {
     return (
       <Card key={item.id} variant="card" width="full" className={`product-row-card ${st.level} ${st.level === 'out' ? 'out' : ''}`}
         onClick={() => props.onOpenItem(item.id)}>
-        <div className="pc-thumb" style={{ backgroundColor: item.photo ? undefined : hexToRgba(cat?.color ?? '#334155', 0.14) }}>
+        <div className="pc-thumb" style={{ backgroundColor: props.photosEnabled && item.photo ? undefined : hexToRgba(cat?.color ?? '#334155', 0.14) }}>
           {renderThumb(item, 20)}
         </div>
         <div className="grow">
@@ -281,7 +291,7 @@ function Catalog(props: CatalogProps) {
         </div>
         <div className="right">
           <div className="p">{item.priceSell > 0 ? money(item.priceSell) : '—'}</div>
-          <div className="q">{fmtQty(item.qty)} {item.unit}</div>
+          {props.showStock && <div className="q">{fmtQty(item.qty)} {item.unit}</div>}
         </div>
       </Card>
     );
@@ -311,9 +321,11 @@ function Catalog(props: CatalogProps) {
           <Input size="large" type="search" placeholder="Название, артикул, штрихкод, бренд..."
             value={q} autoComplete="off"
             onChange={(e) => handleQuery(e.target.value)} />
-          <IconButton variant="tertiary" size="medium" className="scan-btn"
-            icon={<ScanBarcode size={21} />} aria-label="Сканировать штрихкод"
-            onClick={props.onScanSearch} />
+          {props.barcodeScanner && (
+            <IconButton variant="tertiary" size="medium" className="scan-btn"
+              icon={<ScanBarcode size={21} />} aria-label="Сканировать штрихкод"
+              onClick={props.onScanSearch} />
+          )}
         </div>
 
         <div className="catalog-chips">

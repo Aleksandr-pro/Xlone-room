@@ -281,3 +281,20 @@ fn duplicate_item_gets_fresh_id_and_sku() {
     assert!(copy.name.contains("копия"));
     assert_eq!(copy.barcode, "");
 }
+
+#[test]
+fn allow_negative_stock_setting() {
+    let (mut inv, item) = sample();
+    let id = item.id.clone();
+    // По умолчанию списание сверх остатка клампится в ноль.
+    inv.apply_movement(&id, MovementType::Out, 999.0, "Продажа", "", 4000)
+        .unwrap();
+    assert_eq!(inv.item_by_id(&id).unwrap().qty, 0.0);
+    // С настройкой — уходит в минус (41 - 999 = -958).
+    let (mut inv2, item2) = sample();
+    let id2 = item2.id.clone();
+    inv2.settings.allow_negative_stock = true;
+    inv2.apply_movement(&id2, MovementType::Out, 999.0, "Продажа", "", 5000)
+        .unwrap();
+    assert_eq!(inv2.item_by_id(&id2).unwrap().qty, -958.0);
+}

@@ -36,16 +36,20 @@ import MapPin from 'lucide/dist/esm/icons/map-pin.mjs';
 import Package from 'lucide/dist/esm/icons/package.mjs';
 import PackageMinus from 'lucide/dist/esm/icons/package-minus.mjs';
 import PackageOpen from 'lucide/dist/esm/icons/package-open.mjs';
+import PackageCheck from 'lucide/dist/esm/icons/package-check.mjs';
 import PackagePlus from 'lucide/dist/esm/icons/package-plus.mjs';
 import Pencil from 'lucide/dist/esm/icons/pencil.mjs';
 import Plus from 'lucide/dist/esm/icons/plus.mjs';
 import RotateCcw from 'lucide/dist/esm/icons/rotate-ccw.mjs';
+import RefreshCw from 'lucide/dist/esm/icons/refresh-cw.mjs';
 import Ruler from 'lucide/dist/esm/icons/ruler.mjs';
 import Save from 'lucide/dist/esm/icons/save.mjs';
 import ScanBarcode from 'lucide/dist/esm/icons/scan-barcode.mjs';
 import Search from 'lucide/dist/esm/icons/search.mjs';
 import Settings from 'lucide/dist/esm/icons/settings.mjs';
 import Share2 from 'lucide/dist/esm/icons/share-2.mjs';
+import ShieldCheck from 'lucide/dist/esm/icons/shield-check.mjs';
+import Smartphone from 'lucide/dist/esm/icons/smartphone.mjs';
 import ShowerHead from 'lucide/dist/esm/icons/shower-head.mjs';
 import SlidersHorizontal from 'lucide/dist/esm/icons/sliders-horizontal.mjs';
 import Spline from 'lucide/dist/esm/icons/spline.mjs';
@@ -92,11 +96,13 @@ const REGISTRY: Record<string, IconNode> = {
   list: List as IconNode,
   'map-pin': MapPin as IconNode,
   package: Package as IconNode,
+  'package-check': PackageCheck as IconNode,
   'package-minus': PackageMinus as IconNode,
   'package-open': PackageOpen as IconNode,
   'package-plus': PackagePlus as IconNode,
   pencil: Pencil as IconNode,
   plus: Plus as IconNode,
+  'refresh-cw': RefreshCw as IconNode,
   'rotate-ccw': RotateCcw as IconNode,
   ruler: Ruler as IconNode,
   save: Save as IconNode,
@@ -104,6 +110,8 @@ const REGISTRY: Record<string, IconNode> = {
   search: Search as IconNode,
   settings: Settings as IconNode,
   'share-2': Share2 as IconNode,
+  'shield-check': ShieldCheck as IconNode,
+  smartphone: Smartphone as IconNode,
   'shower-head': ShowerHead as IconNode,
   'sliders-horizontal': SlidersHorizontal as IconNode,
   spline: Spline as IconNode,

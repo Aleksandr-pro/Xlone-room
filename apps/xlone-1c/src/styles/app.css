@@ -365,3 +365,20 @@ h3 .lucide-icon, .sheet-title .lucide-icon, .screen-title .lucide-icon { vertica
 .status-dot.ok { background: var(--green); }
 #ce-icons button { min-width: 48px; display: inline-flex; align-items: center; justify-content: center; }
 .photo-box .thumb { color: var(--text-2); }
+
+/* --- Обновления приложения --- */
+.update-banner {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  margin: 0 0 14px; padding: 12px 14px; text-align: left;
+  border-radius: 14px; border: 1px solid var(--accent, #0b5fff);
+  background: var(--card-2, rgba(11,95,255,.12)); color: var(--text, inherit);
+  font: inherit; cursor: pointer;
+}
+.update-banner span { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.update-banner small { opacity: .75; font-size: 12px; }
+.update-status { font-size: 13px; color: var(--text-2, inherit); margin-top: 10px; }
+.update-notes {
+  white-space: pre-wrap; font-size: 13px; line-height: 1.45;
+  background: var(--card-2, rgba(127,127,127,.12)); border-radius: 12px;
+  padding: 10px 12px; margin: 10px 0; max-height: 180px; overflow-y: auto;
+}

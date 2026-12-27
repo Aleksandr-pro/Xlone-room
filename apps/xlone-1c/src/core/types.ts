@@ -88,11 +88,22 @@ export interface Settings {
   currency: string; // ₸ ₽ $ €
   defaultMarkupPct: number; // наценка по умолчанию, %
   hidePrices: boolean;
-  theme: 'dark' | 'light';
+  theme: 'dark' | 'light' | 'system';
   density: 'comfort' | 'compact';
   confirmDelete: boolean;
   defaultSort: SortKey;
   showArchived: boolean;
+  // --- Расширенные настройки интерфейса и модулей (можно отключать лишнее) ---
+  catalogView: 'cards' | 'rows'; // вид каталога по умолчанию
+  showStock: boolean; // показывать остаток в каталоге
+  barcodeScanner: boolean; // кнопки сканера штрихкодов
+  packsEnabled: boolean; // упаковки: «штук в коробке», кнопки +коробка, калькулятор
+  photosEnabled: boolean; // фото товаров
+  movementsTab: boolean; // вкладка «Движения» в навигации (журнал всё равно пишется)
+  favoritesEnabled: boolean; // избранное: звёздочки и фильтр
+  autoBarcode: boolean; // генерировать штрихкод при создании товара
+  allowNegativeStock: boolean; // разрешать остаток ниже нуля
+  autoCheckUpdates: boolean; // проверять обновления при входе
 }
 
 export type SortKey = 'name' | 'priceAsc' | 'priceDesc' | 'qtyAsc' | 'qtyDesc' | 'updated' | 'created';

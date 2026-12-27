@@ -59,14 +59,29 @@ jobs:
           KEYSTORE_PASS: xloneroom2026
           KEY_ALIAS: xlone1c
           KEY_PASS: xloneroom2026
+          XLONE1C_KEYSTORE_B64: ${{ secrets.XLONE1C_KEYSTORE_B64 }}
         run: |
-          keytool -genkeypair -v \
-            -keystore "$KEYSTORE_PATH" \
-            -storepass "$KEYSTORE_PASS" \
-            -alias "$KEY_ALIAS" \
-            -keypass "$KEY_PASS" \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Xlone 1C, O=Xlone-room, C=KZ"
+          # Постоянный ключ подписи обязателен: иначе каждое обновление будет
+          # с другой подписью, Android запретит установку поверх и данные потеряются.
+          # Приоритет: секрет репозитория -> файл android/signing/ -> эфемерный ключ.
+          if [ -n "${XLONE1C_KEYSTORE_B64:-}" ]; then
+            echo "$XLONE1C_KEYSTORE_B64" | base64 -d > "$KEYSTORE_PATH"
+            echo "Signing: persistent keystore from secret XLONE1C_KEYSTORE_B64"
+          elif [ -f "signing/xlone1c-release.p12" ]; then
+            cp "signing/xlone1c-release.p12" "$KEYSTORE_PATH"
+            echo "Signing: persistent keystore from android/signing/"
+          else
+            echo "::warning::Ephemeral keystore — signature continuity broken, updates will require reinstall!"
+            keytool -genkeypair -v -storetype PKCS12 \
+              -keystore "$KEYSTORE_PATH" \
+              -storepass "$KEYSTORE_PASS" \
+              -alias "$KEY_ALIAS" \
+              -keypass "$KEY_PASS" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Xlone 1C, O=Xlone-room, C=KZ"
+          fi
+          sed -i "s/versionCode = [0-9]*/versionCode = ${{ github.run_number }}/" app/build.gradle.kts
+          sed -i "s/versionName = \"[^\"]*\"/versionName = \"1.0.${{ github.run_number }}\"/" app/build.gradle.kts
           gradle assembleRelease --no-daemon
 
       - name: Package & verify Xlone 1C APK size
@@ -93,5 +108,5 @@ jobs:
           gh release create "$TAG" XLONE-1C.apk \
             --target "${{ github.sha }}" \
             --title "Xlone 1C v1.0.${{ github.run_number }} (Rust core + склад сантехники + любые поля)" \
-            --notes "Нативный Android APK Xlone 1C (${SIZE_H}) — карманная 1С для одного человека: товары, оборудование и сантехника; любые настраиваемые поля (диаметр DN/дюймы, резьба, материал, штуки в коробке и т.д.); складские движения, цены и наценка, калькулятор упаковок; CSV для Excel и JSON-бэкап. Расчётное ядро на Rust (cargo test в этом workflow), все данные хранятся только локально на телефоне." \
+            --notes "Нативный Android APK Xlone 1C (${SIZE_H}) — карманная 1С для одного человека: товары, оборудование и сантехника; любые настраиваемые поля (диаметр DN/дюймы, резьба, материал, штуки в коробке и т.д.); складские движения, цены и наценка, калькулятор упаковок; CSV для Excel и JSON-бэкап. Расчётное ядро на Rust (cargo test в этом workflow), все данные хранятся только локально на телефоне. Обновление ставится прямо из приложения (Настройки → Обновления) поверх с той же подписью — товары и история сохраняются." \
             --latest

@@ -20,6 +20,7 @@ android {
             val ksPath = System.getenv("KEYSTORE_PATH")
             if (!ksPath.isNullOrBlank()) {
                 storeFile = file(ksPath)
+                storeType = "PKCS12"
                 storePassword = System.getenv("KEYSTORE_PASS") ?: "xloneroom"
                 keyAlias = System.getenv("KEY_ALIAS") ?: "xlone1c"
                 keyPassword = System.getenv("KEY_PASS") ?: "xloneroom"
@@ -55,5 +56,6 @@ android {
 }
 
 dependencies {
-    // Pure Android SDK — ультралёгкий нативный APK. Расчётное ядро — Rust (rust-core).
+    // FileProvider нужен для передачи скачанного APK установщику. Расчётное ядро — Rust (rust-core).
+    implementation("androidx.core:core-ktx:1.13.1")
 }

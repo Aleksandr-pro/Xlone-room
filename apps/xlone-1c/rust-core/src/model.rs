@@ -275,6 +275,17 @@ pub struct Settings {
     pub hide_prices: bool,
     pub confirm_delete: bool,
     pub show_archived: bool,
+    // Расширенные настройки интерфейса и модулей (зеркало TS Settings)
+    pub catalog_view: String,
+    pub show_stock: bool,
+    pub barcode_scanner: bool,
+    pub packs_enabled: bool,
+    pub photos_enabled: bool,
+    pub movements_tab: bool,
+    pub favorites_enabled: bool,
+    pub auto_barcode: bool,
+    pub allow_negative_stock: bool,
+    pub auto_check_updates: bool,
 }
 
 impl Default for Settings {
@@ -286,6 +297,16 @@ impl Default for Settings {
             hide_prices: false,
             confirm_delete: true,
             show_archived: false,
+            catalog_view: "cards".to_string(),
+            show_stock: true,
+            barcode_scanner: true,
+            packs_enabled: true,
+            photos_enabled: true,
+            movements_tab: true,
+            favorites_enabled: true,
+            auto_barcode: false,
+            allow_negative_stock: false,
+            auto_check_updates: true,
         }
     }
 }

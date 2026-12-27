@@ -3,11 +3,14 @@ package com.xloneroom.xlone1c
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.DownloadManager
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
@@ -27,6 +30,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.Toast
+import androidx.core.content.FileProvider
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -313,6 +317,97 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
-        fun getAppVersion(): String = "1.0.0"
+        fun getAppVersion(): String = try {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.0"
+        } catch (e: Exception) {
+            "1.0.0"
+        }
+
+        /** Скачать новый APK через DownloadManager и предложить установку поверх. */
+        @JavascriptInterface
+        fun downloadUpdate(url: String) {
+            runOnUiThread {
+                try {
+                    val dm = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+                    val destFile = File(
+                        getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),
+                        "XLONE-1C-update.apk"
+                    )
+                    if (destFile.exists()) destFile.delete()
+                    val request = DownloadManager.Request(Uri.parse(url))
+                        .setTitle("Xlone 1C — обновление")
+                        .setDescription("XLONE-1C.apk")
+                        .setMimeType("application/vnd.android.package-archive")
+                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                        .setDestinationInExternalFilesDir(
+                            this@MainActivity,
+                            Environment.DIRECTORY_DOWNLOADS,
+                            "XLONE-1C-update.apk"
+                        )
+                    val downloadId = dm.enqueue(request)
+                    Toast.makeText(this@MainActivity, "Загружаем обновление…", Toast.LENGTH_SHORT).show()
+                    pollDownload(dm, downloadId, destFile, System.currentTimeMillis(), 300)
+                } catch (e: Exception) {
+                    Toast.makeText(this@MainActivity, "Не удалось начать загрузку: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    /** Опрос статуса загрузки: по готовности открываем установщик APK. */
+    private fun pollDownload(dm: DownloadManager, id: Long, apkFile: File, startedAt: Long, attemptsLeft: Int) {
+        Handler(Looper.getMainLooper()).postDelayed({
+            var finished = false
+            try {
+                val q = DownloadManager.Query().setFilterById(id)
+                dm.query(q).use { c ->
+                    if (c.moveToFirst()) {
+                        val status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                        when (status) {
+                            DownloadManager.STATUS_SUCCESSFUL -> {
+                                finished = true
+                                launchInstaller(apkFile)
+                            }
+                            DownloadManager.STATUS_FAILED -> {
+                                finished = true
+                                Toast.makeText(this, "Загрузка обновления не удалась. Проверьте интернет и попробуйте ещё раз.", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                // Продолжаем опрос ниже.
+            }
+            if (!finished) {
+                if (attemptsLeft > 0 && System.currentTimeMillis() - startedAt < 10 * 60 * 1000L) {
+                    pollDownload(dm, id, apkFile, startedAt, attemptsLeft - 1)
+                } else {
+                    Toast.makeText(this, "Загрузка обновления затянулась. Файл будет здесь: Android/data/com.xloneroom.xlone1c/files/Download/XLONE-1C-update.apk", Toast.LENGTH_LONG).show()
+                }
+            }
+        }, 2000)
+    }
+
+    /** Открыть системный установщик скачанного APK (FileProvider, без file://). */
+    private fun launchInstaller(apkFile: File) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                val settingsIntent = Intent(
+                    android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:$packageName")
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(settingsIntent)
+                Toast.makeText(this, "Разрешите установку из приложения Xlone 1C — обновление встанет поверх, данные сохранятся.", Toast.LENGTH_LONG).show()
+                return
+            }
+            val uri = FileProvider.getUriForFile(this, "$packageName.provider", apkFile)
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(installIntent)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Обновление скачано. Установите APK из папки Android/data/com.xloneroom.xlone1c/files/Download/XLONE-1C-update.apk", Toast.LENGTH_LONG).show()
+        }
     }
 }

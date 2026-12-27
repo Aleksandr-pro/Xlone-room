@@ -5,10 +5,11 @@ import {
 } from './calc';
 import {
   addItem, applyMovement, blankItemDraft, computeStats, createEmptyState,
-  defaultFilter, deleteField, exportBackupJson, exportCsv, filterItems,
+  defaultFilter, defaultSettings, deleteField, exportBackupJson, exportCsv, filterItems, genBarcode,
   importBackupJson, importCsv, undoLastMovement, validateItem,
 } from './store';
 import { fieldsForItem, FIELD_LIBRARY } from './fields';
+import { compareVersions, isNewerTag, parseTagVersion } from './updates';
 
 describe('упаковки: штуки в коробке', () => {
   it('137 шт при 25 в коробке = 5 кор. + 12 шт', () => {
@@ -171,5 +172,67 @@ describe('каталог полей', () => {
     const other = fieldsForItem(s.fields, 'no-such-cat');
     // глобальные поля видны везде
     expect(other.length).toBe(forCat.filter((f) => f.categoryId === null).length);
+  });
+});
+
+describe('настройки: новые модули, дефолты и минус-остаток', () => {
+  it('дефолты содержат все новые переключатели', () => {
+    const s = defaultSettings();
+    expect(s.catalogView).toBe('cards');
+    expect(s.showStock).toBe(true);
+    expect(s.barcodeScanner).toBe(true);
+    expect(s.packsEnabled).toBe(true);
+    expect(s.photosEnabled).toBe(true);
+    expect(s.movementsTab).toBe(true);
+    expect(s.favoritesEnabled).toBe(true);
+    expect(s.autoBarcode).toBe(false);
+    expect(s.allowNegativeStock).toBe(false);
+    expect(s.autoCheckUpdates).toBe(true);
+    expect(s.theme).toBe('dark');
+  });
+
+  it('мерж старого JSON без новых ключей подставляет дефолты', () => {
+    const stored = JSON.parse('{"orgName":"Склад","currency":"₽","hidePrices":true}');
+    const merged = { ...defaultSettings(), ...stored };
+    expect(merged.orgName).toBe('Склад');
+    expect(merged.hidePrices).toBe(true);
+    expect(merged.packsEnabled).toBe(true);
+    expect(merged.allowNegativeStock).toBe(false);
+    expect(merged.catalogView).toBe('cards');
+  });
+
+  it('остаток в минус запрещён по умолчанию и разрешён настройкой', () => {
+    const s = createEmptyState(false);
+    const item = addItem(s, { ...blankItemDraft(s.categories[0].id), name: 'Труба', qty: 3, unit: 'шт' });
+    const mv = applyMovement(s, item.id, { type: 'out', qty: 10 });
+    expect(item.qty).toBe(0);
+    expect(mv?.qtyAfter).toBe(0);
+    s.settings.allowNegativeStock = true;
+    const mv2 = applyMovement(s, item.id, { type: 'out', qty: 10 });
+    expect(item.qty).toBe(-10);
+    expect(mv2?.qtyAfter).toBe(-10);
+  });
+
+  it('автогенерация штрихкода: 13 цифр с префиксом 79', () => {
+    expect(genBarcode()).toMatch(/^79\d{11}$/);
+    expect(genBarcode().length).toBe(13);
+  });
+});
+
+describe('обновления: сравнение версий релизов', () => {
+  it('парсит тег xlone1c-v1.0.12 и отбрасывает чужие теги', () => {
+    expect(parseTagVersion('xlone1c-v1.0.12')).toEqual([1, 0, 12]);
+    expect(parseTagVersion('studioeffect-v1.3.44')).toBeNull();
+    expect(parseTagVersion('xlone1c-v1.0')).toBeNull();
+    expect(parseTagVersion('borken')).toBeNull();
+  });
+
+  it('сравнивает версии и определяет новинку', () => {
+    expect(compareVersions([1, 0, 5], [1, 0, 6])).toBe(-1);
+    expect(compareVersions([1, 2, 0], [1, 1, 9])).toBe(1);
+    expect(compareVersions([1, 0, 5], [1, 0, 5])).toBe(0);
+    expect(isNewerTag('xlone1c-v1.0.9', 'xlone1c-v1.0.5')).toBe(true);
+    expect(isNewerTag('xlone1c-v1.0.5', 'xlone1c-v1.0.5')).toBe(false);
+    expect(isNewerTag('xlone1c-v1.0.3', 'xlone1c-v1.0.5')).toBe(false);
   });
 });

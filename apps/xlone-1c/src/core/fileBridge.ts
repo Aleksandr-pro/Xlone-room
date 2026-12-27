@@ -8,6 +8,7 @@ declare global {
       showToast(message: string): void;
       getAppVersion(): string;
       requestCamera?(): void;
+      downloadUpdate?(url: string): void;
     };
   }
 }
@@ -49,6 +50,27 @@ export function saveFileToDevice(filename: string, data: BlobPart | Uint8Array, 
 
 export function toastNative(message: string): void {
   try { window.AndroidBridge?.showToast?.(message); } catch { /* noop */ }
+}
+
+/** Скачать и предложить установить обновление APK. true — ушло в нативный загрузчик. */
+export function downloadUpdate(url: string): boolean {
+  try {
+    if (typeof window !== 'undefined' && window.AndroidBridge?.downloadUpdate) {
+      window.AndroidBridge.downloadUpdate(url);
+      return true;
+    }
+  } catch { /* fallback ниже */ }
+  if (typeof window !== 'undefined') window.open(url, '_blank');
+  return false;
+}
+
+/** Версия из Android (versionName), в браузере — пустая строка. */
+export function appVersionNative(): string {
+  try {
+    return (typeof window !== 'undefined' && window.AndroidBridge?.getAppVersion?.()) || '';
+  } catch {
+    return '';
+  }
 }
 
 export function stampNow(): string {

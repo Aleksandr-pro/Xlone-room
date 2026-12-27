@@ -321,10 +321,16 @@ impl Inventory {
             let item = self.item_by_id(item_id)?;
             (item.qty, item.unit.clone(), item.name.clone())
         };
+        let allow_negative = self.settings.allow_negative_stock;
         let after = match movement_type {
             MovementType::In => before + qty.abs(),
-            MovementType::Out | MovementType::WriteOff => (before - qty.abs()).max(0.0),
-            MovementType::Adjust => qty.max(0.0),
+            MovementType::Out | MovementType::WriteOff => {
+                let v = before - qty.abs();
+                if allow_negative { v } else { v.max(0.0) }
+            }
+            MovementType::Adjust => {
+                if allow_negative { qty } else { qty.max(0.0) }
+            }
         };
         let delta = ((after - before) * 1000.0).round() / 1000.0;
         if let Some(item) = self.item_by_id_mut(item_id) {

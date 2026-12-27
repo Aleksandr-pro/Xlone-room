@@ -159,13 +159,23 @@ pub fn to_json(inv: &Inventory) -> String {
     s.push_str(&movs.join(","));
     let st = &inv.settings;
     s.push_str(&format!(
-        "],\"settings\":{{\"orgName\":{},\"currency\":{},\"defaultMarkupPct\":{},\"hidePrices\":{},\"confirmDelete\":{},\"showArchived\":{},\"defaultSort\":{}}}}}",
+        "],\"settings\":{{\"orgName\":{},\"currency\":{},\"defaultMarkupPct\":{},\"hidePrices\":{},\"confirmDelete\":{},\"showArchived\":{},\"catalogView\":{},\"showStock\":{},\"barcodeScanner\":{},\"packsEnabled\":{},\"photosEnabled\":{},\"movementsTab\":{},\"favoritesEnabled\":{},\"autoBarcode\":{},\"allowNegativeStock\":{},\"autoCheckUpdates\":{},\"defaultSort\":{}}}}}",
         esc_str(&st.org_name),
         esc_str(&st.currency),
         num_str(st.default_markup_pct),
         st.hide_prices,
         st.confirm_delete,
         st.show_archived,
+        esc_str(&st.catalog_view),
+        st.show_stock,
+        st.barcode_scanner,
+        st.packs_enabled,
+        st.photos_enabled,
+        st.movements_tab,
+        st.favorites_enabled,
+        st.auto_barcode,
+        st.allow_negative_stock,
+        st.auto_check_updates,
         esc_str(SortKey::Name.as_str())
     ));
     s
@@ -421,6 +431,37 @@ pub fn from_json(text: &str) -> Result<Inventory, String> {
         settings.hide_prices = as_bool(obj_get(st, "hidePrices"));
         settings.confirm_delete = as_bool(obj_get(st, "confirmDelete"));
         settings.show_archived = as_bool(obj_get(st, "showArchived"));
+        let cv = as_str(obj_get(st, "catalogView"));
+        if !cv.is_empty() {
+            settings.catalog_view = cv;
+        }
+        if obj_get(st, "showStock").is_some() {
+            settings.show_stock = as_bool(obj_get(st, "showStock"));
+        }
+        if obj_get(st, "barcodeScanner").is_some() {
+            settings.barcode_scanner = as_bool(obj_get(st, "barcodeScanner"));
+        }
+        if obj_get(st, "packsEnabled").is_some() {
+            settings.packs_enabled = as_bool(obj_get(st, "packsEnabled"));
+        }
+        if obj_get(st, "photosEnabled").is_some() {
+            settings.photos_enabled = as_bool(obj_get(st, "photosEnabled"));
+        }
+        if obj_get(st, "movementsTab").is_some() {
+            settings.movements_tab = as_bool(obj_get(st, "movementsTab"));
+        }
+        if obj_get(st, "favoritesEnabled").is_some() {
+            settings.favorites_enabled = as_bool(obj_get(st, "favoritesEnabled"));
+        }
+        if obj_get(st, "autoBarcode").is_some() {
+            settings.auto_barcode = as_bool(obj_get(st, "autoBarcode"));
+        }
+        if obj_get(st, "allowNegativeStock").is_some() {
+            settings.allow_negative_stock = as_bool(obj_get(st, "allowNegativeStock"));
+        }
+        if obj_get(st, "autoCheckUpdates").is_some() {
+            settings.auto_check_updates = as_bool(obj_get(st, "autoCheckUpdates"));
+        }
         inv.settings = settings;
     }
 

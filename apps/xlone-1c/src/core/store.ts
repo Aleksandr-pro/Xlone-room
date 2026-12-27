@@ -28,7 +28,24 @@ export function defaultSettings(): Settings {
     confirmDelete: true,
     defaultSort: 'name',
     showArchived: false,
+    catalogView: 'cards',
+    showStock: true,
+    barcodeScanner: true,
+    packsEnabled: true,
+    photosEnabled: true,
+    movementsTab: true,
+    favoritesEnabled: true,
+    autoBarcode: false,
+    allowNegativeStock: false,
+    autoCheckUpdates: true,
   };
+}
+
+/** Автогенерация штрихкода (13 цифр, префикс 79 — внутренний учёт). */
+export function genBarcode(): string {
+  const tail = String(Date.now()).slice(-8);
+  const rnd = String(Math.floor(Math.random() * 1000)).padStart(3, '0');
+  return '79' + tail + rnd;
 }
 
 export function createEmptyState(withDemo = false): AppState {
@@ -192,10 +209,10 @@ export function applyMovement(state: AppState, itemId: string, input: MovementIn
   if (input.type === 'in') { delta = Math.abs(input.qty); item.qty = before + delta; }
   else if (input.type === 'out' || input.type === 'writeoff') {
     delta = -Math.abs(input.qty);
-    item.qty = Math.max(0, before + delta);
+    item.qty = state.settings?.allowNegativeStock ? before + delta : Math.max(0, before + delta);
     delta = item.qty - before; // фактическое списание с учётом остатка
   } else {
-    item.qty = Math.max(0, input.qty);
+    item.qty = state.settings?.allowNegativeStock ? input.qty : Math.max(0, input.qty);
     delta = item.qty - before;
   }
   item.updatedAt = Date.now();
