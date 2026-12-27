@@ -2,7 +2,7 @@
 //! дубликатов (один и тот же трек из Audius, Archive и iTunes — один результат).
 
 use crate::model::Track;
-use crate::text::{normalize, similarity};
+use crate::text::{normalize, similarity, transliterate};
 
 const SOURCE_WEIGHT_AUDIUS: f64 = 1.0;
 const SOURCE_WEIGHT_ARCHIVE: f64 = 0.96;
@@ -195,8 +195,8 @@ pub fn explain(query: &str, track: &Track) -> Vec<&'static str> {
     let query_latin = normalize(&transliterate(&query_norm));
     let title_latin = normalize(&transliterate(&title_norm));
     let artist_latin = normalize(&transliterate(&artist_norm));
-    let transliterated_match = (!title_latin.is_empty() && title_latin.contains(&query_latin))
-        || (!artist_latin.is_empty() && artist_latin.contains(&query_latin));
+    let transliterated_match = (!title_latin.is_empty() && title_latin.contains(query_latin.as_str()))
+        || (!artist_latin.is_empty() && artist_latin.contains(query_latin.as_str()));
     if query_latin != query_norm && transliterated_match {
         reasons.push("translit");
     }
@@ -256,7 +256,7 @@ pub fn suggest_local(
         if queries.len() >= limit {
             break;
         }
-        if item.to_lowercase().contains(&lower) && !queries.iter().any(|existing| existing.eq_ignore_ascii_case(item)) {
+        if item.to_lowercase().contains(lower.as_str()) && !queries.iter().any(|existing| existing.eq_ignore_ascii_case(item)) {
             queries.push(item.clone());
         }
     }
