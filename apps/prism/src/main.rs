@@ -457,5 +457,3 @@ fn save_bounds(window: &Window, state: &AppState, last_save: &Arc<Mutex<Instant>
         settings.window.positioned = true;
     });
 }
-
-

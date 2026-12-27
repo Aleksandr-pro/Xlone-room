@@ -28,7 +28,10 @@ impl AppState {
     /// это `%APPDATA%\app.prism.messenger` — рядом с профилем WebView2, в котором
     /// живут сессии мессенджеров. Настройки и сессии переживают перезапуск.
     pub fn load(app: &AppHandle) -> Result<Self, String> {
-        let dir = app.path().app_data_dir().map_err(|error| error.to_string())?;
+        let dir = app
+            .path()
+            .app_data_dir()
+            .map_err(|error| error.to_string())?;
         let settings_path = dir.join(SETTINGS_FILE);
         let settings = Settings::load(&settings_path);
         Ok(Self {

@@ -52,8 +52,8 @@ pub fn find_webview(window: &Window, label: &str) -> Option<tauri::Webview> {
 /// Делает сервис активным: прячет остальные webview, показывает и подгоняет
 /// геометрию выбранного, запоминает выбор.
 pub fn activate_service(app: &AppHandle, state: &AppState, service_id: &str) -> Result<(), String> {
-    let service = services::by_id(service_id)
-        .ok_or_else(|| format!("Неизвестный сервис: {service_id}"))?;
+    let service =
+        services::by_id(service_id).ok_or_else(|| format!("Неизвестный сервис: {service_id}"))?;
     let window = main_window(app)?;
     let mini = state.read().mini;
 
@@ -76,7 +76,12 @@ pub fn activate_service(app: &AppHandle, state: &AppState, service_id: &str) -> 
     }
 
     state.update(|settings| settings.active_service = service.id.to_string());
-    let _ = window.emit("prism:service", ServiceUpdate { service: service.id.to_string() });
+    let _ = window.emit(
+        "prism:service",
+        ServiceUpdate {
+            service: service.id.to_string(),
+        },
+    );
     Ok(())
 }
 

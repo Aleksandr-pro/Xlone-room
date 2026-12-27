@@ -36,26 +36,17 @@ pub fn content_bounds(
 }
 
 /// Применяет актуальную геометрию к дочернему webview.
-pub fn apply_webview_bounds(
-    webview: &Webview,
-    window: &Window,
-    mini: bool,
-) -> Result<(), String> {
+pub fn apply_webview_bounds(webview: &Webview, window: &Window, mini: bool) -> Result<(), String> {
     let size = window.inner_size().map_err(|error| error.to_string())?;
     let scale = window
         .scale_factor()
         .map_err(|error| error.to_string())?
         .max(f64::EPSILON);
-    let (position, size) = content_bounds(
-        size.width as f64 / scale,
-        size.height as f64 / scale,
-        mini,
-    );
+    let (position, size) =
+        content_bounds(size.width as f64 / scale, size.height as f64 / scale, mini);
     webview
         .set_position(position)
         .map_err(|error| error.to_string())?;
-    webview
-        .set_size(size)
-        .map_err(|error| error.to_string())?;
+    webview.set_size(size).map_err(|error| error.to_string())?;
     Ok(())
 }
