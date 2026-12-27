@@ -377,6 +377,13 @@ class MainActivity : Activity() {
                                 request.optString("headers", "{}"),
                             )
                         }
+                        "audit" -> {
+                            val request = JSONObject(payload)
+                            Net.auditPlayback(
+                                request.optString("query"),
+                                request.optInt("limit", 12),
+                            )
+                        }
                         "resolveStream" -> Net.resolveStream(payload)
                         "httpGet" -> Net.httpGet(payload)
                         else -> JSONObject().put("ok", false).put("error", "unknown method: $method").toString()

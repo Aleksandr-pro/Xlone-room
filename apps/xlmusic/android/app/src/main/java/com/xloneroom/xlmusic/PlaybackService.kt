@@ -68,6 +68,8 @@ class PlaybackService : Service() {
     private var repeatMode: String = "off"
     /** Сколько треков подряд можно пропустить из-за отсутствия потока. */
     private var skipBudget: Int = 0
+    /** Проверенные запасные ссылки текущего трека (переключаемся, а не пропускаем). */
+    private var spareStreams: ArrayList<String> = ArrayList()
     /** Фоновое разрешение ссылок для соседних треков: «дальше» без ожидания. */
     private val prefetchExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val prefetching = java.util.Collections.synchronizedSet(HashSet<String>())
@@ -76,6 +78,7 @@ class PlaybackService : Service() {
     private var playing: Boolean = false
     private var buffering: Boolean = false
     private var lastError: String? = null
+    private var lastResolveError: String = ""
     private var shuffleOrder: IntArray = IntArray(0)
     private var foreground = false
     private var currentArtwork: Bitmap? = null
@@ -138,6 +141,7 @@ class PlaybackService : Service() {
                     if (command.has("shuffle")) shuffleEnabled = command.optBoolean("shuffle", shuffleEnabled)
                     lastError = null
                     skipBudget = queue.length()
+                    spareStreams = ArrayList()
                     prepareCurrent(autoplay = true)
                 }
                 "toggle" -> togglePlayback()
@@ -200,6 +204,8 @@ class PlaybackService : Service() {
             return
         }
         lastError = null
+        lastResolveError = ""
+        spareStreams = ArrayList()
         buffering = true
         playing = false
         prepared = false
@@ -211,16 +217,33 @@ class PlaybackService : Service() {
             return
         }
         artworkExecutor.execute {
+            var spare: ArrayList<String> = ArrayList()
             val resolved = try {
                 val response = JSONObject(Net.resolveStream(track.toString()))
-                if (response.optBoolean("ok", false)) response.optString("url", "") else ""
+                if (response.optBoolean("ok", false)) {
+                    val list = response.optJSONArray("alts")
+                    if (list != null) {
+                        for (i in 0 until list.length()) {
+                            val alt = list.optString(i, "")
+                            if (alt.isNotEmpty()) spare.add(alt)
+                        }
+                    }
+                    response.optString("url", "")
+                } else {
+                    lastResolveError = response.optString("error", "")
+                    ""
+                }
             } catch (t: Throwable) {
                 ""
             }
             handler.post {
                 if (resolved.isEmpty()) {
                     buffering = false
-                    lastError = "Полной версии этого трека нет ни в SoundCloud, ни в SeFon"
+                    lastError = if (lastResolveError.isNotEmpty()) {
+                        "Поток не подтверждён: $lastResolveError"
+                    } else {
+                        "Полной версии этого трека нет ни в SoundCloud, ни в SeFon"
+                    }
                     broadcastState()
                     // Один «битый» трек не должен останавливать очередь:
                     // пробуем следующий, но не больше длины очереди подряд.
@@ -230,6 +253,7 @@ class PlaybackService : Service() {
                     }
                 } else {
                     skipBudget = queue.length()
+                    spareStreams = spare
                     track.put("streamUrl", resolved)
                     startStream(resolved, track, autoplay)
                 }
@@ -276,6 +300,12 @@ class PlaybackService : Service() {
             lastError = "Ошибка воспроизведения: $message (${urlHost(url)})"
             broadcastState()
             when {
+                // Есть проверенная запасная ссылка (другой пресет или другой
+                // каталог) — переключаемся на неё, трек продолжается.
+                spareStreams.isNotEmpty() -> {
+                    val next = spareStreams.removeAt(0)
+                    handler.postDelayed({ startStream(next, track, autoplay) }, 150)
+                }
                 // HLS не поднялся в ExoPlayer — пробуем тот же поток системным
                 // плеером, прежде чем пропускать трек.
                 !forceMedia && isHlsUrl(url) -> {
@@ -307,7 +337,7 @@ class PlaybackService : Service() {
     }
 
     /**
-     * Сторож «тишины»: если через 6 секунд поток так и не пошёл, движок не
+     * Сторож «тишины»: если через 12 секунд поток так и не пошёл, движок не
      * сообщил ошибку (бывает у HLS на части прошивок) — пробуем системный
      * плеер, а если и он молчит, идём дальше по очереди. Музыка не молчит.
      */
@@ -322,6 +352,14 @@ class PlaybackService : Service() {
             if (player !== engine) return@postDelayed
             val silent = !engine.isPlaying && engine.position <= 0
             if (!silent) return@postDelayed
+            // Тишина при живых проверенных ссылках — это сеть/движок, а не
+            // «трека нет»: переключаемся на запасную ссылку.
+            if (spareStreams.isNotEmpty()) {
+                lastError = "Поток не пошёл — беру запасную ссылку"
+                broadcastState()
+                startStream(spareStreams.removeAt(0), track, autoplay)
+                return@postDelayed
+            }
             if (!forceMedia && isHlsUrl(url)) {
                 lastError = "HLS не открылся — пробую системный плеер"
                 broadcastState()
@@ -337,7 +375,7 @@ class PlaybackService : Service() {
                 skipBudget -= 1
                 moveStep(forward = true, manual = false)
             }
-        }, 6_000)
+        }, 12_000)
     }
 
     /**
@@ -378,9 +416,13 @@ class PlaybackService : Service() {
     /** SeFon отдаёт файл только при наличии Referer, остальным он не мешает. */
     private fun streamHeaders(url: String): Map<String, String> {
         if (url.contains("sefon.pro")) {
-            return mapOf("Referer" to "https://sefon.pro/", "Accept" to "*/*")
+            return mapOf(
+                "User-Agent" to BROWSER_USER_AGENT,
+                "Referer" to "https://sefon.pro/",
+                "Accept" to "*/*",
+            )
         }
-        return mapOf("Accept" to "*/*")
+        return mapOf("User-Agent" to BROWSER_USER_AGENT, "Accept" to "*/*")
     }
 
     private fun togglePlayback() {

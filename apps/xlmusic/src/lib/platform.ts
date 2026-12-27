@@ -785,6 +785,78 @@ export interface ProbeResult {
   error?: string;
 }
 
+export interface PlaybackAuditRow {
+  id: string;
+  source: string;
+  title: string;
+  artist: string;
+  ok: boolean;
+  ms: number;
+  alts: number;
+  url: string;
+  error: string;
+}
+
+export interface PlaybackAudit {
+  query: string;
+  found: number;
+  checked: number;
+  playable: number;
+  rows: PlaybackAuditRow[];
+  sources: { id: string; error: string }[];
+}
+
+/**
+ * Самопроверка воспроизведения на телефоне: приложение берёт настоящую выдачу
+ * по запросу и разрешает каждый трек целиком, со проверкой ссылки. Это
+ * единственный честный способ узнать с мобильной сети, что именно не играет.
+ */
+export async function auditPlayback(query?: string, limit = 12): Promise<PlaybackAudit | null> {
+  if (!window.AndroidBridge || !hasAsyncBridge()) return null;
+  const target = (query ?? recentSearches()[0] ?? 'music').trim() || 'music';
+  const raw = await nativeAsync('audit', JSON.stringify({ query: target, limit }), 180_000);
+  const payload = JSON.parse(raw) as any;
+  if (!payload?.ok) throw new Error(payload?.error ?? 'аудит не выполнен');
+  return {
+    query: String(payload.query ?? target),
+    found: Number(payload.found ?? 0),
+    checked: Number(payload.checked ?? 0),
+    playable: Number(payload.playable ?? 0),
+    rows: (payload.rows ?? []).map((row: any) => ({
+      id: String(row.id ?? ''),
+      source: String(row.source ?? ''),
+      title: String(row.title ?? ''),
+      artist: String(row.artist ?? ''),
+      ok: Boolean(row.ok),
+      ms: Number(row.ms ?? 0),
+      alts: Number(row.alts ?? 0),
+      url: String(row.url ?? ''),
+      error: String(row.error ?? ''),
+    })),
+    sources: (payload.sources ?? []).map((item: any) => ({
+      id: String(item.id ?? ''),
+      error: String(item.error ?? ''),
+    })),
+  };
+}
+
+export function auditReport(audit: PlaybackAudit): string {
+  const lines = [
+    `XLMusic · проверка воспроизведения`,
+    `запрос «${audit.query}»: играют ${audit.playable} из ${audit.checked} (в выдаче ${audit.found})`,
+  ];
+  audit.sources.forEach((item) => lines.push(`каталог ${item.id}: ${item.error}`));
+  audit.rows.forEach((row) => {
+    const name = row.artist ? `${row.artist} — ${row.title}` : row.title;
+    lines.push(
+      `${row.ok ? 'OK ' : 'НЕТ'} ${row.source} · ${name} · ${row.ms} ms${
+        row.ok ? ` · запасных ${row.alts}` : ` · ${row.error}`
+      }`,
+    );
+  });
+  return lines.join('\n');
+}
+
 /**
  * Диагностика каталогов: по одному короткому запросу на источник.
  * Нужна, чтобы вместо общего «нет интернета» было видно, кто именно упал и почему.

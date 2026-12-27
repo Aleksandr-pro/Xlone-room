@@ -2,11 +2,15 @@ import { useMemo, useState } from 'react';
 import { useT } from '../lib/i18n';
 import {
   ACTIVE_SOURCES,
+  auditPlayback,
+  auditReport,
   availableSources,
   networkCheck,
   probeCatalogues,
+  shareText,
   sourceHealth,
   toast,
+  type PlaybackAudit,
   type ProbeResult,
 } from '../lib/platform';
 import { updateSettings, useApp } from '../lib/store';
@@ -24,6 +28,8 @@ export function CatalogPanel() {
   const [probe, setProbe] = useState<ProbeResult[] | null>(null);
   const [probing, setProbing] = useState(false);
   const [network, setNetwork] = useState<string>('');
+  const [audit, setAudit] = useState<PlaybackAudit | null>(null);
+  const [auditing, setAuditing] = useState(false);
 
   const health = useMemo(() => sourceHealth(), [probe]);
 
@@ -46,6 +52,27 @@ export function CatalogPanel() {
       toast(live ? `${t('Ответили каталогов', 'Catalogues responding')}: ${live}/${results.length}` : t('Ни один каталог не ответил', 'No catalogue responded'));
     } finally {
       setProbing(false);
+    }
+  };
+
+  const runAudit = async () => {
+    setAuditing(true);
+    try {
+      const result = await auditPlayback();
+      if (!result) {
+        toast(t('Проверка работает только в приложении', 'This test runs in the app only'));
+        return;
+      }
+      setAudit(result);
+      toast(
+        result.playable === result.checked
+          ? t(`Играют все ${result.checked}`, `All ${result.checked} play`)
+          : t(`Играют ${result.playable} из ${result.checked}`, `${result.playable} of ${result.checked} play`),
+      );
+    } catch (error) {
+      toast(error instanceof Error ? error.message : t('Проверка не удалась', 'Test failed'));
+    } finally {
+      setAuditing(false);
     }
   };
 
@@ -89,6 +116,59 @@ export function CatalogPanel() {
         </button>
         {network ? <span className="muted small">{network}</span> : null}
       </div>
+
+      <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+        <button className="btn btn--ghost" onClick={runAudit} disabled={auditing}>
+          <Icon name={auditing ? 'refresh' : 'play'} size={15} />
+          {auditing ? t('Проверяю треки…', 'Testing tracks…') : t('Проверить воспроизведение', 'Test playback')}
+        </button>
+        {audit ? (
+          <button className="btn btn--ghost" onClick={() => shareText(auditReport(audit))}>
+            <Icon name="share" size={15} />
+            {t('Отчёт', 'Report')}
+          </button>
+        ) : null}
+      </div>
+
+      {audit ? (
+        <div className="card" style={{ marginTop: 12 }}>
+          <div className="probe-row">
+            <span
+              className={`probe-dot ${audit.playable === audit.checked ? 'probe-dot--ok' : 'probe-dot--bad'}`}
+            />
+            <div className="probe-text">
+              <div className="probe-title">
+                {t('Играют', 'Playable')} {audit.playable} / {audit.checked}
+                <span className="muted small">
+                  {' · '}
+                  {t('запрос', 'query')} «{audit.query}» · {t('в выдаче', 'found')} {audit.found}
+                </span>
+              </div>
+              {audit.sources.map((item) => (
+                <div className="probe-hint" key={item.id}>
+                  {item.id}: {item.error}
+                </div>
+              ))}
+            </div>
+          </div>
+          {audit.rows
+            .filter((row) => !row.ok)
+            .slice(0, 8)
+            .map((row) => (
+              <div className="probe-row" key={row.id}>
+                <span className="probe-dot probe-dot--bad" />
+                <div className="probe-text">
+                  <div className="probe-title">
+                    {row.artist ? `${row.artist} — ` : ''}
+                    {row.title}
+                    <span className="muted small"> · {row.source}</span>
+                  </div>
+                  <div className="probe-hint">{row.error || t('нет потока', 'no stream')}</div>
+                </div>
+              </div>
+            ))}
+        </div>
+      ) : null}
 
       {probe?.length ? (
         <div className="card" style={{ marginTop: 12 }}>

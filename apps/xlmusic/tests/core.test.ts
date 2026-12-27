@@ -513,3 +513,25 @@ describe('источники полных треков', () => {
     expect(sourceMeta('sefon').label).toBe('SeFon');
   });
 });
+
+describe('самопроверка воспроизведения', () => {
+  it('отчёт показывает каждый трек и причину отказа', async () => {
+    const { auditReport } = await import('../src/lib/platform');
+    const text = auditReport({
+      query: 'миша марвин',
+      found: 12,
+      checked: 3,
+      playable: 2,
+      sources: [{ id: 'sefon', error: 'HTTP 403' }],
+      rows: [
+        { id: 'a', source: 'sefon', title: 'Пятница', artist: 'Миша Марвин', ok: true, ms: 420, alts: 2, url: '', error: '' },
+        { id: 'b', source: 'soundcloud', title: 'Нравится', artist: '', ok: false, ms: 900, alts: 0, url: '', error: 'ссылки есть, но ни одна не отдала звук' },
+      ],
+    });
+    expect(text).toContain('играют 2 из 3');
+    expect(text).toContain('каталог sefon: HTTP 403');
+    expect(text).toContain('OK  sefon · Миша Марвин — Пятница');
+    expect(text).toContain('НЕТ soundcloud · Нравится');
+    expect(text).toContain('ни одна не отдала звук');
+  });
+});
