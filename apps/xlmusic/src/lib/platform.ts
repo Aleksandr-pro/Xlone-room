@@ -4,7 +4,7 @@
  * и отлаживать без телефона.
  */
 
-import { EMPTY_PLAYER, type PlayerState, type Track } from './types';
+import { EMPTY_PLAYER, type PlayerState, type SearchVariant, type SourceStatus, type Track } from './types';
 import { webCore } from './web-core';
 import { limitConcurrency } from './async';
 
@@ -204,6 +204,33 @@ export function setWidgetSummary(summary: { playlists: Array<{ id: string; name:
 
 // ------------------------------------------------------------------ поиск
 
+/**
+ * Система открытого поиска.
+ *
+ * Идея: один запрос — это не один HTTP-запрос, а «план». Ядро (Rust или его
+ * TS-зеркало) разворачивает строку в варианты (чистый вид, латиница, слова
+ * местами), источник сообщает живой статус, а результаты склеиваются и
+ * ранжируются с объяснением, почему трек попал в выдачу.
+ */
+
+export interface SearchSource {
+  id: string;
+  label: string;
+  note: string;
+  full: boolean;
+}
+
+export const SEARCH_SOURCES: SearchSource[] = [
+  { id: 'audius', label: 'Audius', note: 'полные треки', full: true },
+  { id: 'archive', label: 'Archive', note: 'публичное аудио', full: true },
+  { id: 'itunes', label: 'iTunes', note: 'превью 30 c', full: false },
+  { id: 'deezer', label: 'Deezer', note: 'превью 30 c', full: false },
+];
+
+export function sourceMeta(id: string): SearchSource {
+  return SEARCH_SOURCES.find((item) => item.id === id) ?? { id, label: id, note: '', full: false };
+}
+
 const AUDIUS_HOSTS = ['https://discoveryprovider.audius.co', 'https://api.audius.co'];
 let cachedAudiusHost = '';
 
@@ -303,33 +330,247 @@ async function searchArchive(query: string): Promise<Track[]> {
   }));
 }
 
+/** JSONP — единственный способ дотянуться до Deezer из браузера (CORS). */
+function jsonp<T>(url: string, timeoutMs = 9000): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const callback = `__xljsonp${Math.floor(Math.random() * 1e9)}`;
+    const script = document.createElement('script');
+    const cleanup = () => {
+      delete (window as any)[callback];
+      script.remove();
+      window.clearTimeout(timer);
+    };
+    const timer = window.setTimeout(() => {
+      cleanup();
+      reject(new Error('timeout'));
+    }, timeoutMs);
+    (window as any)[callback] = (payload: T) => {
+      cleanup();
+      resolve(payload);
+    };
+    script.src = `${url}${url.includes('?') ? '&' : '?'}output=jsonp&callback=${callback}`;
+    script.onerror = () => {
+      cleanup();
+      reject(new Error('jsonp error'));
+    };
+    document.head.appendChild(script);
+  });
+}
+
+async function searchDeezer(query: string): Promise<Track[]> {
+  const payload: any = await jsonp(`https://api.deezer.com/search?q=${encodeURIComponent(query)}&limit=25`);
+  const data: any[] = payload?.data ?? [];
+  return data.map((raw: any) => ({
+    id: `deezer:${raw.id}`,
+    source: 'deezer',
+    sourceId: String(raw.id ?? ''),
+    title: raw.title ?? '',
+    artist: raw.artist?.name ?? '',
+    album: raw.album?.title ?? '',
+    durationMs: Math.round((raw.duration ?? 0) * 1000),
+    artworkUrl: raw.album?.cover_medium ?? raw.album?.cover_big ?? '',
+    streamUrl: raw.preview ?? '',
+    preview: true,
+    year: 0,
+    genre: '',
+    addedAt: 0,
+    playCount: 0,
+  }));
+}
+
 const PROVIDER_MAP: Record<string, (query: string) => Promise<Track[]>> = {
   audius: searchAudius,
   itunes: searchItunes,
   archive: searchArchive,
+  deezer: searchDeezer,
 };
 
-export async function searchTracks(query: string, sources: string[]): Promise<Track[]> {
+export interface SearchStats {
+  items: Track[];
+  stats: SourceStatus[];
+}
+
+function emptyStats(sources: string[], state: SourceStatus['state'] = 'idle'): SourceStatus[] {
+  return sources.map((id) => ({ id, label: sourceMeta(id).label, state, count: 0 }));
+}
+
+/** Один запрос к выбранным источникам с живыми статусами. */
+export async function searchTracks(
+  query: string,
+  sources: string[],
+  onSource?: (status: SourceStatus) => void,
+): Promise<SearchStats> {
   const trimmed = query.trim();
-  if (!trimmed) return [];
+  if (!trimmed) return { items: [], stats: emptyStats(sources) };
 
   if (window.AndroidBridge) {
+    onSource?.({ id: '*', label: 'catalogues', state: 'loading', count: 0 });
     try {
       const response = window.AndroidBridge.search(trimmed, sources.join(','));
       const payload = JSON.parse(response);
-      if (payload.ok) return payload.items as Track[];
+      if (payload.ok) {
+        const items = (payload.items ?? []) as Track[];
+        const stats: SourceStatus[] = Array.isArray(payload.stats) && payload.stats.length
+          ? payload.stats.map((raw: any) => ({
+              id: String(raw.id),
+              label: sourceMeta(String(raw.id)).label,
+              state: raw.ok === false ? 'error' : 'ok',
+              count: Number(raw.count ?? 0),
+              ms: Number(raw.ms ?? 0),
+              error: raw.error ? String(raw.error) : undefined,
+            }))
+          : sources.map((id) => ({
+              id,
+              label: sourceMeta(id).label,
+              state: 'ok' as const,
+              count: items.filter((track) => track.source === id).length,
+            }));
+        stats.forEach((status) => onSource?.(status));
+        return { items, stats };
+      }
       console.warn('[XLMusic] native search error', payload.error);
-      return [];
+      return { items: [], stats: emptyStats(sources, 'error') };
     } catch (error) {
       console.warn('[XLMusic] native search failed', error);
-      return [];
+      return { items: [], stats: emptyStats(sources, 'error') };
     }
   }
 
   const active = sources.filter((source) => PROVIDER_MAP[source]);
-  const results = await Promise.allSettled(active.map((source) => PROVIDER_MAP[source](trimmed)));
-  const merged = results.flatMap((result) => (result.status === 'fulfilled' ? result.value : []));
-  return merged;
+  onSource?.({ id: '*', label: 'catalogues', state: 'loading', count: 0 });
+  const settled = await Promise.all(
+    active.map(async (source) => {
+      const startedAt = Date.now();
+      try {
+        const items = await PROVIDER_MAP[source](trimmed);
+        onSource?.({ id: source, label: sourceMeta(source).label, state: 'ok', count: items.length, ms: Date.now() - startedAt });
+        return { source, items, error: false };
+      } catch (error) {
+        onSource?.({
+          id: source,
+          label: sourceMeta(source).label,
+          state: 'error',
+          count: 0,
+          ms: Date.now() - startedAt,
+          error: error instanceof Error ? error.message : 'error',
+        });
+        return { source, items: [] as Track[], error: true };
+      }
+    }),
+  );
+
+  const items = settled.flatMap((entry) => entry.items);
+  const stats: SourceStatus[] = settled.map((entry) => ({
+    id: entry.source,
+    label: sourceMeta(entry.source).label,
+    state: entry.error ? 'error' : 'ok',
+    count: entry.items.length,
+  }));
+  return { items, stats };
+}
+
+// ------------------------------------------------------------ кэш и история
+
+const SEARCH_CACHE_TTL = 5 * 60 * 1000;
+const searchCache = new Map<string, { at: number; value: SearchStats }>();
+
+function cacheKey(query: string, sources: string[], fullOnly: boolean): string {
+  return `${query.toLowerCase()}|${[...sources].sort().join(',')}|${fullOnly ? 'full' : 'all'}`;
+}
+
+const RECENT_KEY = 'xlmusic.search.recent.v1';
+
+export function recentSearches(): string[] {
+  try {
+    const raw = storageRead(RECENT_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(parsed) ? parsed.map(String).filter(Boolean).slice(0, 8) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function pushRecentSearch(query: string): string[] {
+  const trimmed = query.trim();
+  if (trimmed.length < 2) return recentSearches();
+  const next = [trimmed, ...recentSearches().filter((item) => item.toLowerCase() !== trimmed.toLowerCase())].slice(0, 8);
+  storageWrite(RECENT_KEY, JSON.stringify(next));
+  return next;
+}
+
+export function clearRecentSearches(): string[] {
+  storageWrite(RECENT_KEY, '[]');
+  return [];
+}
+
+export interface ExpandedSearch {
+  items: Track[];
+  stats: SourceStatus[];
+  variants: SearchVariant[];
+  used: SearchVariant[];
+  cached: boolean;
+}
+
+/**
+ * Полный проход открытого поиска: варианты запроса → источники → склейка
+ * и ранжирование ядром. Останавливается, как только набралось достаточно.
+ */
+export async function searchOpen(
+  query: string,
+  sources: string[],
+  options: {
+    fullOnly?: boolean;
+    onSource?: (status: SourceStatus) => void;
+    onStage?: (stage: { variants: SearchVariant[]; used: SearchVariant[] }) => void;
+  } = {},
+): Promise<ExpandedSearch> {
+  const trimmed = query.trim();
+  const fullOnly = options.fullOnly ?? false;
+  if (!trimmed) return { items: [], stats: emptyStats(sources), variants: [], used: [], cached: false };
+
+  const key = cacheKey(trimmed, sources, fullOnly);
+  const cached = searchCache.get(key);
+  if (cached && Date.now() - cached.at < SEARCH_CACHE_TTL) {
+    const variants = (core('search.expand', { query: trimmed })?.variants ?? []) as SearchVariant[];
+    return { ...cached.value, variants, used: variants.slice(0, 1), cached: true };
+  }
+
+  const variants: SearchVariant[] = ((core('search.expand', { query: trimmed })?.variants ?? []) as SearchVariant[]).slice(0, 4);
+  const used: SearchVariant[] = [];
+  const statsById = new Map<string, SourceStatus>();
+  const pool = new Map<string, Track>();
+
+  for (const variant of variants) {
+    used.push(variant);
+    options.onStage?.({ variants, used: [...used] });
+    const run = await searchTracks(variant.query, sources, options.onSource);
+    run.stats.forEach((status) => {
+      const previous = statsById.get(status.id);
+      statsById.set(status.id, {
+        ...status,
+        count: (previous?.count ?? 0) + status.count,
+        state: status.state === 'error' ? (previous?.state === 'ok' ? 'ok' : 'error') : 'ok',
+      });
+    });
+    run.items.forEach((track) => pool.set(track.id, track));
+    if (pool.size >= 12) break;
+    if (used.length >= 2) break;
+  }
+
+  const rankedRaw = core('search.rank', {
+    query: trimmed,
+    items: [...pool.values()],
+    filters: { fullOnly },
+    explain: true,
+  });
+  const items = ((rankedRaw?.items ?? []) as Track[]).slice(0, 60);
+  const stats: SourceStatus[] = sources.map(
+    (id) => statsById.get(id) ?? { id, label: sourceMeta(id).label, state: 'idle', count: 0 },
+  );
+
+  const result: SearchStats = { items, stats };
+  searchCache.set(key, { at: Date.now(), value: result });
+  return { ...result, variants, used, cached: false };
 }
 
 export async function resolveStream(track: Track): Promise<string> {
@@ -580,7 +821,8 @@ export async function findCandidates(
     const query = `${item.artist} ${item.title}`.trim();
     let candidates: Track[] = [];
     try {
-      candidates = await searchTracks(query, sources);
+      const run = await searchTracks(query, sources);
+      candidates = run.items;
     } catch {
       candidates = [];
     }

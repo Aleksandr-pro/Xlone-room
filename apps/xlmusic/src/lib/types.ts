@@ -15,7 +15,26 @@ export interface Track {
   genre: string;
   addedAt: number;
   playCount: number;
+  /** Релевантность из ядра (0..1) — только у выдачи поиска. */
   score?: number;
+  /** Причины попадания в выдачу: exact | translit | artist | full | preview. */
+  why?: string[];
+}
+
+/** Вариант запроса, который пробует открытый поиск. */
+export interface SearchVariant {
+  query: string;
+  kind: 'original' | 'clean' | 'translit' | 'swap' | string;
+}
+
+/** Живой статус источника в выдаче. */
+export interface SourceStatus {
+  id: string;
+  label: string;
+  state: 'idle' | 'loading' | 'ok' | 'error' | 'off';
+  count: number;
+  ms?: number;
+  error?: string;
 }
 
 export type PlaylistKind = 'manual' | 'favorites' | 'imported' | 'smart';

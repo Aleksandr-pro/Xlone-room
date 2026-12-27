@@ -46,7 +46,7 @@ export function PlaylistScreen({ playlistId, onBack }: { playlistId: string; onB
         <button className="icon-btn" onClick={onBack} aria-label={t('Назад', 'Back')}>
           <Icon name="back" />
         </button>
-        <Empty emoji="🤔" title={t('Плейлист не найден', 'Playlist not found')} text={t('Возможно, он был удалён.', 'It may have been deleted.')} />
+        <Empty icon="alert" title={t('Плейлист не найден', 'Playlist not found')} text={t('Возможно, он был удалён.', 'It may have been deleted.')} />
       </div>
     );
   }
@@ -236,7 +236,7 @@ export function PlaylistScreen({ playlistId, onBack }: { playlistId: string; onB
         </>
       ) : (
         <Empty
-          emoji="📥"
+          icon="music"
           title={t('Плейлист пустой', 'Playlist is empty')}
           text={t('Добавьте треки из поиска, библиотеки или импортируйте плейлист.', 'Add tracks from search, your library, or import a playlist.')}
           action={
@@ -439,8 +439,10 @@ export function PlaylistScreen({ playlistId, onBack }: { playlistId: string; onB
       </Sheet>
 
       <div style={{ marginTop: 20 }}>
-        <div className="card" style={{ display: 'flex', gap: 12, alignItems: 'center', background: gradientFor(playlist.id) }}>
-          <Icon name="sparkles" size={20} />
+        <div className="card" style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+          <span className="card__glyph">
+            <Icon name="sparkles" size={18} />
+          </span>
           <div>
             <div style={{ fontWeight: 750, fontSize: 14 }}>{t('Умный микс плейлиста', 'Smart playlist mix')}</div>
             <div className="small" style={{ opacity: 0.85 }}>

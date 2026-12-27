@@ -6,7 +6,7 @@
  * как «страховка», если нативная библиотека недоступна.
  */
 
-import type { ImportedTrack, ParsedImport, Playlist, Track } from './types';
+import type { ImportedTrack, ParsedImport, Playlist, SearchVariant, Track } from './types';
 
 const NOISE = new Set([
   'remaster', 'remastered', 'remix', 'version', 'edit', 'radio', 'extended', 'live', 'official',
@@ -559,9 +559,124 @@ export function queueStep(params: {
   return { index: next === null ? -1 : working[next], order: working };
 }
 
-export function rankSearch(query: string, items: Track[]): Track[] {
+/** Причины, по которым трек попал в выдачу — те же коды, что и в Rust-ядре. */
+export function explainMatch(query: string, track: Track): string[] {
+  const reasons: string[] = [];
+  const queryNorm = normalize(query);
+  if (!queryNorm) return reasons;
+  const titleNorm = normalize(track.title);
+  const artistNorm = normalize(track.artist);
+  if (titleNorm && titleNorm === queryNorm) reasons.push('exact');
+
+  const queryLatin = normalize(transliterate(queryNorm));
+  const titleLatin = normalize(transliterate(titleNorm));
+  const artistLatin = normalize(transliterate(artistNorm));
+  const transliteratedMatch =
+    (!!titleLatin && titleLatin.includes(queryLatin)) || (!!artistLatin && artistLatin.includes(queryLatin));
+  if (queryLatin !== queryNorm && transliteratedMatch) reasons.push('translit');
+
+  const tokens = queryNorm.split(' ');
+  if (artistNorm && tokens.every((token) => artistNorm.includes(token)) && !reasons.includes('exact')) {
+    reasons.push('artist');
+  }
+  if (track.preview) reasons.push('preview');
+  else if (track.streamUrl || track.source === 'audius' || track.source === 'archive') reasons.push('full');
+  return reasons.slice(0, 3);
+}
+
+/**
+ * Разворачивает запрос так же, как Rust-ядро: чистый вид, латиница, слова
+ * местами. Открытый поиск пробует все варианты и склеивает результаты.
+ */
+export function expandQuery(query: string): SearchVariant[] {
+  const out: SearchVariant[] = [];
+  const push = (value: string, kind: SearchVariant['kind']) => {
+    const trimmed = value.trim();
+    if (!trimmed) return;
+    const key = normalize(trimmed);
+    if (!key) return;
+    if (out.some((item) => normalize(item.query) === key)) return;
+    out.push({ query: trimmed, kind });
+  };
+  const trimmed = query.trim();
+  if (!trimmed) return out;
+  push(trimmed, 'original');
+  const normalized = normalize(trimmed);
+  if (normalized) push(normalized, 'clean');
+  const latin = transliterate(trimmed);
+  if (latin !== trimmed) push(latin, 'translit');
+  const latinClean = transliterate(normalized);
+  if (latinClean !== latin) push(latinClean, 'translit');
+  for (const separator of [' - ', ' — ', ' – ', ' | ']) {
+    const position = trimmed.indexOf(separator);
+    if (position > 0) {
+      const left = trimmed.slice(0, position).trim();
+      const right = trimmed.slice(position + separator.length).trim();
+      if (left && right) {
+        push(`${right} ${left}`, 'swap');
+        push(`${transliterate(left)} ${transliterate(right)}`, 'translit');
+      }
+      break;
+    }
+  }
+  return out.slice(0, 5);
+}
+
+/** Подсказки из своей библиотеки и из истории запросов. */
+export function suggestLocal(
+  query: string,
+  library: Track[],
+  recent: string[],
+  limit = 5,
+): { tracks: Track[]; queries: string[] } {
+  const trimmed = query.trim();
+  const queries: string[] = [];
+  if (!trimmed) {
+    for (const item of recent.slice(0, limit)) {
+      if (!queries.some((existing) => existing.toLowerCase() === item.toLowerCase())) queries.push(item);
+    }
+    return { tracks: [], queries };
+  }
+  const scored = library
+    .map((track) => {
+      const titleScore = similarity(trimmed, track.title);
+      const artistScore = similarity(trimmed, track.artist);
+      const combined = similarity(trimmed, `${track.artist} ${track.title}`);
+      const score = Math.max(titleScore, artistScore * 0.9, combined);
+      return { track, score };
+    })
+    .filter((entry) => entry.score >= 0.45)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit);
+
+  const lower = trimmed.toLowerCase();
+  for (const item of recent) {
+    if (queries.length >= limit) break;
+    if (item.toLowerCase().includes(lower) && !queries.some((existing) => existing.toLowerCase() === item.toLowerCase())) {
+      queries.push(item);
+    }
+  }
+  for (const { track } of scored) {
+    if (queries.length >= limit * 2) break;
+    const completion = track.artist ? `${track.artist} — ${track.title}` : track.title;
+    if (!queries.some((existing) => existing.toLowerCase() === completion.toLowerCase())) queries.push(completion);
+  }
+  return { tracks: scored.map((entry) => ({ ...entry.track, score: entry.score })), queries };
+}
+
+export function rankSearch(
+  query: string,
+  items: Track[],
+  filters: { fullOnly?: boolean; minDurationMs?: number } = {},
+  explain = true,
+): Track[] {
   const weights: Record<string, number> = { audius: 1, archive: 0.96, itunes: 0.92, deezer: 0.9 };
-  const scored = items
+  const filtered = items.filter((track) => {
+    if (filters.fullOnly && track.preview) return false;
+    if (filters.minDurationMs && track.durationMs > 0 && track.durationMs < filters.minDurationMs) return false;
+    return true;
+  });
+  const scored = filtered
     .map((track) => {
       const normalizedQuery = normalize(query);
       if (!normalizedQuery) return { track, score: 0.5 };
@@ -586,11 +701,13 @@ export function rankSearch(query: string, items: Track[]): Track[] {
     const key = `${normalize(transliterate(entry.track.artist))}|${normalize(transliterate(entry.track.title))}`;
     if (keys.has(key)) {
       const position = keys.get(key)!;
-      if (entry.score > (result[position].score ?? 0)) result[position] = { ...entry.track, score: entry.score };
+      if (entry.score > (result[position].score ?? 0)) {
+        result[position] = { ...entry.track, score: entry.score, why: explain ? explainMatch(query, entry.track) : [] };
+      }
       continue;
     }
     keys.set(key, result.length);
-    result.push({ ...entry.track, score: entry.score });
+    result.push({ ...entry.track, score: entry.score, why: explain ? explainMatch(query, entry.track) : [] });
   }
   return result.sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
 }
@@ -621,7 +738,24 @@ export function webCore(cmd: string, payload: Record<string, any> = {}): any {
       };
     }
     case 'search.rank':
-      return { items: rankSearch(String(payload.query ?? ''), payload.items ?? []) };
+      return {
+        items: rankSearch(
+          String(payload.query ?? ''),
+          payload.items ?? [],
+          payload.filters ?? {},
+          payload.explain ?? true,
+        ),
+        query: String(payload.query ?? ''),
+      };
+    case 'search.expand':
+      return { variants: expandQuery(String(payload.query ?? '')) };
+    case 'search.suggest':
+      return suggestLocal(
+        String(payload.query ?? ''),
+        payload.items ?? [],
+        payload.recent ?? [],
+        payload.limit ?? 5,
+      );
     case 'playlist.sort':
       return { items: sortTracks(payload.items ?? [], payload.key ?? 'title', payload.descending ?? false) };
     case 'playlist.dedupe':

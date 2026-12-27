@@ -93,9 +93,11 @@ export function LibraryScreen({ onOpenPlaylist }: { onOpenPlaylist: (id: string)
                 >
                   <Cover url={playlist.cover} label={playlist.name} size={undefined} radius={14} className="tile__cover" showPlay={items.length > 0} onPlay={() => items.length && playTracks(items, 0)} />
                   <div className="tile__title">{playlist.name}</div>
-                  <div className="tile__sub">
-                    {playlist.kind === 'imported' ? '📥 ' : ''}
-                    {trackCountLabel(playlist.trackIds.length)} · {formatLongDuration(duration)}
+                  <div className="tile__sub tile__sub--row">
+                    {playlist.kind === 'imported' ? <Icon name="import" size={12} /> : null}
+                    <span>
+                      {trackCountLabel(playlist.trackIds.length)} · {formatLongDuration(duration)}
+                    </span>
                   </div>
                 </div>
               );
@@ -103,7 +105,7 @@ export function LibraryScreen({ onOpenPlaylist }: { onOpenPlaylist: (id: string)
           </div>
         ) : (
           <Empty
-            emoji="🎧"
+            icon="headphones"
             title={t('Плейлистов пока нет', 'No playlists yet')}
             text={t(
               'Создайте плейлист или перенесите готовый из другой платформы — импорт сохранит порядок треков.',
@@ -148,7 +150,7 @@ export function LibraryScreen({ onOpenPlaylist }: { onOpenPlaylist: (id: string)
             ))}
           </>
         ) : (
-          <Empty emoji="💜" title={t('Избранное пустое', 'Nothing liked yet')} text={t('Жмите ♥ у любого трека, чтобы он появился здесь.', 'Tap ♥ on any track to keep it here.')} />
+          <Empty icon="heart" title={t('Избранное пустое', 'Nothing liked yet')} text={t('Нажмите «сердце» у любого трека — он появится здесь.', 'Tap the heart on any track to keep it here.')} />
         )
       ) : null}
 
@@ -184,7 +186,7 @@ export function LibraryScreen({ onOpenPlaylist }: { onOpenPlaylist: (id: string)
             ))}
           </>
         ) : (
-          <Empty emoji="📀" title={t('Библиотека пустая', 'Library is empty')} text={t('Найдите треки в поиске или импортируйте плейлист.', 'Search for tracks or import a playlist.')} />
+          <Empty icon="disc" title={t('Библиотека пустая', 'Library is empty')} text={t('Найдите треки в поиске или импортируйте плейлист.', 'Search for tracks or import a playlist.')} />
         )
       ) : null}
 
@@ -212,7 +214,7 @@ export function LibraryScreen({ onOpenPlaylist }: { onOpenPlaylist: (id: string)
             })}
           </>
         ) : (
-          <Empty emoji="🕘" title={t('История пустая', 'No history yet')} text={t('Здесь появятся треки, которые вы слушали.', 'Tracks you play will appear here.')} />
+          <Empty icon="history" title={t('История пустая', 'No history yet')} text={t('Здесь появятся треки, которые вы слушали.', 'Tracks you play will appear here.')} />
         )
       ) : null}
 

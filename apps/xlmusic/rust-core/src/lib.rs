@@ -163,19 +163,76 @@ pub fn dispatch(request: &str) -> String {
             ]))
         }
 
+        "search.expand" => {
+            let query = payload.get("query").map(|v| v.str_or("")).unwrap_or_default();
+            let variants: Vec<Value> = search::expand(&query)
+                .into_iter()
+                .map(|variant| {
+                    obj(vec![
+                        ("query", s(variant.query)),
+                        ("kind", s(variant.kind)),
+                    ])
+                })
+                .collect();
+            ok(obj(vec![
+                ("variants", arr(variants)),
+                ("transliterated", s(&text::transliterate(&query))),
+            ]))
+        }
+
+        "search.suggest" => {
+            let query = payload.get("query").map(|v| v.str_or("")).unwrap_or_default();
+            let items = extract_items(&payload, "items");
+            let recent = string_list(&payload, "recent");
+            let limit = payload
+                .get("limit")
+                .map(|value| value.int_or(5).max(1) as usize)
+                .unwrap_or(5);
+            let (tracks, queries) = search::suggest_local(&query, &items, &recent, limit);
+            ok(obj(vec![
+                ("tracks", tracks_to_value(&tracks)),
+                ("queries", arr(queries.into_iter().map(s).collect())),
+            ]))
+        }
+
         "search.rank" => {
             let query = payload.get("query").map(|v| v.str_or("")).unwrap_or_default();
             let items = extract_items(&payload, "items");
-            let ranked = search::rank(&query, &items);
+            let filters = payload
+                .get("filters")
+                .cloned()
+                .unwrap_or_else(Value::obj);
+            let rank_filters = search::RankFilters {
+                full_only: filters.get("fullOnly").map(|v| v.bool_or(false)).unwrap_or(false),
+                min_duration_ms: filters
+                    .get("minDurationMs")
+                    .map(|v| v.int_or(0))
+                    .unwrap_or(0),
+            };
+            let explain = payload
+                .get("explain")
+                .map(|v| v.bool_or(true))
+                .unwrap_or(true);
+            let ranked = search::rank_filtered(&query, &items, rank_filters);
             let mut out: Vec<Value> = Vec::new();
             for (track, score) in &ranked {
                 let mut value = track.to_value();
                 value.set("score", num(*score));
+                if explain {
+                    value.set(
+                        "why",
+                        arr(search::explain(&query, track)
+                            .into_iter()
+                            .map(s)
+                            .collect()),
+                    );
+                }
                 out.push(value);
             }
             ok(obj(vec![
                 ("items", arr(out)),
                 ("total", num(ranked.len() as f64)),
+                ("query", s(&query)),
                 (
                     "suggestions",
                     arr(search::suggestions(&query, &items, 5)

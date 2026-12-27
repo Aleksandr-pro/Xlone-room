@@ -12,7 +12,7 @@ import {
 } from '../lib/store';
 import { formatLongDuration, trackCountLabel } from '../lib/format';
 import type { Track } from '../lib/types';
-import { Cover, Empty, Icon, Section, gradientFor } from '../ui/kit';
+import { Cover, Empty, Icon, Section } from '../ui/kit';
 
 function greeting(t: (ru: string, en: string) => string): string {
   const hour = new Date().getHours();
@@ -49,9 +49,9 @@ export function HomeScreen({
     let cancelled = false;
     setLoadingTrends(true);
     searchTracks('chill', app.library.settings.providers)
-      .then((items) => {
+      .then((run) => {
         if (cancelled) return;
-        setTrends(items.slice(0, 12));
+        setTrends(run.items.slice(0, 12));
       })
       .catch(() => undefined)
       .finally(() => !cancelled && setLoadingTrends(false));
@@ -113,7 +113,7 @@ export function HomeScreen({
             <Icon name="play" filled size={15} />
             {t('Слушать', 'Play')}
           </button>
-          <button className="chip" style={{ background: 'rgba(0,0,0,0.18)', borderColor: 'rgba(255,255,255,0.22)' }} onClick={onGoMix}>
+          <button className="chip" onClick={onGoMix}>
             <Icon name="wand" size={15} />
             {t('Собрать по настроению', 'Mix by mood')}
           </button>
@@ -179,23 +179,19 @@ export function HomeScreen({
       ) : (
         <Section title={t('С чего начать', 'Get started')}>
           <div className="grid grid--2">
-            <button
-              className="card"
-              style={{ textAlign: 'left', background: gradientFor('import'), borderColor: 'transparent' }}
-              onClick={onGoImport}
-            >
-              <Icon name="import" />
-              <div style={{ fontWeight: 750, marginTop: 10 }}>{t('Перенести музыку', 'Move your music')}</div>
-              <div className="small" style={{ opacity: 0.8, marginTop: 4 }}>
-                {t('Spotify · Apple · Яндекс · VK', 'Spotify · Apple · Yandex · VK')}
-              </div>
+            <button className="card card--action" onClick={onGoImport}>
+              <span className="card__glyph">
+                <Icon name="import" size={18} />
+              </span>
+              <div className="card__title">{t('Перенести музыку', 'Move your music')}</div>
+              <div className="card__hint">{t('Spotify · Apple · Яндекс · VK', 'Spotify · Apple · Yandex · VK')}</div>
             </button>
-            <button className="card" style={{ textAlign: 'left', background: gradientFor('library'), borderColor: 'transparent' }} onClick={onGoMix}>
-              <Icon name="sparkles" />
-              <div style={{ fontWeight: 750, marginTop: 10 }}>{t('Собрать микс', 'Build a mix')}</div>
-              <div className="small" style={{ opacity: 0.8, marginTop: 4 }}>
-                {t('По настроению и вкусу', 'By mood and taste')}
-              </div>
+            <button className="card card--action" onClick={onGoMix}>
+              <span className="card__glyph">
+                <Icon name="sparkles" size={18} />
+              </span>
+              <div className="card__title">{t('Собрать микс', 'Build a mix')}</div>
+              <div className="card__hint">{t('По настроению и вкусу', 'By mood and taste')}</div>
             </button>
           </div>
         </Section>
@@ -237,7 +233,7 @@ export function HomeScreen({
           </div>
         ) : (
           <Empty
-            emoji="🌐"
+            icon="globe"
             title={t('Каталоги не ответили', 'Catalogues did not respond')}
             text={t('Проверьте интернет — поиск идёт по Audius, Internet Archive и iTunes.', 'Check your connection — search runs over Audius, Internet Archive and iTunes.')}
             action={
@@ -246,7 +242,7 @@ export function HomeScreen({
                 onClick={() => {
                   setLoadingTrends(true);
                   searchTracks('chill', app.library.settings.providers)
-                    .then((items) => setTrends(items.slice(0, 12)))
+                    .then((run) => setTrends(run.items.slice(0, 12)))
                     .catch(() => toast(t('Сеть недоступна', 'Network unavailable')))
                     .finally(() => setLoadingTrends(false));
                 }}

@@ -110,9 +110,215 @@ pub fn suggestions(query: &str, items: &[Track], limit: usize) -> Vec<String> {
     scored.into_iter().take(limit).map(|(label, _)| label).collect()
 }
 
+// ----------------------------------------------------------- расширение
+
+/// Вариант запроса: исходный, без «шумовых» слов, транслит, слова местами.
+#[derive(Debug, Clone)]
+pub struct Variant {
+    pub query: String,
+    pub kind: &'static str,
+}
+
+fn push_variant(out: &mut Vec<Variant>, query: &str, kind: &'static str) {
+    let trimmed = query.trim();
+    if trimmed.is_empty() {
+        return;
+    }
+    let key = normalize(trimmed);
+    if key.is_empty() {
+        return;
+    }
+    if out.iter().any(|item| normalize(&item.query) == key) {
+        return;
+    }
+    out.push(Variant {
+        query: trimmed.to_string(),
+        kind,
+    });
+}
+
+/// Разворачивает запрос: «Кино — Группа крови» → ещё и латиницу, и «без шума».
+/// Это и есть «догадка» открытого поиска: человек пишет по-русски, а каталоги
+/// хранят латиницу — ядро пробует оба варианта и склеивает результаты.
+pub fn expand(query: &str) -> Vec<Variant> {
+    let mut out: Vec<Variant> = Vec::new();
+    let trimmed = query.trim();
+    if trimmed.is_empty() {
+        return out;
+    }
+    push_variant(&mut out, trimmed, "original");
+
+    let normalized = normalize(trimmed);
+    if !normalized.is_empty() {
+        push_variant(&mut out, &normalized, "clean");
+    }
+
+    let latin = transliterate(trimmed);
+    if latin != trimmed {
+        push_variant(&mut out, &latin, "translit");
+    }
+    let latin_clean = transliterate(&normalized);
+    if latin_clean != latin {
+        push_variant(&mut out, &latin_clean, "translit");
+    }
+
+    for separator in [" - ", " — ", " – ", " | "] {
+        if let Some(position) = trimmed.find(separator) {
+            let left = trimmed[..position].trim();
+            let right = trimmed[position + separator.len()..].trim();
+            if !left.is_empty() && !right.is_empty() {
+                push_variant(&mut out, &format!("{} {}", right, left), "swap");
+                push_variant(&mut out, &format!("{} {}", transliterate(left), transliterate(right)), "translit");
+            }
+            break;
+        }
+    }
+
+    out.truncate(5);
+    out
+}
+
+/// Причины, по которым трек попал в выдачу: интерфейс показывает их плашками.
+pub fn explain(query: &str, track: &Track) -> Vec<&'static str> {
+    let mut reasons: Vec<&'static str> = Vec::new();
+    let query_norm = normalize(query);
+    if query_norm.is_empty() {
+        return reasons;
+    }
+    let title_norm = normalize(&track.title);
+    let artist_norm = normalize(&track.artist);
+
+    if !title_norm.is_empty() && title_norm == query_norm {
+        reasons.push("exact");
+    }
+
+    let query_latin = normalize(&transliterate(&query_norm));
+    let title_latin = normalize(&transliterate(&title_norm));
+    let artist_latin = normalize(&transliterate(&artist_norm));
+    let transliterated_match = (!title_latin.is_empty() && title_latin.contains(&query_latin))
+        || (!artist_latin.is_empty() && artist_latin.contains(&query_latin));
+    if query_latin != query_norm && transliterated_match {
+        reasons.push("translit");
+    }
+
+    let tokens: Vec<&str> = query_norm.split_whitespace().collect();
+    if !artist_norm.is_empty()
+        && !tokens.is_empty()
+        && tokens.iter().all(|token| artist_norm.contains(token))
+        && !reasons.contains(&"exact")
+    {
+        reasons.push("artist");
+    }
+
+    if track.preview {
+        reasons.push("preview");
+    } else if !track.stream_url.is_empty() || track.source == "audius" || track.source == "archive" {
+        reasons.push("full");
+    }
+    reasons.truncate(3);
+    reasons
+}
+
+/// Локальные подсказки: что уже есть в библиотеке и как формулировали раньше.
+pub fn suggest_local(
+    query: &str,
+    library: &[Track],
+    recent: &[String],
+    limit: usize,
+) -> (Vec<(Track, f64)>, Vec<String>) {
+    let mut tracks: Vec<(Track, f64)> = Vec::new();
+    let mut queries: Vec<String> = Vec::new();
+    let trimmed = query.trim();
+    if trimmed.is_empty() {
+        for item in recent.iter().take(limit) {
+            if !queries.iter().any(|existing| existing.eq_ignore_ascii_case(item)) {
+                queries.push(item.clone());
+            }
+        }
+        return (tracks, queries);
+    }
+
+    for track in library {
+        let title_score = similarity(trimmed, &track.title);
+        let artist_score = similarity(trimmed, &track.artist);
+        let label = format!("{} {}", track.artist, track.title);
+        let combined = similarity(trimmed, &label);
+        let score = title_score.max(artist_score * 0.9).max(combined);
+        if score >= 0.45 {
+            tracks.push((track.clone(), score));
+        }
+    }
+    tracks.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    tracks.truncate(limit);
+
+    let lower = trimmed.to_lowercase();
+    for item in recent {
+        if queries.len() >= limit {
+            break;
+        }
+        if item.to_lowercase().contains(&lower) && !queries.iter().any(|existing| existing.eq_ignore_ascii_case(item)) {
+            queries.push(item.clone());
+        }
+    }
+    for (track, _) in tracks.iter().take(limit) {
+        if queries.len() >= limit * 2 {
+            break;
+        }
+        let completion = if track.artist.is_empty() {
+            track.title.clone()
+        } else {
+            format!("{} — {}", track.artist, track.title)
+        };
+        if !queries.iter().any(|existing| existing.eq_ignore_ascii_case(&completion)) {
+            queries.push(completion);
+        }
+    }
+    (tracks, queries)
+}
+
+/// Фильтры выдачи, которые приходят из интерфейса.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RankFilters {
+    pub full_only: bool,
+    pub min_duration_ms: i64,
+}
+
+/// Ранжирование с фильтрами: «только полные треки», «длиннее N секунд».
+pub fn rank_filtered(query: &str, items: &[Track], filters: RankFilters) -> Vec<(Track, f64)> {
+    let filtered: Vec<Track> = items
+        .iter()
+        .filter(|track| {
+            if filters.full_only && track.preview {
+                return false;
+            }
+            if filters.min_duration_ms > 0
+                && track.duration_ms > 0
+                && track.duration_ms < filters.min_duration_ms
+            {
+                return false;
+            }
+            true
+        })
+        .cloned()
+        .collect();
+    rank(query, &filtered)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn sample(title: &str, artist: &str, duration_ms: i64) -> Track {
+        Track {
+            id: format!("audius:{title}"),
+            source: "audius".into(),
+            source_id: title.into(),
+            title: title.into(),
+            artist: artist.into(),
+            duration_ms,
+            ..Default::default()
+        }
+    }
 
     fn track(id: &str, source: &str, title: &str, artist: &str) -> Track {
         Track {
@@ -148,6 +354,70 @@ mod tests {
         // Побеждает Audius: полный трек и максимальный вес источника.
         assert_eq!(ranked[0].0.id, "1");
         assert_eq!(ranked[0].0.source, "audius");
+    }
+
+
+    #[test]
+    fn expands_cyrillic_query() {
+        let variants = expand("Кино — Группа крови");
+        assert_eq!(variants[0].kind, "original");
+        assert!(variants
+            .iter()
+            .any(|variant| variant.kind == "translit" && variant.query.to_lowercase().contains("kino")));
+        assert!(variants.iter().any(|variant| variant.kind == "swap"));
+        let mut keys: Vec<String> = variants.iter().map(|variant| normalize(&variant.query)).collect();
+        keys.sort();
+        keys.dedup();
+        assert_eq!(keys.len(), variants.len(), "варианты не должны дублироваться");
+    }
+
+    #[test]
+    fn explains_transliterated_track() {
+        let mut item = sample("Gruppa Krovi", "Kino", 285_000);
+        item.stream_url = "https://example.com/stream".into();
+        let reasons = explain("Группа крови", &item);
+        assert!(reasons.contains(&"translit"), "reasons = {reasons:?}");
+        assert!(reasons.contains(&"full"));
+    }
+
+    #[test]
+    fn filters_previews_and_short_tracks() {
+        let mut preview = sample("Only Time", "Enya", 30_000);
+        preview.preview = true;
+        let items = vec![sample("Only Time", "Enya", 211_000), preview];
+        let full = rank_filtered(
+            "only time",
+            &items,
+            RankFilters {
+                full_only: true,
+                min_duration_ms: 0,
+            },
+        );
+        assert_eq!(full.len(), 1);
+        assert!(!full[0].0.preview);
+
+        let longer = rank_filtered(
+            "only time",
+            &items,
+            RankFilters {
+                full_only: false,
+                min_duration_ms: 120_000,
+            },
+        );
+        assert_eq!(longer.len(), 1);
+    }
+
+    #[test]
+    fn suggests_local_tracks_and_queries() {
+        let mut item = sample("Группа крови", "Кино", 285_000);
+        item.id = "local:1".into();
+        let library = vec![item];
+        let recent = vec!["kino live".to_string(), "nirvana".to_string()];
+        let (tracks, queries) = suggest_local("kino", &library, &recent, 5);
+        assert_eq!(tracks.len(), 1);
+        assert_eq!(tracks[0].0.id, "local:1");
+        assert!(queries.iter().any(|query| query.as_str() == "kino live"));
+        assert!(queries.iter().any(|query| query.contains("Кино")));
     }
 
     #[test]

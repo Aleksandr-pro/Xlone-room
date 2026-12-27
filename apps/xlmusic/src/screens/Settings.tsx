@@ -86,7 +86,18 @@ export function SettingsScreen() {
       </div>
       <div className="card">
         <div className="row" style={{ gap: 12, marginBottom: 10 }}>
-          <div style={{ width: 40, height: 40, borderRadius: 12, background: gradientFor('widget'), display: 'grid', placeItems: 'center' }}>
+          <div
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: 13,
+              background: gradientFor('widget'),
+              color: '#0b0b0b',
+              display: 'grid',
+              placeItems: 'center',
+              boxShadow: 'inset 0 1px 0 rgba(255,255,255,.45)',
+            }}
+          >
             <Icon name="widget" size={18} />
           </div>
           <div className="list-item__text">

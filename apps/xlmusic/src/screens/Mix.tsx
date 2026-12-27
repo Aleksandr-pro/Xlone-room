@@ -9,16 +9,16 @@ import { toast } from '../lib/platform';
 import { allTracks, createPlaylist, playTracks, smartMixIds, useApp } from '../lib/store';
 import { formatLongDuration, trackCountLabel } from '../lib/format';
 import type { Track } from '../lib/types';
-import { Cover, Empty, Icon, TrackRow } from '../ui/kit';
+import { Cover, Empty, Icon, TrackRow, type IconName } from '../ui/kit';
 
 const MOODS = [
-  { id: 'energy', ru: 'Энергия', en: 'Energy', emoji: '⚡️' },
-  { id: 'calm', ru: 'Спокойствие', en: 'Calm', emoji: '🌊' },
-  { id: 'focus', ru: 'Фокус', en: 'Focus', emoji: '🎯' },
-  { id: 'night', ru: 'Ночь', en: 'Night', emoji: '🌙' },
-  { id: 'workout', ru: 'Тренировка', en: 'Workout', emoji: '🔥' },
-  { id: 'russian', ru: 'Русское', en: 'Russian', emoji: '🪩' },
-  { id: 'fresh', ru: 'Новинки', en: 'Fresh', emoji: '✨' },
+  { id: 'energy', ru: 'Энергия', en: 'Energy', icon: 'bolt' as IconName },
+  { id: 'calm', ru: 'Спокойствие', en: 'Calm', icon: 'wave' as IconName },
+  { id: 'focus', ru: 'Фокус', en: 'Focus', icon: 'target' as IconName },
+  { id: 'night', ru: 'Ночь', en: 'Night', icon: 'moon' as IconName },
+  { id: 'workout', ru: 'Тренировка', en: 'Workout', icon: 'flame' as IconName },
+  { id: 'russian', ru: 'Русское', en: 'Russian', icon: 'disc' as IconName },
+  { id: 'fresh', ru: 'Новинки', en: 'Fresh', icon: 'sparkles' as IconName },
 ];
 
 export function MixScreen({ onOpenPlaylist }: { onOpenPlaylist: (id: string) => void }) {
@@ -69,7 +69,7 @@ export function MixScreen({ onOpenPlaylist }: { onOpenPlaylist: (id: string) => 
 
       <div style={{ marginBottom: 14 }}>
         <Chips
-          items={MOODS.map((item) => ({ value: item.id, label: `${item.emoji} ${t(item.ru, item.en)}` }))}
+          items={MOODS.map((item) => ({ value: item.id, label: `${t(item.ru, item.en)}` }))}
           selected={[mood]}
           type="single"
           onToggle={(value) => {
@@ -85,7 +85,7 @@ export function MixScreen({ onOpenPlaylist }: { onOpenPlaylist: (id: string) => 
         <div className="row row--between" style={{ alignItems: 'flex-start' }}>
           <div>
             <div className="genui-title">
-              <span>{moodMeta.emoji}</span> {t('Микс', 'Mix')} · {t(moodMeta.ru, moodMeta.en)}
+              <Icon name={moodMeta.icon} size={14} /> {t('Микс', 'Mix')} · {t(moodMeta.ru, moodMeta.en)}
             </div>
             <div className="small" style={{ opacity: 0.65, marginTop: 4 }}>
               {trackCountLabel(mixTracks.length)} · {formatLongDuration(totalMs)}
@@ -170,7 +170,7 @@ export function MixScreen({ onOpenPlaylist }: { onOpenPlaylist: (id: string) => 
       ) : (
         <div style={{ marginTop: 18 }}>
           <Empty
-            emoji="🎛"
+            icon="wand"
             title={t('Микс появится здесь', 'Your mix will appear here')}
             text={t(
               'Ядро учитывает лайки, историю прослушиваний и разнообразие исполнителей — каждый микс уникален.',

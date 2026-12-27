@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   dedupeTracks,
+  expandQuery,
+  explainMatch,
   exportPlaylist,
   matchImported,
   normalize,
@@ -8,6 +10,7 @@ import {
   queueStep,
   rankSearch,
   similarity,
+  suggestLocal,
   smartMix,
   sortTracks,
   transliterate,
@@ -172,5 +175,45 @@ describe('поиск', () => {
     const ranked = rankSearch('blinding lights', items);
     expect(ranked[0].id).toBe('2');
     expect(ranked).toHaveLength(1);
+  });
+});
+
+describe('открытый поиск', () => {
+  it('разворачивает кириллический запрос в варианты', () => {
+    const variants = expandQuery('Кино — Группа крови');
+    expect(variants[0]).toMatchObject({ kind: 'original' });
+    expect(variants.some((variant) => variant.kind === 'translit' && /kino/i.test(variant.query))).toBe(true);
+    expect(variants.some((variant) => variant.kind === 'swap' && /Группа крови/i.test(variant.query))).toBe(true);
+    // Один и тот же запрос не дублируется под разными видами.
+    const unique = new Set(variants.map((variant) => normalize(variant.query)));
+    expect(unique.size).toBe(variants.length);
+  });
+
+  it('объясняет транслитерированное совпадение', () => {
+    const reasons = explainMatch('Группа крови', track({ title: 'Gruppa Krovi', artist: 'Kino' }));
+    expect(reasons).toContain('translit');
+  });
+
+  it('скрывает превью по фильтру и помечает полные треки', () => {
+    const items = [
+      track({ id: 'audius:1', title: 'Only Time', artist: 'Enya', durationMs: 211000 }),
+      track({ id: 'itunes:2', source: 'itunes', title: 'Only Time', artist: 'Enya', preview: true, durationMs: 30000 }),
+    ];
+    const full = rankSearch('only time', items, { fullOnly: true });
+    expect(full).toHaveLength(1);
+    expect(full[0].id).toBe('audius:1');
+    expect(full[0].why).toContain('full');
+
+    const all = rankSearch('only time', items);
+    expect(all).toHaveLength(1);
+    expect(all[0].preview).toBe(false);
+  });
+
+  it('подсказывает свои треки и прошлые запросы', () => {
+    const library = [track({ id: 'local:1', title: 'Группа крови', artist: 'Кино' })];
+    const suggestion = suggestLocal('kino', library, ['kino live', 'nirvana']);
+    expect(suggestion.tracks.map((item) => item.id)).toContain('local:1');
+    expect(suggestion.queries).toContain('kino live');
+    expect(suggestion.queries.some((query) => query.includes('Кино'))).toBe(true);
   });
 });

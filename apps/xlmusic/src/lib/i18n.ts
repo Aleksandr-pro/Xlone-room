@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import { useApp } from './store';
 
 export type Locale = 'ru' | 'en';
@@ -6,7 +7,9 @@ export type Locale = 'ru' | 'en';
 export function useT(): (ru: string, en: string) => string {
   const app = useApp();
   const locale = app.library.settings.locale;
-  return (ru: string, en: string) => (locale === 'en' ? en : ru);
+  // Стабильная функция: иначе любой useEffect с `t` в зависимостях
+  // перезапускается на каждый рендер и уходит в бесконечный цикл.
+  return useCallback((ru: string, en: string) => (locale === 'en' ? en : ru), [locale]);
 }
 
 export function useLocale(): Locale {

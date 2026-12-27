@@ -247,7 +247,18 @@ export function ImportScreen({
           <div className="grid" style={{ gap: 8 }}>
             {PLATFORMS.map((platform) => (
               <div className="list-item" key={platform.id} style={{ padding: '10px 0' }}>
-                <div style={{ width: 38, height: 38, borderRadius: 11, background: gradientFor(platform.id), display: 'grid', placeItems: 'center' }}>
+                <div
+                  style={{
+                    width: 38,
+                    height: 38,
+                    borderRadius: 13,
+                    background: gradientFor(platform.id),
+                    color: '#0b0b0b',
+                    display: 'grid',
+                    placeItems: 'center',
+                    boxShadow: 'inset 0 1px 0 rgba(255,255,255,.45)',
+                  }}
+                >
                   <Icon name="globe" size={17} />
                 </div>
                 <div className="list-item__text">
@@ -440,7 +451,7 @@ export function ImportScreen({
               ))
             ) : (
               <Empty
-                emoji="🕳️"
+                icon="layers"
                 title={t('Кандидатов нет', 'No candidates')}
                 text={t('Этот трек отсутствует в открытых каталогах. Можно пропустить его и сохранить остальные.', 'This track is not in open catalogues. Skip it and keep the rest.')}
               />

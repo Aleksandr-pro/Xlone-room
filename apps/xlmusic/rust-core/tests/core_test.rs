@@ -152,3 +152,42 @@ fn queue_and_overview() {
     assert_eq!(overview.get("trackCount").unwrap().int_or(0), 2);
     assert_eq!(overview.get("playlistCount").unwrap().int_or(0), 1);
 }
+
+#[test]
+fn search_expand_and_suggest_commands() {
+    let expanded = value("search.expand", r#"{"query":"Кино — Группа крови"}"#);
+    let variants = expanded.get("variants").unwrap().as_arr();
+    assert!(variants.len() >= 3);
+    assert_eq!(variants[0].get("kind").unwrap().as_str(), Some("original"));
+    assert!(variants
+        .iter()
+        .any(|variant| variant.get("kind").and_then(|v| v.as_str()) == Some("translit")));
+
+    let suggested = value(
+        "search.suggest",
+        r#"{"query":"kino","items":[{"id":"local:1","title":"Группа крови","artist":"Кино"}],"recent":["kino live"]}"#,
+    );
+    assert_eq!(suggested.get("tracks").unwrap().as_arr().len(), 1);
+    assert!(suggested
+        .get("queries")
+        .unwrap()
+        .as_arr()
+        .iter()
+        .any(|item| item.as_str() == Some("kino live")));
+}
+
+#[test]
+fn search_rank_attaches_reasons_and_filters() {
+    let ranked = value(
+        "search.rank",
+        r#"{"query":"only time","filters":{"fullOnly":true},"items":[
+            {"id":"audius:1","source":"audius","sourceId":"1","title":"Only Time","artist":"Enya","durationMs":211000,"preview":false},
+            {"id":"itunes:2","source":"itunes","sourceId":"2","title":"Only Time","artist":"Enya","durationMs":30000,"preview":true}
+        ]}"#,
+    );
+    let items = ranked.get("items").unwrap().as_arr();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].get("id").unwrap().as_str(), Some("audius:1"));
+    let why = items[0].get("why").unwrap().as_arr();
+    assert!(why.iter().any(|code| code.as_str() == Some("full")));
+}

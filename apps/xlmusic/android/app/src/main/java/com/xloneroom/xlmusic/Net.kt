@@ -8,6 +8,8 @@ import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
 import java.util.zip.GZIPInputStream
 
 /**
@@ -34,47 +36,86 @@ object Net {
         }
     }
 
+    /**
+     * Открытый поиск: все источники опрашиваются параллельно, каждый присылает
+     * свой статус (сколько нашёл, за сколько миллисекунд, что сломалось).
+     * Интерфейс показывает это как живые индикаторы у источников.
+     */
     fun search(query: String, sourcesRaw: String): String {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) {
-            return JSONObject().put("ok", true).put("items", JSONArray()).toString()
+            return JSONObject()
+                .put("ok", true)
+                .put("items", JSONArray())
+                .put("stats", JSONArray())
+                .toString()
         }
-        val sources = sourcesRaw.split(',')
+        val requested = sourcesRaw.split(',')
             .map { it.trim().lowercase() }
             .filter { it.isNotEmpty() }
-            .ifEmpty { listOf("audius", "archive", "itunes") }
+            .ifEmpty { listOf("audius", "archive", "itunes", "deezer") }
+        val known = listOf("audius", "archive", "itunes", "deezer")
+        val sources = requested.filter { known.contains(it) }.ifEmpty { known }
+
+        val executor = Executors.newFixedThreadPool(sources.size.coerceAtLeast(1))
+        val tasks = sources.map { id ->
+            Callable {
+                val startedAt = System.currentTimeMillis()
+                try {
+                    val list = when (id) {
+                        "audius" -> audiusSearch(trimmed)
+                        "itunes" -> itunesSearch(trimmed)
+                        "archive" -> archiveSearch(trimmed)
+                        "deezer" -> deezerSearch(trimmed)
+                        else -> emptyList()
+                    }
+                    SourceResult(id, list, null, System.currentTimeMillis() - startedAt)
+                } catch (t: Throwable) {
+                    SourceResult(id, emptyList(), t.message ?: t.toString(), System.currentTimeMillis() - startedAt)
+                }
+            }
+        }
 
         val items = JSONArray()
+        val stats = JSONArray()
         val errors = JSONArray()
-
-        if (sources.contains("audius")) {
-            try {
-                audiusSearch(trimmed).forEach { items.put(it) }
-            } catch (t: Throwable) {
-                errors.put("audius: ${t.message}")
+        try {
+            executor.invokeAll(tasks).forEach { future ->
+                val result = try {
+                    future.get()
+                } catch (t: Throwable) {
+                    SourceResult("unknown", emptyList(), t.message ?: "failed", 0)
+                }
+                result.items.forEach { items.put(it) }
+                val stat = JSONObject()
+                    .put("id", result.id)
+                    .put("ok", result.error == null)
+                    .put("count", result.items.size)
+                    .put("ms", result.ms)
+                if (result.error != null) {
+                    stat.put("error", result.error)
+                    errors.put("${result.id}: ${result.error}")
+                }
+                stats.put(stat)
             }
-        }
-        if (sources.contains("itunes")) {
-            try {
-                itunesSearch(trimmed).forEach { items.put(it) }
-            } catch (t: Throwable) {
-                errors.put("itunes: ${t.message}")
-            }
-        }
-        if (sources.contains("archive")) {
-            try {
-                archiveSearch(trimmed).forEach { items.put(it) }
-            } catch (t: Throwable) {
-                errors.put("archive: ${t.message}")
-            }
+        } finally {
+            executor.shutdown()
         }
 
         return JSONObject()
             .put("ok", true)
             .put("items", items)
+            .put("stats", stats)
             .put("errors", errors)
             .toString()
     }
+
+    private class SourceResult(
+        val id: String,
+        val items: List<JSONObject>,
+        val error: String?,
+        val ms: Long,
+    )
 
     /** Подбирает прямой аудио-URL для трека, если его не было в результатах поиска. */
     fun resolveStream(trackJson: String): String {
@@ -184,6 +225,43 @@ object Net {
             track.put("preview", true)
             track.put("year", 0)
             track.put("genre", raw.optString("primaryGenreName", ""))
+            track.put("addedAt", 0)
+            track.put("playCount", 0)
+            out.add(track)
+        }
+        return out
+    }
+
+    // ------------------------------------------------------------- Deezer
+
+    private fun deezerSearch(query: String): List<JSONObject> {
+        val url = "https://api.deezer.com/search?q=${URLEncoder.encode(query, "UTF-8")}&limit=25"
+        val payload = JSONObject(fetch(url))
+        val data = payload.optJSONArray("data") ?: return emptyList()
+        val out = ArrayList<JSONObject>(data.length())
+        for (i in 0 until data.length()) {
+            val raw = data.optJSONObject(i) ?: continue
+            val preview = raw.optString("preview", "")
+            if (preview.isEmpty()) continue
+            val album = raw.optJSONObject("album")
+            val artist = raw.optJSONObject("artist")
+            val track = JSONObject()
+            track.put("id", "deezer:${raw.optString("id", "")}")
+            track.put("source", "deezer")
+            track.put("sourceId", raw.optString("id", ""))
+            track.put("title", raw.optString("title", ""))
+            track.put("artist", artist?.optString("name", "") ?: "")
+            track.put("album", album?.optString("title", "") ?: "")
+            track.put("durationMs", Math.round(raw.optDouble("duration", 0.0) * 1000.0))
+            track.put(
+                "artworkUrl",
+                album?.optString("cover_medium", "")?.takeIf { it.isNotEmpty() }
+                    ?: album?.optString("cover_big", "") ?: ""
+            )
+            track.put("streamUrl", preview)
+            track.put("preview", true)
+            track.put("year", 0)
+            track.put("genre", "")
             track.put("addedAt", 0)
             track.put("playCount", 0)
             out.add(track)
