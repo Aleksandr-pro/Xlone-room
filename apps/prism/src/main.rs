@@ -470,6 +470,9 @@ fn open_in_browser(url: &str) {
 // ------------------------- События окна -------------------------
 
 fn setup_window_events(app: &AppHandle, window: &Window) {
+    // `on_window_event` требует замыкание `'static` (оно живёт вместе с окном),
+    // поэтому внутрь уходит владелка AppHandle, а не ссылка на него.
+    let app = app.clone();
     let win = window.clone();
     let last_save = Arc::new(Mutex::new(Instant::now()));
 
