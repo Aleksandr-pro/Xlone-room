@@ -265,7 +265,9 @@ class PlaybackService : Service() {
                     it.seekTo(0)
                     it.start()
                 } else {
-                    moveStep(forward = true)
+                    // Автопереход не заворачивает список: в конце очереди просто
+                    // останавливаемся. Заворот — только для ручного «дальше».
+                    moveStep(forward = true, manual = false)
                 }
             }
             mediaPlayer.setOnErrorListener { _, what, extra ->
