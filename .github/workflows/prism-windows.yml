@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -26,29 +26,75 @@ jobs:
         with:
           components: rustfmt
 
-      # Кэш cargo: Prism тянет Tauri, wry/webview2-com и плагины — без кэша
-      # каждая сборка расходует десятки минут только на зависимости.
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: apps/prism
 
-      - name: Tauri CLI
-        run: cargo install tauri-cli --version "^2.0" --locked
-
       - name: Format check
         working-directory: apps/prism
         run: cargo fmt -- --check
 
-      - name: Build installers
-        working-directory: apps/prism
-        run: cargo tauri build
+      # Tauri CLI ставим из npm: пакет тянет готовый бинарник, сборка cargo
+      # из исходников съедает 6-8 минут на каждый прогон.
+      - name: Tauri CLI
+        run: npm install --no-save @tauri-apps/cli@^2
 
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: prism-installers
-          path: |
-            apps/prism/target/release/bundle/nsis/*.exe
-            apps/prism/target/release/bundle/msi/*.msi
-          if-no-files-found: warn
+      - name: Build installers
+        id: build
+        working-directory: apps/prism
+        shell: bash
+        run: |
+          npx tauri build > ../build.log 2>&1
+          echo "exit=$?" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      # Полный лог Actions лежит на results-receiver, который доступен не везде;
+      # вывод сборки публикуется отдельным check-run — его читает обычный
+      # api.github.com.
+      - name: Publish build log
+        if: always()
+        working-directory: apps
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ ! -f build.log ]; then echo "no build.log"; exit 0; fi
+          tr -d '\r' < build.log > clean.log
+          grep -E "error|warning: unused|-->" clean.log | head -120 > excerpt.log
+          [ -s excerpt.log ] || tail -n 80 clean.log > excerpt.log
+          python3 - <<'PY'
+          import json, os
+          body = open('excerpt.log', encoding='utf-8', errors='replace').read()[:60000] or 'empty'
+          payload = {
+              'name': 'Prism build log',
+              'head_sha': os.environ['GITHUB_SHA'],
+              'status': 'completed',
+              'conclusion': 'neutral',
+              'output': {
+                  'title': 'build exit=%s' % os.environ.get('STEP_EXIT', ''),
+                  'summary': '```\n%s\n```' % body,
+              },
+          }
+          json.dump(payload, open('payload.json', 'w', encoding='utf-8'))
+          PY
+          gh api -X POST "repos/$GITHUB_REPOSITORY/check-runs" --input payload.json --silent
+          grep -E "^error" excerpt.log | head -40 | sed 's/^/::error::/' || true
+
+      - name: Publish prerelease with installers
+        if: steps.build.outputs.exit == '0'
+        working-directory: apps/prism
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          find target/release/bundle -type f \( -name '*.exe' -o -name '*.msi' \) -print > assets.txt
+          cat assets.txt
+          args=()
+          while IFS= read -r f; do args+=("$f"); done < assets.txt
+          gh release delete prism-dev --yes --cleanup-tag 2>/dev/null || true
+          gh release create prism-dev --prerelease --title "Prism dev build" "${args[@]}"
+
+      - name: Fail if build failed
+        if: steps.build.outputs.exit != '0'
+        run: exit 1
