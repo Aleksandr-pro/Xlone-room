@@ -5,7 +5,7 @@
 и расчёты идут локально на телефоне**.
 
 Прямая ссылка на APK:
-[`XLONE-1C.apk`](https://github.com/Aleksandr-pro/Xlone-room/releases/latest/download/XLONE-1C.apk)
+[`XLONE-1C.apk`](https://github.com/Aleksandr-pro/Xlone-room/releases/download/xlone1c-v1.0.2/XLONE-1C.apk)
 (каждая сборка также публикует релиз `xlone1c-v1.0.<номер запуска>` с тем же файлом).
 
 ## Главная идея: поля настраиваются под любой товар
