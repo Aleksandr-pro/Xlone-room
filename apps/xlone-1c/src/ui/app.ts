@@ -19,7 +19,7 @@ import { FIELD_LIBRARY, FIELD_TYPE_LABELS, fieldsForItem, makeFieldDef } from '.
 import { appVersionNative, downloadUpdate, saveFileToDevice, stampNow, toastNative } from '../core/fileBridge';
 import { CATEGORY_ICON_KEYS, categoryIcon, icon, normalizeCategoryIcon } from './icons';
 import { renderCatalog, unmountCatalog } from './catalog';
-import { checkForUpdates, type UpdateInfo } from '../core/updates';
+import { checkForUpdates, CURRENT_TAG, type UpdateInfo } from '../core/updates';
 import { CURRENCIES, UNIT_PRESETS } from '../core/types';
 
 
@@ -37,8 +37,8 @@ type ModalState =
   | { kind: 'update' }
   | null;
 
-const RELEASES_URL = 'https://github.com/Aleksandr-pro/Xlone-room/releases/download/xlone1c-v1.0.5/XLONE-1C.apk';
-const APP_VERSION = '1.0.5';
+const RELEASES_URL = 'https://github.com/Aleksandr-pro/Xlone-room/releases/download/xlone1c-v1.0.10/XLONE-1C.apk';
+const APP_VERSION = '1.0.10';
 const CATEGORY_COLORS = ['#0B5FFF', '#16C784', '#FFB020', '#8B5CF6', '#EC4899', '#64748B', '#EF4444', '#06B6D4'];
 
 let state: AppState;
@@ -1030,7 +1030,9 @@ async function refreshUpdateCheck(manual: boolean): Promise<void> {
   updateError = '';
   if (view === 'settings') render();
   try {
-    const info = await checkForUpdates();
+    const native = appVersionNative();
+    const currentTag = /^1\.0\.\d+$/.test(native) ? `xlone1c-v${native}` : CURRENT_TAG;
+    const info = await checkForUpdates(currentTag);
     pendingUpdate = info;
     updateStatus = info ? 'available' : 'latest';
     updateCheckedAt = Date.now();

@@ -12,7 +12,7 @@
 | :--- | :--- | :---: | :---: | :---: | :--- |
 | **XL3D** | Blender 5.x (5.0–5.3) | ~1.2 GB | **< 120 KB** | Готов (v1.4) | [Скачать XL3D.apk](https://github.com/Aleksandr-pro/Xlone-room/releases/latest/download/XL3D.apk) |
 | **StudioEffect(SU)** | Adobe After Effects | ~4.5 GB | **< 100 KB** | Готов (v1.3.1) | [Скачать StudioEffect-SU.apk](https://github.com/Aleksandr-pro/Xlone-room/releases/download/studioeffect-v1.3.11/StudioEffect-SU.apk) |
-| **Xlone 1C** | 1С:Предприятие (личный склад) | ~1 GB+ | **< 500 KB** | Готов (v1.0.0) | [Скачать XLONE-1C.apk](https://github.com/Aleksandr-pro/Xlone-room/releases/download/xlone1c-v1.0.5/XLONE-1C.apk) |
+| **Xlone 1C** | 1С:Предприятие (личный склад) | ~1 GB+ | **< 500 KB** | Готов (v1.0.0) | [Скачать XLONE-1C.apk](https://github.com/Aleksandr-pro/Xlone-room/releases/download/xlone1c-v1.0.10/XLONE-1C.apk) |
 
 ---
 
