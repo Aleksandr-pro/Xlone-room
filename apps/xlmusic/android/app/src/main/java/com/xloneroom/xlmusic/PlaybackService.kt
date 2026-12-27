@@ -9,7 +9,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.media.AudioAttributes
 import android.media.AudioManager
-import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -27,7 +26,7 @@ import org.json.JSONObject
 import java.util.concurrent.Executors
 
 /**
- * Нативное воспроизведение: системный MediaPlayer (никаких тяжёлых плееров),
+ * Нативное воспроизведение: ExoPlayer (mp3 + HLS, без превью-обрезки),
  * MediaSession для экрана блокировки и наушников, foreground-уведомление и
  * синхронизация с виджетами.
  *
@@ -63,7 +62,7 @@ class PlaybackService : Service() {
         }
     }
 
-    private var player: MediaPlayer? = null
+    private var player: AudioEngine? = null
     private var queue: JSONArray = JSONArray()
     private var index: Int = -1
     private var repeatMode: String = "off"
@@ -98,8 +97,8 @@ class PlaybackService : Service() {
         when (change) {
             AudioManager.AUDIOFOCUS_LOSS -> pauseInternal()
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> pauseInternal()
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> player?.setVolume(0.25f, 0.25f)
-            AudioManager.AUDIOFOCUS_GAIN -> player?.setVolume(1f, 1f)
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> player?.setVolume(0.25f)
+            AudioManager.AUDIOFOCUS_GAIN -> player?.setVolume(1f)
         }
     }
 
@@ -247,49 +246,44 @@ class PlaybackService : Service() {
 
     private fun startStream(url: String, track: JSONObject, autoplay: Boolean) {
         releasePlayer()
-        val mediaPlayer = MediaPlayer()
-        player = mediaPlayer
+        val engine = AudioEngine(this)
+        player = engine
+        engine.onReady = {
+            prepared = true
+            buffering = false
+            if (autoplay) {
+                requestAudioFocus()
+                engine.play()
+                playing = true
+                handler.removeCallbacks(ticker)
+                handler.post(ticker)
+            }
+            updateMetadata(track)
+            broadcastState()
+        }
+        engine.onBuffering = { active ->
+            buffering = active
+            broadcastState()
+        }
+        engine.onEnded = {
+            if (repeatMode == "one") {
+                engine.seekTo(0)
+                engine.play()
+            } else {
+                // Автопереход не заворачивает список: в конце очереди просто
+                // останавливаемся. Заворот — только для ручного «дальше».
+                moveStep(forward = true, manual = false)
+            }
+        }
+        engine.onError = { message ->
+            buffering = false
+            prepared = false
+            playing = false
+            lastError = "Ошибка воспроизведения: $message"
+            broadcastState()
+        }
         try {
-            mediaPlayer.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build()
-            )
-            mediaPlayer.setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
-            mediaPlayer.setOnPreparedListener {
-                prepared = true
-                buffering = false
-                if (autoplay) {
-                    requestAudioFocus()
-                    it.start()
-                    playing = true
-                    handler.removeCallbacks(ticker)
-                    handler.post(ticker)
-                }
-                updateMetadata(track)
-                broadcastState()
-            }
-            mediaPlayer.setOnCompletionListener {
-                if (repeatMode == "one") {
-                    it.seekTo(0)
-                    it.start()
-                } else {
-                    // Автопереход не заворачивает список: в конце очереди просто
-                    // останавливаемся. Заворот — только для ручного «дальше».
-                    moveStep(forward = true, manual = false)
-                }
-            }
-            mediaPlayer.setOnErrorListener { _, what, extra ->
-                buffering = false
-                prepared = false
-                playing = false
-                lastError = "Ошибка воспроизведения ($what/$extra)"
-                broadcastState()
-                true
-            }
-            mediaPlayer.setDataSource(applicationContext, Uri.parse(url))
-            mediaPlayer.prepareAsync()
+            engine.open(url, streamHeaders(url), autoplay)
         } catch (t: Throwable) {
             buffering = false
             lastError = "Не удалось открыть поток: ${t.message}"
@@ -297,17 +291,25 @@ class PlaybackService : Service() {
         }
     }
 
+    /** SeFon отдаёт файл только при наличии Referer, остальным он не мешает. */
+    private fun streamHeaders(url: String): Map<String, String> {
+        if (url.contains("sefon.pro")) {
+            return mapOf("Referer" to "https://sefon.pro/", "Accept" to "*/*")
+        }
+        return mapOf("Accept" to "*/*")
+    }
+
     private fun togglePlayback() {
-        val mediaPlayer = player
-        if (mediaPlayer == null || !prepared) {
+        val engine = player
+        if (engine == null || !prepared) {
             prepareCurrent(autoplay = true)
             return
         }
-        if (mediaPlayer.isPlaying) {
+        if (engine.isPlaying) {
             pauseInternal()
         } else {
             requestAudioFocus()
-            mediaPlayer.start()
+            engine.play()
             playing = true
             handler.removeCallbacks(ticker)
             handler.post(ticker)
@@ -420,7 +422,6 @@ class PlaybackService : Service() {
 
     private fun releasePlayer() {
         try {
-            player?.reset()
             player?.release()
         } catch (t: Throwable) {
             // уже освобождён
@@ -451,7 +452,7 @@ class PlaybackService : Service() {
         state.put("buffering", buffering)
         state.put("index", index)
         val position = try {
-            if (prepared) player?.currentPosition ?: 0 else 0
+            if (prepared) player?.position ?: 0 else 0
         } catch (t: Throwable) {
             0
         }
@@ -559,7 +560,7 @@ class PlaybackService : Service() {
             .setState(
                 if (playing) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED,
                 try {
-                    if (prepared) (player?.currentPosition ?: 0).toLong() else 0L
+                    if (prepared) (player?.position ?: 0).toLong() else 0L
                 } catch (t: Throwable) {
                     0L
                 },

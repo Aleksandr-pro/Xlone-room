@@ -76,4 +76,8 @@ dependencies {
     // Никаких Compose/Room/ExoPlayer — ядро логики живёт в Rust.
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.media:media:1.7.0")
+    // ExoPlayer: полные треки SoundCloud приходят как HLS (fMP4), обычный
+    // MediaPlayer такое не открывает. Тянет и mp3, и m4a, и m3u8.
+    implementation("androidx.media3:media3-exoplayer:1.5.1")
+    implementation("androidx.media3:media3-exoplayer-hls:1.5.1")
 }

@@ -34,7 +34,10 @@ import {
   searchTracks,
   sourceHealth,
   trendCandidates,
+  SEARCH_SOURCES,
+  sourceMeta,
 } from '../src/lib/platform';
+import { sourceLabel } from '../src/lib/format';
 import { playTracks, getState, restoreLibrary } from '../src/lib/store';
 
 function track(partial: Partial<Track>): Track {
@@ -318,13 +321,13 @@ describe('каталоги по ключу и диагностика', () => {
     expect(canUseKeyedSources()).toBe(false);
     expect(searchMode()).toBe('guest');
     // в браузере гостевой сервис не проходит CORS — остаются открытые каталоги
-    expect([...searchSources()].sort()).toEqual(['archive', 'audius', 'deezer', 'itunes']);
+    expect([...searchSources()].sort()).toEqual(['archive', 'audius', 'deezer', 'itunes', 'sefon', 'soundcloud']);
 
-    // на телефоне первым и единственным основным источником становится Яндекс без ключа
+    // на телефоне к гостевому Яндексу добавляются каталоги полных треков без ключа
     (window as any).AndroidBridge = { callAsync: () => undefined };
     expect(searchMode()).toBe('guest');
-    expect(searchSources()).toEqual(['yandex']);
-    expect(searchSources(['deezer', 'itunes'])).toEqual(['yandex']);
+    expect(searchSources()).toEqual(['yandex', 'soundcloud', 'sefon']);
+    expect(searchSources(['deezer', 'itunes'])).toEqual(['yandex', 'soundcloud', 'sefon']);
     delete (window as any).AndroidBridge;
     localStorage.clear();
   });
@@ -341,7 +344,7 @@ describe('каталоги по ключу и диагностика', () => {
     localStorage.clear();
   });
 
-  it('с подключёнными сервисами поиск идёт только через них', () => {
+  it('с подключёнными сервисами поиск идёт через них и полные каталоги', () => {
     localStorage.clear();
     localStorage.setItem(
       'xlmusic.keyed.v1',
@@ -350,7 +353,8 @@ describe('каталоги по ключу и диагностика', () => {
     (window as any).AndroidBridge = { callAsync: () => undefined };
     expect(searchMode()).toBe('services');
     const active = searchSources();
-    expect([...active].sort()).toEqual(['vk', 'yandex']);
+    // сервисы пользователя + каталоги, которые отдают полные треки без подписки
+    expect([...active].sort()).toEqual(['sefon', 'soundcloud', 'vk', 'yandex']);
     expect(active).not.toContain('deezer');
     delete (window as any).AndroidBridge;
     localStorage.clear();
@@ -361,7 +365,7 @@ describe('каталоги по ключу и диагностика', () => {
     localStorage.setItem('xlmusic.keyed.v1', JSON.stringify({ spotify: { clientId: 'i', clientSecret: 's' } }));
     (window as any).AndroidBridge = { callAsync: () => undefined };
     // vk в настройках включён, но ключа нет: остаются подключённый Spotify и гостевой Яндекс
-    expect(searchSources(['vk'])).toEqual(['spotify', 'yandex']);
+    expect(searchSources(['vk'])).toEqual(['spotify', 'yandex', 'soundcloud', 'sefon']);
     delete (window as any).AndroidBridge;
     localStorage.clear();
   });
@@ -515,5 +519,19 @@ describe('резервная копия библиотеки', () => {
     expect(getState().library.tracks['backup:1']?.title).toBe('Из бэкапа');
     expect(restoreLibrary('{"hello":1}')).toBe(0);
     expect(restoreLibrary('не json')).toBe(0);
+  });
+});
+
+describe('источники полных треков', () => {
+  it('SoundCloud и SeFon подключены как полные и без ключей', () => {
+    for (const id of ['soundcloud', 'sefon']) {
+      const meta = SEARCH_SOURCES.find((item) => item.id === id);
+      expect(meta, `источник ${id}`).toBeTruthy();
+      expect(meta?.full).toBe(true);
+      expect(meta?.keyed).toBeFalsy();
+    }
+    expect(sourceLabel('soundcloud')).toBe('SoundCloud');
+    expect(sourceLabel('sefon')).toBe('SeFon');
+    expect(sourceMeta('sefon').label).toBe('SeFon');
   });
 });

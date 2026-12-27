@@ -580,7 +580,14 @@ export function explainMatch(query: string, track: Track): string[] {
     reasons.push('artist');
   }
   if (track.preview) reasons.push('preview');
-  else if (track.streamUrl || track.source === 'audius' || track.source === 'archive') reasons.push('full');
+  else if (
+    track.streamUrl ||
+    track.source === 'audius' ||
+    track.source === 'archive' ||
+    track.source === 'soundcloud' ||
+    track.source === 'sefon'
+  )
+    reasons.push('full');
   return reasons.slice(0, 3);
 }
 

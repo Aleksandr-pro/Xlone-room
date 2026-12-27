@@ -318,7 +318,10 @@ export interface SearchSource {
 }
 
 export const SEARCH_SOURCES: SearchSource[] = [
-  // Основной поиск — музыкальные сервисы, к которым у пользователя есть доступ.
+  // Полные треки без подписки и без ключей — основная выдача.
+  { id: 'soundcloud', label: 'SoundCloud', note: 'полные треки', full: true },
+  { id: 'sefon', label: 'SeFon', note: 'полные mp3 320', full: true },
+  // Музыкальные сервисы, к которым у пользователя есть доступ.
   { id: 'vk', label: 'VK', note: 'прямые ссылки на треки', full: true, keyed: true },
   { id: 'yandex', label: 'Яндекс Музыка', note: 'каталог; ищет и без ключа', full: false, keyed: true, guest: true },
   { id: 'spotify', label: 'Spotify', note: 'превью 30 c', full: false, keyed: true },
@@ -331,6 +334,8 @@ export const SEARCH_SOURCES: SearchSource[] = [
 
 export const KEYLESS_SOURCES = SEARCH_SOURCES.filter((source) => !source.keyed).map((source) => source.id);
 export const KEYED_IDS = SEARCH_SOURCES.filter((source) => source.keyed).map((source) => source.id);
+/** Полные треки без ключей: подключаются к выдаче вместе с сервисами. */
+export const FULL_KEYLESS_SOURCES = ['soundcloud', 'sefon'];
 /** Сервисы, доступные без ключа: сейчас это Яндекс Музыка (гостевой поиск). */
 export const GUEST_SOURCES = SEARCH_SOURCES.filter((source) => source.guest).map((source) => source.id);
 
@@ -460,9 +465,12 @@ export function searchSources(enabled: string[] = []): string[] {
   const keyed = canUseKeyedSources() ? connectedKeyedSources() : [];
   const services = [...keyed, ...GUEST_SOURCES.filter((id) => !keyed.includes(id))]
     .filter((id) => available.has(id));
+  // Каталоги, которые отдают полные треки без подписки, идут вместе с сервисами:
+  // иначе гостевая выдача Яндекса (30 c) остаётся единственной и трек обрывается.
+  const full = FULL_KEYLESS_SOURCES.filter((id) => available.has(id));
   if (services.length) {
-    const chosen = enabled.filter((id) => services.includes(id));
-    return healthyFirst(chosen.length ? chosen : services);
+    const chosen = enabled.filter((id) => services.includes(id) || full.includes(id));
+    return healthyFirst(chosen.length ? chosen : [...services, ...full]);
   }
   const open = enabled.filter((id) => KEYLESS_SOURCES.includes(id) && available.has(id));
   return healthyFirst(open.length ? open : KEYLESS_SOURCES.filter((id) => available.has(id)));

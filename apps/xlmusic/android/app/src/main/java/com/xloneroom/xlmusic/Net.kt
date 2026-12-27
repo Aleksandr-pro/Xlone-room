@@ -205,7 +205,7 @@ object Net {
             }
             val source = track.optString("source", "")
             val sourceId = track.optString("sourceId", "")
-            val stream = when (source) {
+            var stream = when (source) {
                 "archive" -> ResolvedStream(archiveStreamUrl(sourceId), false)
                 "audius" -> {
                     val host = audiusHost() ?: ""
@@ -218,9 +218,21 @@ object Net {
                     if (resolved.url.isNotEmpty()) resolved
                     else ResolvedStream(previewFallback(track), true)
                 }
-                // Spotify в приложении не отдаёт поток: играем превью.
-                "spotify" -> ResolvedStream(previewFallback(track), true)
+                // SoundCloud: полный трек, отдаётся HLS-плейлистом.
+                "soundcloud" -> ResolvedStream(soundcloudStream(sourceId), false)
+                // SeFon: прямой mp3 320, ссылка спрятана в карточке трека.
+                "sefon" -> ResolvedStream(sefonResolve(sourceId), false)
+                "spotify" -> ResolvedStream("", false)
                 else -> ResolvedStream("", false)
+            }
+            // Если сервис отдал только превью (гостевой Яндекс, Spotify) —
+            // сначала ищем полную версию в каталогах без подписки.
+            if (source != "soundcloud" && source != "sefon" && (stream.url.isEmpty() || stream.preview)) {
+                val full = fullTrackFallback(track)
+                when {
+                    full.url.isNotEmpty() -> stream = full
+                    stream.url.isEmpty() -> stream = ResolvedStream(previewFallback(track), true)
+                }
             }
             JSONObject()
                 .put("ok", stream.url.isNotEmpty())
@@ -547,6 +559,8 @@ object Net {
             "spotify" -> spotifySearch(query, secrets.optString("spotify", ""))
             "yandex" -> yandexSearch(query, secrets.optString("yandex", ""))
             "vk" -> vkSearch(query, secrets.optString("vk", ""))
+            "soundcloud" -> soundcloudSearch(query)
+            "sefon" -> sefonSearch(query)
             else -> emptyList()
         }
     }
@@ -800,6 +814,303 @@ object Net {
     }
 
     // --------------------------------------------------------------- HTTP
+
+    // ------------------------------------------------- SoundCloud, SeFon и фуллы
+    /**
+     * Полные треки без подписки и без ключей.
+     *
+     * SoundCloud: client_id вытаскивается из JS-бандлов сайта и кешируется на
+     * несколько часов, поиск идёт через api-v2, а поток — HLS-плейлист (его
+     * открывает ExoPlayer). SeFon: mp3 320, прямая ссылка лежит в карточке
+     * трека в атрибутах data-url/data-key — base64 плюс посимвольная
+     * перестановка по ключу.
+     */
+    private const val BROWSER_UA =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    private const val SC_CLIENT_KEY = "xlmusic.soundcloud.client.v1"
+
+    @Volatile
+    private var scClient: String = ""
+
+    @Volatile
+    private var scClientAt: Long = 0L
+
+    private fun soundcloudClientId(): String {
+        val now = System.currentTimeMillis()
+        if (scClient.length == 32 && now - scClientAt < 6 * 3_600_000L) return scClient
+        val context = appContext
+        if (context != null) {
+            val cached = Storage.read(context, SC_CLIENT_KEY) ?: ""
+            if (cached.startsWith("{")) {
+                try {
+                    val obj = JSONObject(cached)
+                    val id = obj.optString("id", "")
+                    val at = obj.optLong("at", 0L)
+                    if (id.length == 32 && now - at < 6 * 3_600_000L) {
+                        scClient = id
+                        scClientAt = at
+                        return id
+                    }
+                } catch (t: Throwable) {
+                    // кеш битый — перезапишем
+                }
+            }
+        }
+        val home = try {
+            fetch("https://soundcloud.com/", mapOf("User-Agent" to BROWSER_UA, "Accept" to "text/html"))
+        } catch (t: Throwable) {
+            return ""
+        }
+        val assets = Regex("src=\"(https://a-v2\\.sndcdn\\.com/assets/[^\"]+\\.js)\"")
+            .findAll(home).map { it.groupValues[1] }.toList()
+        var found = ""
+        for (asset in assets.takeLast(8)) {
+            val js = try {
+                fetch(asset, mapOf("User-Agent" to BROWSER_UA))
+            } catch (t: Throwable) {
+                continue
+            }
+            val match = Regex("client_id[:=]\\s*\"([A-Za-z0-9]{32})\"").find(js) ?: continue
+            found = match.groupValues[1]
+            break
+        }
+        if (found.isEmpty()) {
+            found = Regex("""client_id=([A-Za-z0-9]{32})""").find(home)?.groupValues?.get(1) ?: ""
+        }
+        if (found.length != 32) return ""
+        scClient = found
+        scClientAt = now
+        if (context != null) {
+            Storage.write(context, SC_CLIENT_KEY, JSONObject().put("id", found).put("at", now).toString())
+        }
+        return found
+    }
+
+    private fun soundcloudJson(url: String): JSONObject = JSONObject(
+        fetch(url, mapOf("User-Agent" to BROWSER_UA, "Accept" to "application/json"))
+    )
+
+    private fun soundcloudSearch(query: String): List<JSONObject> {
+        if (query.isBlank()) return emptyList()
+        val client = soundcloudClientId()
+        if (client.isEmpty()) return emptyList()
+        val url = "https://api-v2.soundcloud.com/search/tracks?q=" +
+            URLEncoder.encode(query, "UTF-8") + "&limit=25&client_id=" + client
+        val collection = soundcloudJson(url).optJSONArray("collection") ?: return emptyList()
+        val items = ArrayList<JSONObject>()
+        for (i in 0 until collection.length()) {
+            val wrapper = collection.optJSONObject(i) ?: continue
+            val track = wrapper.optJSONObject("track") ?: wrapper
+            val trackId = track.optString("id", "")
+            if (trackId.isEmpty()) continue
+            if (track.optBoolean("policy", false)) continue
+            val user = track.optJSONObject("user")
+            var art = track.optString("artwork_url", "")
+            if (art.isEmpty()) art = user?.optString("avatar_url", "") ?: ""
+            art = art.replace("-large", "-t500")
+            items.add(
+                JSONObject()
+                    .put("id", "soundcloud-$trackId")
+                    .put("source", "soundcloud")
+                    .put("sourceId", trackId)
+                    .put("title", track.optString("title", ""))
+                    .put("artist", user?.optString("username", "") ?: "")
+                    .put("album", "")
+                    .put("durationMs", track.optLong("duration", 0L))
+                    .put("artworkUrl", art)
+                    .put("streamUrl", "")
+                    .put("preview", false)
+            )
+        }
+        return items
+    }
+
+    private fun soundcloudStream(trackId: String): String {
+        val client = soundcloudClientId()
+        if (client.isEmpty() || trackId.isEmpty()) return ""
+        val track = soundcloudJson("https://api-v2.soundcloud.com/tracks/$trackId?client_id=$client")
+        val transcodings = track.optJSONObject("media")?.optJSONArray("transcodings") ?: return ""
+        var progressive = ""
+        var hls = ""
+        for (i in 0 until transcodings.length()) {
+            val item = transcodings.optJSONObject(i) ?: continue
+            val format = item.optJSONObject("format") ?: continue
+            val url = item.optString("url", "")
+            if (url.isEmpty()) continue
+            when (format.optString("protocol", "")) {
+                "progressive" -> if (progressive.isEmpty()) progressive = url
+                "hls" -> if (hls.isEmpty()) hls = url
+            }
+        }
+        val chosen = progressive.ifEmpty { hls }
+        if (chosen.isEmpty()) return ""
+        val separator = if (chosen.contains("?")) "&" else "?"
+        val resolved = soundcloudJson(chosen + separator + "client_id=" + client)
+        return resolved.optString("url", "")
+    }
+
+    private val SEFON_HEADERS = mapOf(
+        "User-Agent" to BROWSER_UA,
+        "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language" to "ru,en;q=0.9",
+        "Referer" to "https://sefon.pro/",
+    )
+
+    private fun sefonSearch(query: String): List<JSONObject> {
+        if (query.isBlank()) return emptyList()
+        val html = fetch(
+            "https://sefon.pro/search/?q=" + URLEncoder.encode(query, "UTF-8"),
+            SEFON_HEADERS,
+        )
+        val marks = Regex("<div class=\"mp3\"\\s+data-mp3_id=\"(\\d+)\"\\s*>").findAll(html).toList()
+        if (marks.isEmpty()) return emptyList()
+        val items = ArrayList<JSONObject>()
+        for (index in marks.indices) {
+            if (items.size >= 20) break
+            val start = marks[index].range.last
+            val end = if (index + 1 < marks.size) marks[index + 1].range.first else minOf(html.length, start + 12_000)
+            if (end <= start) continue
+            val block = html.substring(start, end)
+            val songHtml = Regex("<div class=\"song_name\">(.*?)</div>", RegexOption.DOT_MATCHES_ALL)
+                .find(block)?.groupValues?.get(1) ?: continue
+            val href = Regex("href=\"([^\"]+)\"").find(songHtml)?.groupValues?.get(1) ?: continue
+            if (!href.startsWith("/mp3/")) continue
+            val title = sefonText(songHtml)
+            if (title.isEmpty()) continue
+            val artist = Regex("<div class=\"artist_name\">(.*?)</div>", RegexOption.DOT_MATCHES_ALL)
+                .find(block)?.let { sefonText(it.groupValues[1]) } ?: ""
+            val clock = Regex("<span class=\"value\">\\s*([0-9:]+)\\s*</span>").find(block)?.groupValues?.get(1) ?: ""
+            val art = Regex("(?:data-src|src)=\"((?:https?:)?//[^\"]+\\.(?:jpe?g|png|webp)[^\"]*)\"")
+                .find(block)?.groupValues?.get(1) ?: ""
+            items.add(
+                JSONObject()
+                    .put("id", "sefon-" + marks[index].groupValues[1])
+                    .put("source", "sefon")
+                    .put("sourceId", href)
+                    .put("title", title)
+                    .put("artist", artist)
+                    .put("album", "")
+                    .put("durationMs", clockMs(clock))
+                    .put("artworkUrl", if (art.startsWith("//")) "https:$art" else art)
+                    .put("streamUrl", "")
+                    .put("preview", false)
+            )
+        }
+        return items
+    }
+
+    private fun sefonText(raw: String): String {
+        var out = raw.replace(Regex("<[^>]+>"), " ")
+        val entities = mapOf(
+            "&amp;" to "&", "&quot;" to "\"", "&#039;" to "'", "&#39;" to "'",
+            "&apos;" to "'", "&lt;" to "<", "&gt;" to ">", "&nbsp;" to " ",
+        )
+        for ((from, to) in entities) out = out.replace(from, to)
+        return out.replace(Regex("\\s+"), " ").trim()
+    }
+
+    private fun clockMs(value: String): Long {
+        val parts = value.split(":").mapNotNull { it.trim().toLongOrNull() }
+        if (parts.isEmpty()) return 0L
+        var seconds = 0L
+        for (part in parts) seconds = seconds * 60 + part
+        return seconds * 1000
+    }
+
+    private fun sefonResolve(pagePath: String): String {
+        if (pagePath.isEmpty()) return ""
+        val pageUrl = if (pagePath.startsWith("http")) pagePath else "https://sefon.pro$pagePath"
+        val html = fetch(pageUrl, SEFON_HEADERS)
+        val anchors = Regex("<a[^>]*url_protected[^>]*>").findAll(html).map { it.value }.toList()
+        val ordered = anchors.filter { it.contains("download", true) } + anchors.filter { !it.contains("download", true) }
+        for (anchor in ordered) {
+            val key = Regex("data-key=[\"']([^\"']+)").find(anchor)?.groupValues?.get(1) ?: continue
+            val raw = (
+                Regex("data-url=[\"']([^\"']+)[\"']").find(anchor)
+                    ?: Regex("href=[\"'](#[^\"']+)[\"']").find(anchor)
+                )?.groupValues?.get(1) ?: continue
+            val decoded = sefonDecode(raw, key)
+            if (decoded.isEmpty()) continue
+            val url = if (decoded.startsWith("/")) "https://sefon.pro$decoded" else decoded
+            if (url.startsWith("https://")) return url
+        }
+        return Regex("property=\"og:audio\"\\s+content=\"([^\"]+)\"")
+            .find(html)?.groupValues?.get(1) ?: ""
+    }
+
+    /** base64 + перестановка: на каждый символ ключа справа налево режем и крутим. */
+    private fun sefonDecode(value: String, key: String): String {
+        var raw = if (value.startsWith("#")) value.substring(1) else value
+        for (char in key.reversed()) {
+            raw = raw.split(char).reversed().joinToString(char.toString())
+        }
+        return try {
+            String(android.util.Base64.decode(raw, android.util.Base64.DEFAULT), Charsets.UTF_8)
+        } catch (t: Throwable) {
+            ""
+        }
+    }
+
+    /**
+     * Полная версия «чужого» трека: сначала SeFon (mp3), затем SoundCloud (HLS).
+     * Так 30-секундная гостевая выдача Яндекса и Spotify перестаёт быть тупиком.
+     */
+    private fun fullTrackFallback(track: JSONObject): ResolvedStream {
+        val title = track.optString("title", "")
+        val artist = track.optString("artist", "")
+        if (title.isBlank() && artist.isBlank()) return ResolvedStream("", false)
+        val queries = listOf("$artist $title".trim(), title.trim())
+            .filter { it.length >= 2 }.distinct()
+
+        for (query in queries) {
+            val found = try {
+                sefonSearch(query)
+            } catch (t: Throwable) {
+                emptyList()
+            }
+            val best = found.firstOrNull { sameTrack(it, title, artist) }
+            if (best != null) {
+                val url = try {
+                    sefonResolve(best.optString("sourceId", ""))
+                } catch (t: Throwable) {
+                    ""
+                }
+                if (url.isNotEmpty()) return ResolvedStream(url, false)
+            }
+        }
+        for (query in queries) {
+            val found = try {
+                soundcloudSearch(query)
+            } catch (t: Throwable) {
+                emptyList()
+            }
+            val best = found.firstOrNull { sameTrack(it, title, artist) }
+            if (best != null) {
+                val url = try {
+                    soundcloudStream(best.optString("sourceId", ""))
+                } catch (t: Throwable) {
+                    ""
+                }
+                if (url.isNotEmpty()) return ResolvedStream(url, false)
+            }
+        }
+        return ResolvedStream("", false)
+    }
+
+    private fun sameTrack(candidate: JSONObject, title: String, artist: String): Boolean {
+        val candidateTitle = norm(candidate.optString("title", ""))
+        val candidateArtist = norm(candidate.optString("artist", ""))
+        val wantedTitle = norm(title)
+        val wantedArtist = norm(artist)
+        if (candidateTitle.isEmpty() || wantedTitle.isEmpty()) return false
+        val titleOk = candidateTitle.contains(wantedTitle) || wantedTitle.contains(candidateTitle)
+        val artistOk = wantedArtist.isEmpty() || candidateArtist.isEmpty() ||
+            candidateArtist.contains(wantedArtist) || wantedArtist.contains(candidateArtist)
+        return titleOk && artistOk
+    }
+
+    private fun norm(value: String): String =
+        value.lowercase().replace(Regex("[^a-zа-яё0-9]+"), " ").trim()
 
     private fun fetch(url: String, headers: Map<String, String> = emptyMap()): String =
         request(url, "GET", headers, null)
