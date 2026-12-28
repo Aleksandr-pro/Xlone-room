@@ -6,9 +6,10 @@
   "description": "Контур — мобильное приложение для работы с контурными картами",
   "scripts": {
     "dev": "node tools/serve.mjs",
-    "test": "node --test src/tests/",
+    "test": "node --test 'src/tests/*.test.js'",
     "test:wasm": "node tools/test-wasm.mjs",
-    "build": "node tools/build.mjs"
+    "build": "node tools/build.mjs",
+    "serve": "node tools/serve.mjs"
   },
   "devDependencies": {
     "jsdom": "^31.3.0"

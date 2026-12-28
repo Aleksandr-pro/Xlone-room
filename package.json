@@ -16,6 +16,9 @@
     "test": "npm --workspaces run test",
     "test:su": "npm --workspace=apps/studio-effect-su run test",
     "test:xl3d": "npm --workspace=apps/xl3d run test",
-    "typecheck": "npm --workspaces run typecheck"
+    "typecheck": "npm --workspaces run typecheck",
+    "dev:kontur": "npm --workspace=apps/kontur run dev",
+    "build:kontur": "npm --workspace=apps/kontur run build",
+    "test:kontur": "npm --workspace=apps/kontur run test"
   }
 }
