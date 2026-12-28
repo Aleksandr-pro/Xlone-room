@@ -12,6 +12,8 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -42,3 +44,18 @@ jobs:
             exit $code
           fi
           ls -lh target/wasm32-unknown-unknown/release/kontur_core.wasm
+
+      - name: Публикация лога сборки в ветку ci-log
+        if: always()
+        run: |
+          set -e
+          mkdir -p /tmp/out
+          { cat /tmp/log 2>/dev/null; echo "=== build ==="; cat /tmp/build.log 2>/dev/null; } > /tmp/out/log.txt || true
+          cd /tmp/out
+          git init -q -b ci-log
+          git config user.email ci@local
+          git config user.name ci
+          cp /tmp/out/log.txt ./log.txt
+          git add log.txt
+          git commit -qm "ci log"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ci-log
