@@ -137,7 +137,7 @@ export function assignmentFormScreen(app, assignmentId = null) {
       h('div.card.stack', {},
         h('span.field__label', { text: 'Контурная карта' }),
         mapChips,
-        h('p.small.muted', { text: 'На карте уже есть границы областей, крупные реки, озёра и моря с подписями.' }),
+        h('p.small.muted', { text: 'На карте уже есть контуры стран и областей, крупные реки, озёра и подписи — ученику остаётся расставить знаки.' }),
       ),
       h('div.card.stack', {},
         h('span.field__label', { text: 'Классы' }),

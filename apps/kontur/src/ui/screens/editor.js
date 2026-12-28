@@ -17,7 +17,7 @@ export function editorScreen(app, assignmentId) {
   const readOnly = Boolean(detail.mySubmission?.submittedAt);
 
   let marks = detail.mySubmission?.marks ? structuredClone(detail.mySubmission.marks) : [];
-  let customSigns = [];
+  let customSigns = loadCustomSigns();
   let sign = app.kontur.allDesignations.find((item) => item.code === 'city') || null;
   let tool = 'draw';
   let saveTimer = 0;
@@ -258,6 +258,7 @@ export function editorScreen(app, assignmentId) {
             shapes: app.kontur.shapes || [],
             onCreate: (created) => {
               customSigns = [...customSigns, created];
+              saveCustomSigns(customSigns);
               useSign(created);
             },
           }),
@@ -283,6 +284,27 @@ export function editorScreen(app, assignmentId) {
   });
 
   return root;
+}
+
+const CUSTOM_KEY = 'kontur.customSigns.v1';
+
+/** Свои знаки ученика переживают перезапуск приложения. */
+function loadCustomSigns() {
+  try {
+    const raw = window.localStorage?.getItem(CUSTOM_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((item) => item && item.title).slice(0, 20) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCustomSigns(signs) {
+  try {
+    window.localStorage?.setItem(CUSTOM_KEY, JSON.stringify(signs.slice(-20)));
+  } catch {
+    /* приватный режим — просто не запоминаем */
+  }
 }
 
 /** Значок обозначения для списков и палитры. */

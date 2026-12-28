@@ -133,6 +133,17 @@ test('полный путь: школа, класс, задание, работ�
   fill(lastSheet().querySelector('input'), 'Астана');
   clickText('Поставить', lastSheet());
 
+  // Свой знак: ученик придумывает обозначение и оно попадает в легенду.
+  clickText('＋ Свой знак');
+  const signFields = inputs(lastSheet());
+  fill(signFields[0], 'Рудный район');
+  fill(signFields[1], 'Р');
+  clickText('Добавить знак', lastSheet());
+  tap(0.3, 0.35);
+  fill(lastSheet().querySelector('input'), 'Конырат');
+  clickText('Поставить', lastSheet());
+  assert.match(text(document.querySelector('.editor__legend')), /Рудный район/);
+
   clickText('Сдать');
   assert.match(sheetText(), /Работа сдана/);
   clickText('Готово', lastSheet());
@@ -164,6 +175,18 @@ test('полный путь: школа, класс, задание, работ�
   clickText('Добавить', lastSheet());
   assert.match(toastText(), /Оценка 9\/10/);
   assert.match(screenText(), /9\/10/);
+
+  // После перезапуска работа открывается вместе с легендой ученика,
+  // а свой знак остался в палитре.
+  await newApp(studentStorage);
+  const card = [...document.querySelectorAll('.card')].find((node) => text(node).includes('Рельеф Казахстана'));
+  assert.ok(card, 'после перезапуска задание на месте');
+  click(card);
+  assert.match(screenText(), /Легенда ученика/);
+  assert.match(screenText(), /Рудный район/);
+  assert.match(screenText(), /Конырат/);
+  const savedSigns = JSON.parse(window.localStorage.getItem('kontur.customSigns.v1'));
+  assert.ok(savedSigns.some((item) => item.title === 'Рудный район'), 'свой знак запомнился');
 });
 
 test('данные сохраняются между запусками приложения', async () => {
