@@ -1,0 +1,26 @@
+name: Kontur core (Rust)
+
+on:
+  push:
+    branches: [main, 'arena/**']
+    paths:
+      - 'apps/kontur/crates/**'
+      - '.github/workflows/kontur-core-ci.yml'
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Тесты ядра
+        working-directory: apps/kontur/crates/kontur-core
+        run: cargo test --all-targets
+      - name: Сборка WebAssembly
+        working-directory: apps/kontur/crates/kontur-core
+        run: |
+          cargo build --release --target wasm32-unknown-unknown
+          ls -lh target/wasm32-unknown-unknown/release/kontur_core.wasm

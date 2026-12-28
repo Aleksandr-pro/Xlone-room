@@ -1,0 +1,152 @@
+use super::*;
+
+#[test]
+fn login_normalization() {
+    assert_eq!(normalize_login("  Aigul.7 ").unwrap(), "aigul.7");
+    assert!(normalize_login("a").is_err());
+    assert!(normalize_login("ученик").is_err());
+    assert!(normalize_login("-abc").is_err());
+    assert!(normalize_login("a".repeat(30).as_str()).is_err());
+}
+
+#[test]
+fn password_limits() {
+    assert!(check_password("123").is_err());
+    assert!(check_password("1234").is_ok());
+    assert!(check_password(&"x".repeat(80)).is_err());
+}
+
+#[test]
+fn colors_validation() {
+    assert!(is_color("#1f2933"));
+    assert!(is_color("#FFFFFF"));
+    assert!(!is_color("1f2933"));
+    assert!(!is_color("#12345"));
+    assert!(!is_color("#gggggg"));
+}
+
+#[test]
+fn packet_roundtrip_and_tamper() {
+    let payload = obj(vec![("t", s("a")), ("topic", s("Рельеф Казахстана"))]);
+    let code = encode_packet("KNTA1", &payload);
+    assert!(code.starts_with("KNTA1."));
+    let decoded = decode_packet("KNTA1", &code).unwrap();
+    assert_eq!(decoded.str_of("topic"), Some("Рельеф Казахстана"));
+
+    // Код можно вставить вместе с текстом сообщения и переносами строк.
+    let wrapped = format!("Задание: Рельеф\n\nКод задания:\n{}\n", code);
+    assert!(decode_packet("KNTA1", &wrapped).is_ok());
+
+    let mut broken = code.clone();
+    broken.pop();
+    broken.push(if code.ends_with('A') { 'B' } else { 'A' });
+    assert!(decode_packet("KNTA1", &broken).is_err());
+}
+
+#[test]
+fn packet_rejects_other_type() {
+    let payload = obj(vec![("t", s("s"))]);
+    let code = encode_packet("KNTS1", &payload);
+    let error = decode_packet("KNTA1", &code).err().unwrap();
+    assert_eq!(error.code, "VALIDATION");
+}
+
+#[test]
+fn file_names_are_safe() {
+    assert_eq!(sanitize_file_part("Рельеф: горы/реки?"), "Рельеф горыреки");
+    assert_eq!(sanitize_file_part("   "), "Работа");
+    assert!(sanitize_file_part(&"а".repeat(100)).chars().count() <= 40);
+}
+
+#[test]
+fn time_helpers() {
+    let request = obj(vec![("now", s("2026-02-01T10:00:00.000Z"))]);
+    assert_eq!(iso_or_now(Some("2026-03-01T00:00:00.000Z"), &request), "2026-03-01T00:00:00.000Z");
+    assert_eq!(iso_or_now(Some("завтра"), &request), "2026-02-01T10:00:00.000Z");
+    assert_eq!(iso_or_now(None, &request), "2026-02-01T10:00:00.000Z");
+    assert!(looks_like_iso("2026-03-01"));
+    assert!(!looks_like_iso("01.03.2026"));
+}
+
+#[test]
+fn legend_validation_rules() {
+    let good = obj(vec![(
+        "legend",
+        arr(vec![obj(vec![
+            ("id", s("l1")),
+            ("name", s("Горы")),
+            ("color", s("#c0392b")),
+            ("shape", s("triangle")),
+        ])]),
+    )]);
+    assert_eq!(parse_legend(&good).unwrap().len(), 1);
+
+    let bad_color = obj(vec![(
+        "legend",
+        arr(vec![obj(vec![("name", s("Горы")), ("color", s("red")), ("shape", s("dot"))])]),
+    )]);
+    assert_eq!(parse_legend(&bad_color).err().unwrap().code, "VALIDATION");
+
+    let bad_shape = obj(vec![(
+        "legend",
+        arr(vec![obj(vec![("name", s("Горы")), ("color", s("#000000")), ("shape", s("rocket"))])]),
+    )]);
+    assert!(parse_legend(&bad_shape).is_err());
+
+    let too_many: Vec<Value> = (0..(MAX_LEGEND + 1))
+        .map(|i| {
+            obj(vec![
+                ("id", s(format!("l{}", i))),
+                ("name", s("Объект")),
+                ("color", s("#000000")),
+                ("shape", s("dot")),
+            ])
+        })
+        .collect();
+    let overflow = obj(vec![("legend", arr(too_many))]);
+    assert!(parse_legend(&overflow).is_err());
+}
+
+#[test]
+fn marks_validation_rules() {
+    let good = obj(vec![(
+        "marks",
+        arr(vec![obj(vec![
+            ("id", s("m1")),
+            ("tool", s("point")),
+            ("points", arr(vec![arr(vec![n(0.2), n(0.4)])])),
+            ("label", s("Алтай")),
+        ])]),
+    )]);
+    assert_eq!(parse_marks(&good).unwrap().len(), 1);
+
+    let outside = obj(vec![(
+        "marks",
+        arr(vec![obj(vec![
+            ("id", s("m1")),
+            ("tool", s("point")),
+            ("points", arr(vec![arr(vec![n(1.5), n(0.4)])])),
+        ])]),
+    )]);
+    assert!(parse_marks(&outside).is_err());
+
+    let long_label = obj(vec![(
+        "marks",
+        arr(vec![obj(vec![
+            ("id", s("m1")),
+            ("tool", s("text")),
+            ("points", arr(vec![arr(vec![n(0.2), n(0.4)])])),
+            ("label", s("а".repeat(MAX_LABEL + 1))),
+        ])]),
+    )]);
+    assert!(parse_marks(&long_label).is_err());
+}
+
+#[test]
+fn password_hash_is_salted() {
+    let salt = make_salt("aigul", 3);
+    assert_eq!(salt.len(), 16);
+    assert_ne!(hash_password(&salt, "1234"), hash_password(&salt, "12345"));
+    assert_ne!(make_salt("aigul", 3), make_salt("aigul", 4));
+    assert_eq!(hash_password(&salt, "1234"), hash_password(&salt, "1234"));
+}
