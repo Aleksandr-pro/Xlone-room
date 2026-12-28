@@ -52,6 +52,16 @@ jobs:
           mkdir -p ../../../web/vendor
           cp target/wasm32-unknown-unknown/release/kontur_core.wasm ../../../web/vendor/kontur_core.wasm
           ls -lh ../../../web/vendor/kontur_core.wasm
+          # Публикуем ядро, чтобы проверять его локально без Rust.
+          if [ -n "${GH_TOKEN:-}" ]; then
+            tmp=$(mktemp -d)
+            cp ../../../web/vendor/kontur_core.wasm "$tmp/kontur_core.wasm"
+            ( cd "$tmp" && git init -q && git add kontur_core.wasm \
+              && git -c user.email=ci@local -c user.name=ci commit -qm "ядро ${GITHUB_SHA}" \
+              && git push -f -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:wasm-build ) || true
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Node.js
         uses: actions/setup-node@v4
@@ -64,11 +74,15 @@ jobs:
 
       - name: Проверка ядра в Node (ABI WebAssembly)
         working-directory: apps/kontur
-        run: node tools/test-wasm.mjs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash tools/ci-run.sh abi node tools/test-wasm.mjs
 
       - name: Тесты интерфейса
         working-directory: apps/kontur
-        run: node --test 'src/tests/*.test.js'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash tools/ci-run.sh ui node --test 'src/tests/*.test.js'
 
       - name: Сборка веб-части
         working-directory: apps/kontur
