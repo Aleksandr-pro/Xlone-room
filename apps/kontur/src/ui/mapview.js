@@ -1,18 +1,23 @@
 /**
- * Рабочее поле карты: контур, сетка, отметки ученика, масштабирование.
- * Умеет рисовать и в режиме просмотра (учитель), и в режиме работы (ученик).
+ * Рабочее поле карты: основа (контур, области, реки, озёра, подписи),
+ * метки ученика, масштабирование. Одинаково работает на телефоне и в просмотре.
  */
 
 const DEFAULT_COLOR = '#233746';
+const INK = '#16202a';
 
 export const TOOLS = [
   { id: 'pan', icon: '✥', label: 'Двигать карту' },
-  { id: 'point', icon: '●', label: 'Точка' },
-  { id: 'line', icon: '〰', label: 'Линия' },
-  { id: 'text', icon: 'Т', label: 'Подпись' },
-  { id: 'area', icon: '▱', label: 'Область' },
+  { id: 'draw', icon: '✎', label: 'Ставить знак' },
   { id: 'erase', icon: '✕', label: 'Удалить' },
 ];
+
+const DASH_PATTERNS = {
+  solid: [],
+  dashed: [10, 6],
+  dotted: [2, 5],
+  dashdot: [12, 5, 2, 5],
+};
 
 export class MapView {
   /**
@@ -23,18 +28,19 @@ export class MapView {
     this.canvas = canvas;
     this.map = options.map || { rings: [], aspect: 1.6 };
     this.marks = options.marks || [];
-    this.legend = options.legend || [];
-    this.activeLegendId = options.activeLegendId || null;
-    this.tool = options.tool || 'point';
+    this.sign = options.sign || null;
+    this.tool = options.tool || 'draw';
     this.editable = options.editable !== false;
     this.onMarksChange = options.onMarksChange || (() => {});
     this.onNeedLabel = options.onNeedLabel || null;
+    this.onPick = options.onPick || null;
 
     this.zoom = 1;
     this.pan = { x: 0, y: 0 };
     this.pointers = new Map();
     this.drag = null;
     this.size = { width: 0, height: 0 };
+    this.dpr = 1;
     this.ctx = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
 
     this.#bind();
@@ -53,13 +59,9 @@ export class MapView {
     this.draw();
   }
 
-  setLegend(legend) {
-    this.legend = legend || [];
-    this.draw();
-  }
-
-  setActiveLegend(id) {
-    this.activeLegendId = id || null;
+  setSign(sign) {
+    this.sign = sign || null;
+    if (sign && sign.kind === 'line') this.tool = 'draw';
   }
 
   setTool(tool) {
@@ -94,7 +96,7 @@ export class MapView {
   rect() {
     const aspect = this.map.aspect || 1.6;
     const { width, height } = this.size;
-    const padding = 14;
+    const padding = 12;
     const availableWidth = Math.max(40, width - padding * 2);
     const availableHeight = Math.max(40, height - padding * 2);
     const baseWidth = Math.min(availableWidth, availableHeight * aspect);
@@ -154,20 +156,6 @@ export class MapView {
     };
   }
 
-  legendItemFor(id) {
-    return this.legend.find((item) => item.id === id) || null;
-  }
-
-  colorFor(mark) {
-    const item = this.legendItemFor(mark.legendId);
-    return item?.color || DEFAULT_COLOR;
-  }
-
-  shapeFor(mark) {
-    const item = this.legendItemFor(mark.legendId);
-    return item?.shape || 'dot';
-  }
-
   draw() {
     const ctx = this.ctx;
     if (!ctx) return;
@@ -178,34 +166,16 @@ export class MapView {
     ctx.fillRect(0, 0, this.size.width, this.size.height);
 
     const rect = this.rect();
-    // Море и фон рабочего поля.
     ctx.fillStyle = '#f3f7f8';
     ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
 
-    this.#drawGrid(ctx, rect);
     this.#drawRings(ctx, rect);
+    this.#drawLines(ctx, rect, this.map.rivers, { color: '#7fa6d8', width: 1.4 });
+    this.#drawLakes(ctx, rect);
+    this.#drawLines(ctx, rect, this.map.regions, { color: '#b9c4ca', width: 1, dash: [2, 4] });
+    this.#drawLabels(ctx, rect);
     for (const mark of this.marks) this.#drawMark(ctx, mark, rect);
     this.#drawScale(ctx, rect);
-  }
-
-  #drawGrid(ctx, rect) {
-    ctx.save();
-    ctx.strokeStyle = '#dde6e9';
-    ctx.lineWidth = 1;
-    ctx.setLineDash([3, 5]);
-    for (let i = 1; i < 10; i += 1) {
-      const x = rect.x + (rect.width * i) / 10;
-      const y = rect.y + (rect.height * i) / 10;
-      ctx.beginPath();
-      ctx.moveTo(x, rect.y);
-      ctx.lineTo(x, rect.y + rect.height);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(rect.x, y);
-      ctx.lineTo(rect.x + rect.width, y);
-      ctx.stroke();
-    }
-    ctx.restore();
   }
 
   #drawRings(ctx, rect) {
@@ -221,26 +191,86 @@ export class MapView {
       });
       ctx.closePath();
     }
-    ctx.fillStyle = '#e7edef';
+    ctx.fillStyle = '#eef2f3';
     ctx.fill('evenodd');
-    ctx.strokeStyle = '#95a4ad';
+    ctx.strokeStyle = '#8b9aa3';
     ctx.lineWidth = Math.max(1, 1.2 * Math.min(this.zoom, 3));
     ctx.stroke();
     ctx.restore();
   }
 
+  #drawLines(ctx, rect, rings, { color, width, dash = [] }) {
+    if (!rings || !rings.length) return;
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.setLineDash(dash);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (const ring of rings) {
+      ring.forEach(([nx, ny], index) => {
+        const x = rect.x + nx * rect.width;
+        const y = rect.y + ny * rect.height;
+        if (index === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  #drawLakes(ctx, rect) {
+    if (!this.map.lakes || !this.map.lakes.length) return;
+    ctx.save();
+    ctx.beginPath();
+    for (const ring of this.map.lakes) {
+      ring.forEach(([nx, ny], index) => {
+        const x = rect.x + nx * rect.width;
+        const y = rect.y + ny * rect.height;
+        if (index === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.closePath();
+    }
+    ctx.fillStyle = '#cfe3f2';
+    ctx.fill('evenodd');
+    ctx.restore();
+  }
+
+  #drawLabels(ctx, rect) {
+    if (!this.map.labels || !this.map.labels.length) return;
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const label of this.map.labels) {
+      const x = rect.x + label.x * rect.width;
+      const y = rect.y + label.y * rect.height;
+      const size = Math.max(9, Math.min(13, 11 * Math.min(this.zoom, 1.8)));
+      ctx.font = `500 ${size}px -apple-system, "Segoe UI", Roboto, sans-serif`;
+      const text = String(label.text || '');
+      const width = ctx.measureText(text).width;
+      ctx.fillStyle = 'rgba(255,255,255,0.72)';
+      ctx.fillRect(x - width / 2 - 2, y - size / 2 - 1, width + 4, size + 2);
+      ctx.fillStyle = label.kind === 'river' ? '#35618f' : '#4b6472';
+      ctx.fillText(text, x, y);
+    }
+    ctx.restore();
+  }
+
   #drawMark(ctx, mark, rect) {
-    const color = this.colorFor(mark);
+    const color = mark.color || DEFAULT_COLOR;
     const first = mark.points[0];
     if (!first) return;
     ctx.save();
     ctx.strokeStyle = color;
     ctx.fillStyle = color;
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 2.4;
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
 
-    if (mark.tool === 'line' || mark.tool === 'area') {
+    if (mark.kind === 'line' || mark.kind === 'area') {
+      ctx.setLineDash(DASH_PATTERNS[mark.dash] || []);
       ctx.beginPath();
       mark.points.forEach(([nx, ny], index) => {
         const x = rect.x + nx * rect.width;
@@ -248,72 +278,147 @@ export class MapView {
         if (index === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       });
-      if (mark.tool === 'area') {
+      if (mark.kind === 'area') {
         ctx.closePath();
-        ctx.fillStyle = withAlpha(color, 0.22);
+        ctx.fillStyle = withAlpha(color, 0.18);
         ctx.fill();
+        ctx.fillStyle = color;
       }
       ctx.stroke();
-      if (mark.label) this.#drawLabel(ctx, mark, rect, 'middle');
+      ctx.setLineDash([]);
+      if (mark.symbol === 'wind') this.#drawArrow(ctx, mark, rect);
+      if (mark.label) this.#drawLabel(ctx, mark, rect, mark.kind === 'point' ? 'start' : 'center');
       ctx.restore();
       return;
     }
 
-    if (mark.tool === 'text') {
-      this.#drawLabel(ctx, mark, rect, 'start', true);
-      ctx.restore();
-      return;
-    }
-
-    // Точка.
     const x = rect.x + first[0] * rect.width;
     const y = rect.y + first[1] * rect.height;
-    const radius = 7;
-    ctx.beginPath();
-    const shape = this.shapeFor(mark);
-    if (shape === 'triangle') {
-      ctx.moveTo(x, y - radius);
-      ctx.lineTo(x + radius, y + radius);
-      ctx.lineTo(x - radius, y + radius);
-      ctx.closePath();
-    } else if (shape === 'square') {
-      ctx.rect(x - radius + 1, y - radius + 1, radius * 2 - 2, radius * 2 - 2);
-    } else if (shape === 'star') {
-      for (let i = 0; i < 10; i += 1) {
-        const angle = (Math.PI / 5) * i - Math.PI / 2;
-        const r = i % 2 === 0 ? radius + 2 : radius - 2;
-        const px = x + Math.cos(angle) * r;
-        const py = y + Math.sin(angle) * r;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-    } else {
-      ctx.arc(x, y, radius, 0, Math.PI * 2);
-    }
-    ctx.fill();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
+    const radius = mark.shape === 'dot' ? 4 : 8;
+    this.#drawShape(ctx, x, y, radius, mark.shape, color, mark.letter);
     if (mark.label) this.#drawLabel(ctx, mark, rect, 'start');
     ctx.restore();
   }
 
-  #drawLabel(ctx, mark, rect, align, strong = false) {
+  /** Рисует знак выбранной формы; буква внутри помогает различить руды. */
+  #drawShape(ctx, x, y, radius, shape, color, letter) {
+    ctx.save();
+    ctx.beginPath();
+    const filled = shape !== 'ring' && shape !== 'up' && shape !== 'down';
+    switch (shape) {
+      case 'square':
+        ctx.rect(x - radius + 1, y - radius + 1, radius * 2 - 2, radius * 2 - 2);
+        break;
+      case 'triangle':
+        ctx.moveTo(x, y - radius - 1);
+        ctx.lineTo(x + radius + 1, y + radius);
+        ctx.lineTo(x - radius - 1, y + radius);
+        ctx.closePath();
+        break;
+      case 'up':
+        ctx.moveTo(x, y - radius - 1);
+        ctx.lineTo(x + radius + 1, y + radius);
+        ctx.lineTo(x - radius - 1, y + radius);
+        ctx.closePath();
+        break;
+      case 'down':
+        ctx.moveTo(x, y + radius + 1);
+        ctx.lineTo(x + radius + 1, y - radius);
+        ctx.lineTo(x - radius - 1, y - radius);
+        ctx.closePath();
+        break;
+      case 'diamond':
+        ctx.moveTo(x, y - radius - 1);
+        ctx.lineTo(x + radius + 1, y);
+        ctx.lineTo(x, y + radius + 1);
+        ctx.lineTo(x - radius - 1, y);
+        ctx.closePath();
+        break;
+      case 'hexagon':
+        for (let i = 0; i < 6; i += 1) {
+          const angle = (Math.PI / 3) * i - Math.PI / 2;
+          const px = x + Math.cos(angle) * (radius + 1);
+          const py = y + Math.sin(angle) * (radius + 1);
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        break;
+      case 'star': {
+        const points = letter ? 10 : 10;
+        for (let i = 0; i < points; i += 1) {
+          const angle = (Math.PI / 5) * i - Math.PI / 2;
+          const r = i % 2 === 0 ? radius + 2 : radius - 2;
+          const px = x + Math.cos(angle) * r;
+          const py = y + Math.sin(angle) * r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        break;
+      }
+      case 'ring':
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        break;
+      default:
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        break;
+    }
+    ctx.fillStyle = color;
+    ctx.strokeStyle = filled ? '#ffffff' : color;
+    ctx.lineWidth = filled ? 1.6 : 1.8;
+    if (filled) {
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.stroke();
+    }
+    if (letter) {
+      ctx.fillStyle = shape === 'ring' || shape === 'up' || shape === 'down' ? color : '#ffffff';
+      const size = letter.length > 1 ? 8 : 9.5;
+      ctx.font = `700 ${size}px -apple-system, "Segoe UI", Roboto, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(letter, x, y + 0.5);
+    }
+    ctx.restore();
+  }
+
+  #drawArrow(ctx, mark, rect) {
+    if (mark.points.length < 2) return;
+    const [ax, ay] = mark.points[mark.points.length - 2];
+    const [bx, by] = mark.points[mark.points.length - 1];
+    const from = { x: rect.x + ax * rect.width, y: rect.y + ay * rect.height };
+    const to = { x: rect.x + bx * rect.width, y: rect.y + by * rect.height };
+    const angle = Math.atan2(to.y - from.y, to.x - from.x);
+    const size = 8;
+    ctx.save();
+    ctx.fillStyle = mark.color;
+    ctx.beginPath();
+    ctx.moveTo(to.x, to.y);
+    ctx.lineTo(to.x - Math.cos(angle - 0.4) * size, to.y - Math.sin(angle - 0.4) * size);
+    ctx.lineTo(to.x - Math.cos(angle + 0.4) * size, to.y - Math.sin(angle + 0.4) * size);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  #drawLabel(ctx, mark, rect, align) {
     const anchor = mark.points[mark.points.length - 1];
     const x = rect.x + anchor[0] * rect.width;
     const y = rect.y + anchor[1] * rect.height;
-    const offsetX = mark.tool === 'point' ? 11 : 4;
-    const offsetY = mark.tool === 'point' ? -1 : -10;
+    const offsetX = align === 'start' ? 12 : 0;
+    const offsetY = align === 'start' ? -1 : -12;
     ctx.save();
-    ctx.font = `${strong ? 600 : 500} 13px -apple-system, "Segoe UI", Roboto, sans-serif`;
+    ctx.font = '500 12.5px -apple-system, "Segoe UI", Roboto, sans-serif';
     ctx.textAlign = align;
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 3.5;
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.strokeStyle = 'rgba(255,255,255,0.92)';
     ctx.strokeText(mark.label, x + offsetX, y + offsetY);
-    ctx.fillStyle = strong ? this.colorFor(mark) : '#16202a';
+    ctx.fillStyle = INK;
     ctx.fillText(mark.label, x + offsetX, y + offsetY);
     ctx.restore();
   }
@@ -333,25 +438,29 @@ export class MapView {
     const rect = this.rect();
     let best = null;
     let bestDistance = Infinity;
+    const screenPoints = (mark) =>
+      mark.points.map(([nx, ny]) => ({ x: rect.x + nx * rect.width, y: rect.y + ny * rect.height }));
     for (const mark of this.marks) {
-      const points = mark.points.map(([nx, ny]) => ({
-        x: rect.x + nx * rect.width,
-        y: rect.y + ny * rect.height,
-      }));
-      if (mark.tool === 'point' || mark.tool === 'text') {
+      const points = screenPoints(mark);
+      if (mark.kind === 'point') {
         const point = points[0];
         const distance = Math.hypot(point.x - x, point.y - y);
-        if (distance < 24 && distance < bestDistance) {
+        if (distance < 26 && distance < bestDistance) {
           best = mark;
           bestDistance = distance;
         }
-      } else {
-        for (let i = 1; i < points.length; i += 1) {
-          const distance = distanceToSegment({ x, y }, points[i - 1], points[i]);
-          if (distance < 16 && distance < bestDistance) {
-            best = mark;
-            bestDistance = distance;
-          }
+        continue;
+      }
+      if (mark.kind === 'area' && pointInPolygon({ x, y }, points)) {
+        best = mark;
+        bestDistance = 0;
+        continue;
+      }
+      for (let i = 1; i < points.length; i += 1) {
+        const distance = distanceToSegment({ x, y }, points[i - 1], points[i]);
+        if (distance < 16 && distance < bestDistance) {
+          best = mark;
+          bestDistance = distance;
         }
       }
     }
@@ -372,7 +481,6 @@ export class MapView {
     canvas.addEventListener('pointerup', (event) => this.#onPointerUp(event));
     canvas.addEventListener('pointercancel', (event) => this.#onPointerUp(event));
     canvas.addEventListener('wheel', (event) => {
-      if (!this.editable) return;
       event.preventDefault();
       this.zoomBy(event.deltaY < 0 ? 1.12 : 1 / 1.12, this.#localPoint(event));
     }, { passive: false });
@@ -385,7 +493,12 @@ export class MapView {
   }
 
   #onPointerDown(event) {
-    if (this.destroyed) return;
+    if (this.destroyed || !this.editable) {
+      if (!this.editable) {
+        this.drag = { kind: 'pan', start: this.#localPoint(event), pan: { ...this.pan }, moved: false };
+      }
+      return;
+    }
     this.canvas.setPointerCapture?.(event.pointerId);
     this.pointers.set(event.pointerId, this.#localPoint(event));
     if (this.pointers.size === 2) {
@@ -395,15 +508,16 @@ export class MapView {
       return;
     }
     const point = this.#localPoint(event);
-    if (!this.editable || this.tool === 'pan') {
+    if (this.tool === 'pan') {
       this.drag = { kind: 'pan', start: point, pan: { ...this.pan }, moved: false };
       return;
     }
-    if (this.tool === 'point' || this.tool === 'text') {
+    if (this.tool === 'erase') {
       this.drag = { kind: 'tap', start: point, moved: false };
       return;
     }
-    if (this.tool === 'erase') {
+    const kind = this.sign?.kind || 'point';
+    if (kind === 'point') {
       this.drag = { kind: 'tap', start: point, moved: false };
       return;
     }
@@ -412,7 +526,16 @@ export class MapView {
 
   #onPointerMove(event) {
     if (this.destroyed) return;
-    if (!this.pointers.has(event.pointerId)) return;
+    if (!this.pointers.has(event.pointerId)) {
+      if (this.drag?.kind === 'pan' && !this.editable) {
+        const point = this.#localPoint(event);
+        this.pan.x = this.drag.pan.x + (point.x - this.drag.start.x);
+        this.pan.y = this.drag.pan.y + (point.y - this.drag.start.y);
+        this.#clampPan();
+        this.draw();
+      }
+      return;
+    }
     const point = this.#localPoint(event);
     this.pointers.set(event.pointerId, point);
 
@@ -454,7 +577,12 @@ export class MapView {
     const drag = this.drag;
     this.drag = null;
     if (!drag) {
-      if (this.tool === 'pan') this.draw();
+      this.draw();
+      return;
+    }
+    if (drag.kind === 'pan') {
+      if (!drag.moved && this.onPick && !this.editable) this.onPick(this.fromScreen(point.x, point.y));
+      this.draw();
       return;
     }
     if (drag.kind === 'tap') {
@@ -465,11 +593,13 @@ export class MapView {
     }
     if (drag.kind === 'draw') {
       if (drag.points.length >= 2) {
-        this.#commit({
-          tool: this.tool === 'area' ? 'area' : 'line',
-          points: simplifyPoints(drag.points),
-          label: '',
-        });
+        const kind = this.sign?.kind === 'area' ? 'area' : 'line';
+        const points = simplifyPoints(drag.points);
+        if (this.onNeedLabel) {
+          this.onNeedLabel({ points, kind }, (label) => this.#commit({ kind, points, label: label || '' }));
+        } else {
+          this.#commit({ kind, points, label: '' });
+        }
       } else {
         this.draw();
       }
@@ -481,10 +611,12 @@ export class MapView {
     const ctx = this.ctx;
     if (!ctx || !this.drag) return;
     const rect = this.rect();
+    const sign = this.sign || {};
     ctx.save();
-    ctx.strokeStyle = this.#activeColor();
-    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = sign.color || DEFAULT_COLOR;
+    ctx.lineWidth = 2.4;
     ctx.lineJoin = 'round';
+    ctx.setLineDash(DASH_PATTERNS[sign.dash] || []);
     ctx.beginPath();
     this.drag.points.forEach(([nx, ny], index) => {
       const x = rect.x + nx * rect.width;
@@ -493,17 +625,19 @@ export class MapView {
       else ctx.lineTo(x, y);
     });
     ctx.stroke();
+    if (sign.kind === 'area' && this.drag.points.length > 2) {
+      ctx.closePath();
+      ctx.fillStyle = withAlpha(sign.color || DEFAULT_COLOR, 0.16);
+      ctx.fill();
+    }
     ctx.restore();
-  }
-
-  #activeColor() {
-    return this.legendItemFor(this.activeLegendId)?.color || DEFAULT_COLOR;
   }
 
   #handleTap(point) {
     const normalized = this.fromScreen(point.x, point.y);
     const rect = this.rect();
-    const inside = point.x >= rect.x && point.x <= rect.x + rect.width && point.y >= rect.y && point.y <= rect.y + rect.height;
+    const inside =
+      point.x >= rect.x && point.x <= rect.x + rect.width && point.y >= rect.y && point.y <= rect.y + rect.height;
     if (!inside) return;
     if (this.tool === 'erase') {
       const hit = this.hitTest(point.x, point.y);
@@ -514,22 +648,29 @@ export class MapView {
       }
       return;
     }
+    const points = [[normalized.x, normalized.y]];
     if (!this.onNeedLabel) {
-      this.#commit({ tool: this.tool, points: [[normalized.x, normalized.y]], label: '' });
+      this.#commit({ kind: 'point', points, label: '' });
       return;
     }
-    this.onNeedLabel({ x: normalized.x, y: normalized.y, tool: this.tool }, (label) => {
-      this.#commit({ tool: this.tool, points: [[normalized.x, normalized.y]], label: label || '' });
+    this.onNeedLabel({ points, kind: 'point' }, (label) => {
+      this.#commit({ kind: 'point', points, label: label || '' });
     });
   }
 
   #commit(draft) {
+    const sign = this.sign || {};
     const mark = {
       id: `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
-      tool: draft.tool,
+      kind: draft.kind,
+      symbol: sign.code || sign.symbol || 'custom',
+      title: sign.title || 'Свой знак',
+      shape: sign.kind === 'point' ? sign.shape || 'circle' : 'line',
+      letter: sign.letter || '',
+      dash: sign.dash || 'solid',
+      color: sign.color || DEFAULT_COLOR,
       points: draft.points.map(([x, y]) => [round(x), round(y)]),
       label: draft.label || '',
-      legendId: this.activeLegendId || null,
       createdAt: new Date().toISOString(),
     };
     this.marks = [...this.marks, mark];
@@ -542,8 +683,8 @@ function round(value) {
   return Math.round(value * 10000) / 10000;
 }
 
-function withAlpha(hex, alpha) {
-  const value = hex.replace('#', '');
+export function withAlpha(hex, alpha) {
+  const value = String(hex).replace('#', '');
   const r = parseInt(value.slice(0, 2), 16);
   const g = parseInt(value.slice(2, 4), 16);
   const b = parseInt(value.slice(4, 6), 16);
@@ -556,6 +697,19 @@ function distanceToSegment(point, a, b) {
   if (dx === 0 && dy === 0) return Math.hypot(point.x - a.x, point.y - a.y);
   const t = Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / (dx * dx + dy * dy)));
   return Math.hypot(point.x - (a.x + t * dx), point.y - (a.y + t * dy));
+}
+
+function pointInPolygon(point, polygon) {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i, i += 1) {
+    const a = polygon[i];
+    const b = polygon[j];
+    const intersects =
+      a.y > point.y !== b.y > point.y &&
+      point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y || 1e-9) + a.x;
+    if (intersects) inside = !inside;
+  }
+  return inside;
 }
 
 /** Прореживание линии: оставляем точки не чаще 0.6% ширины карты. */

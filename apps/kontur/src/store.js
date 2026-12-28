@@ -27,6 +27,9 @@ export class Kontur {
     this.maps = {};
     this.catalogs = {};
     this.mapTitles = [];
+    this.designations = [];
+    this.palette = [];
+    this.shapes = [];
     this.school = '';
     this.version = '';
     this.initialized = false;
@@ -47,6 +50,9 @@ export class Kontur {
     this.maps = response.maps;
     this.catalogs = response.catalogs;
     this.mapTitles = response.mapTitles || [];
+    this.designations = response.designations || [];
+    this.palette = response.palette || [];
+    this.shapes = response.shapes || [];
     this.school = response.school || '';
     this.version = response.version || '';
     this.initialized = Boolean(response.initialized);
@@ -94,6 +100,20 @@ export class Kontur {
       this.storage.removeItem(key);
       return null;
     }
+  }
+
+  /** Обозначение по коду — из каталога ядра. */
+  designation(code) {
+    for (const group of this.designations) {
+      const found = (group.items || []).find((item) => item.code === code);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  /** Все обозначения плоским списком. */
+  get allDesignations() {
+    return this.designations.flatMap((group) => group.items || []);
   }
 
   get role() {

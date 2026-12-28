@@ -83,13 +83,13 @@ test('задание проходит валидацию', async () => {
     topic: 'Рельеф',
     map: 'kz',
     classIds: [klass.data.classId],
-    objects: ['altai'],
+    instruction: 'Подпишите горы и крупные реки',
     dueAt: '2026-02-08T00:00:00.000Z',
     publishAt: '2026-02-01T00:00:00.000Z',
   };
   assert.equal(call({ ...base, topic: 'Р' }).error, 'VALIDATION');
   assert.equal(call({ ...base, classIds: [] }).error, 'VALIDATION');
-  assert.equal(call({ ...base, objects: ['nile'] }).error, 'VALIDATION');
+  assert.equal(call({ ...base, instruction: 'слово '.repeat(80) }).error, 'VALIDATION');
   assert.equal(call({ ...base, dueAt: '2026-01-01T00:00:00.000Z' }).error, 'VALIDATION');
   const created = call(base);
   assert.equal(created.ok, true);
@@ -106,7 +106,6 @@ test('оценка ограничена 10 баллами', async () => {
     topic: 'Рельеф Казахстана',
     map: 'kz',
     classIds: [klass.data.classId],
-    objects: [],
   });
   const code = call({ cmd: 'assignment_export', assignmentId: assignment.data.assignmentId }).data.code;
 
@@ -114,10 +113,10 @@ test('оценка ограничена 10 баллами', async () => {
   call({ cmd: 'student_join', name: 'Дана', password: 'dana1234', className: '7А' });
   const imported = call({ cmd: 'assignment_import', code });
   const marks = [
-    { id: 'm1', tool: 'point', points: [[0.5, 0.5]], label: 'Алтай' },
-    { id: 'm2', tool: 'line', points: [[0.1, 0.1], [0.2, 0.2]], label: 'Ертис' },
+    { id: 'm1', kind: 'point', symbol: 'peak', points: [[0.5, 0.5]], label: 'Алтай' },
+    { id: 'm2', kind: 'line', symbol: 'river', points: [[0.1, 0.1], [0.2, 0.2]], label: 'Ертис' },
   ];
-  call({ cmd: 'draft_save', assignmentId: imported.data.assignmentId, legend: [], marks });
+  call({ cmd: 'draft_save', assignmentId: imported.data.assignmentId, marks });
   assert.equal(call({ cmd: 'submission_submit', assignmentId: imported.data.assignmentId }).ok, true);
   const work = call({ cmd: 'submission_export', assignmentId: imported.data.assignmentId }).data.code;
 

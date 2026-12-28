@@ -62,7 +62,7 @@ function assignmentsTab(app, overview) {
       h('p.card__text', { text: `${assignment.classNames.join(', ') || 'класс не выбран'} · срок ${shortDate(assignment.dueAt)}` }),
       progress(assignment.submitted, assignment.expected || assignment.submitted || 1),
       h('p.small.muted', {
-        text: `Сдано ${assignment.submitted} из ${assignment.expected} · оценено ${assignment.graded} · объектов ${assignment.objects}`,
+        text: `Сдано ${assignment.submitted} из ${assignment.expected} · оценено ${assignment.graded}`,
       }),
     );
     nodes.push(card);

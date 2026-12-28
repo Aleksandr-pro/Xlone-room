@@ -38,28 +38,29 @@ fn expect_error(resp: &Value, code: &str) {
 fn mark(id: &str, x: f64, y: f64, label: &str) -> Value {
     obj(vec![
         ("id", s(id)),
-        ("tool", s("point")),
+        ("kind", s("point")),
+        ("symbol", s("peak")),
         ("points", arr(vec![arr(vec![n(x), n(y)])])),
         ("label", s(label)),
     ])
 }
 
-fn legend_item(id: &str, name: &str, color: &str, shape: &str) -> Value {
-    obj(vec![("id", s(id)), ("name", s(name)), ("color", s(color)), ("shape", s(shape))])
+fn line_mark(id: &str, points: Vec<(f64, f64)>, label: &str) -> Value {
+    obj(vec![
+        ("id", s(id)),
+        ("kind", s("line")),
+        ("symbol", s("river")),
+        ("points", arr(points.into_iter().map(|(x, y)| arr(vec![n(x), n(y)])).collect())),
+        ("label", s(label)),
+    ])
 }
 
 fn marks_payload() -> Value {
     arr(vec![
         mark("m1", 0.72, 0.28, "Алтай"),
-        mark("m2", 0.18, 0.62, "Каспийское море"),
-        mark("m3", 0.55, 0.55, "Астана"),
-    ])
-}
-
-fn legend_payload() -> Value {
-    arr(vec![
-        legend_item("l1", "Горы", "#c0392b", "triangle"),
-        legend_item("l2", "Город", "#1f2933", "dot"),
+        mark("m2", 0.18, 0.62, "Алтай"),
+        line_mark("m3", vec![(0.2, 0.3), (0.3, 0.45), (0.42, 0.5)], "Ертис"),
+        mark("m4", 0.55, 0.55, "Астана"),
     ])
 }
 
@@ -114,7 +115,6 @@ fn create_assignment(device: &mut TeacherDevice) -> (String, String) {
                 ("topic", s("Рельеф и реки Казахстана")),
                 ("map", s("kz")),
                 ("classIds", arr(vec![s(&class_id)])),
-                ("objects", arr(vec![s("altai"), s("syrdarya"), s("astana")])),
                 ("instruction", s("Подпишите горы, реку и столицу")),
                 ("publishAt", s("2026-02-01T00:00:00.000Z")),
                 ("dueAt", s("2026-02-08T00:00:00.000Z")),
@@ -179,7 +179,6 @@ fn assignment_validation() {
             ("topic", s("Рельеф Казахстана")),
             ("map", s("kz")),
             ("classIds", arr(vec![s(class_id)])),
-            ("objects", arr(vec![s("altai"), s("astana")])),
             ("instruction", s("Отметьте горы и столицу")),
             ("publishAt", s("2026-02-01T00:00:00.000Z")),
             ("dueAt", s("2026-02-08T00:00:00.000Z")),
@@ -197,9 +196,10 @@ fn assignment_validation() {
         &call(app, "assignment_create", base(&class_id, vec![("dueAt", s("2026-01-01T00:00:00.000Z"))])),
         "VALIDATION",
     );
-    expect_error(&call(app, "assignment_create", base(&class_id, vec![("objects", arr(vec![s("nile")]))])), "VALIDATION");
-    let lots: Vec<Value> = (0..45).map(|i| s(format!("object{}", i))).collect();
-    expect_error(&call(app, "assignment_create", base(&class_id, vec![("objects", arr(lots))])), "VALIDATION");
+    expect_error(
+        &call(app, "assignment_create", base(&class_id, vec![("instruction", s("слово ".repeat(80)))])),
+        "VALIDATION",
+    );
 
     let created = field(&call(app, "assignment_create", base(&class_id, vec![])), "assignmentId");
     assert!(!created.is_empty());
@@ -273,7 +273,7 @@ fn full_round_trip_between_teacher_and_student() {
     ok(&call(
         &mut student,
         "draft_save",
-        vec![("assignmentId", s(&student_assignment)), ("legend", legend_payload()), ("marks", marks_payload())],
+        vec![("assignmentId", s(&student_assignment)), ("marks", marks_payload())],
     ));
     let overview = ok(&call(&mut student, "student_overview", vec![])).to_json();
     assert!(overview.contains("\"status\":\"draft\""));
@@ -297,11 +297,15 @@ fn full_round_trip_between_teacher_and_student() {
 
     let inbox = ok(&call(&mut teacher.app, "teacher_overview", vec![])).to_json();
     assert!(inbox.contains("Дана Кенжебай"));
-    assert!(inbox.contains("\"marks\":3"));
+    assert!(inbox.contains("\"marks\":4"));
 
     let detail = ok(&call(&mut teacher.app, "submission_detail", vec![("submissionId", s(&submission_id))])).to_json();
     assert!(detail.contains("Алтай"));
+    // Легенда собирается из меток: два объекта одним знаком — одна строка.
     assert!(detail.contains("\"legend\""));
+    assert!(detail.contains("\"symbol\":\"peak\""));
+    assert!(detail.contains("\"symbol\":\"river\""));
+    assert!(detail.contains("\"count\":2"));
 
     // Оценка по 10-балльной шкале.
     expect_error(
@@ -341,7 +345,7 @@ fn teacher_cannot_grade_foreign_work() {
     ok(&call(
         &mut other,
         "draft_save",
-        vec![("assignmentId", s(&imported)), ("legend", legend_payload()), ("marks", marks_payload())],
+        vec![("assignmentId", s(&imported)), ("marks", marks_payload())],
     ));
     ok(&call(&mut other, "submission_submit", vec![("assignmentId", s(&imported))]));
     let work_code = field(&call(&mut other, "submission_export", vec![("assignmentId", s(&imported))]), "code");
@@ -389,7 +393,6 @@ fn draft_validation() {
             "draft_save",
             vec![
                 ("assignmentId", s(&assignment_id)),
-                ("legend", arr(vec![])),
                 ("marks", arr(vec![mark("m1", 1.4, 0.2, "Мимо")])),
             ],
         ),
@@ -402,7 +405,6 @@ fn draft_validation() {
             "draft_save",
             vec![
                 ("assignmentId", s(&assignment_id)),
-                ("legend", arr(vec![legend_item("l1", "Горы", "red", "triangle")])),
                 ("marks", marks_payload()),
             ],
         ),
@@ -412,7 +414,7 @@ fn draft_validation() {
     ok(&call(
         &mut student,
         "draft_save",
-        vec![("assignmentId", s(&assignment_id)), ("legend", arr(vec![])), ("marks", arr(vec![]))],
+        vec![("assignmentId", s(&assignment_id)), ("marks", arr(vec![]))],
     ));
     expect_error(&call(&mut student, "submission_submit", vec![("assignmentId", s(&assignment_id))]), "VALIDATION");
 }
@@ -446,7 +448,7 @@ fn admin_deletes_student_and_work() {
     ok(&call(
         &mut other,
         "draft_save",
-        vec![("assignmentId", s(&assignment_id)), ("legend", legend_payload()), ("marks", marks_payload())],
+        vec![("assignmentId", s(&assignment_id)), ("marks", marks_payload())],
     ));
     ok(&call(&mut other, "submission_submit", vec![("assignmentId", s(&assignment_id))]));
     let work = field(&call(&mut other, "submission_export", vec![("assignmentId", s(&assignment_id))]), "code");
@@ -487,4 +489,68 @@ fn password_change() {
     ok(&call(&mut app, "change_password", vec![("oldPassword", s("aslan12")), ("newPassword", s("newpass12"))]));
     ok(&call(&mut app, "logout", vec![]));
     ok(&call(&mut app, "login", vec![("login", s("aslan.nurlanov")), ("password", s("newpass12"))]));
+}
+
+#[test]
+fn legend_groups_marks_and_rejects_unknown_symbols() {
+    let mut device = teacher_device();
+    let (_assignment_id, code) = create_assignment(&mut device);
+
+    let mut student = App::new();
+    ok(&call(
+        &mut student,
+        "student_join",
+        vec![("name", s("Дана Кенжебай")), ("password", s("dana1234")), ("className", s("7А"))],
+    ));
+    let imported = field(&call(&mut student, "assignment_import", vec![("code", s(&code))]), "assignmentId");
+
+    // Ученик отмечает объекты своими знаками и разными цветами.
+    let custom_red = obj(vec![
+        ("id", s("m1")),
+        ("kind", s("point")),
+        ("symbol", s("custom")),
+        ("title", s("Рудный район")),
+        ("shape", s("square")),
+        ("color", s("#b3261e")),
+        ("points", arr(vec![arr(vec![n(0.3), n(0.3)])])),
+        ("label", s("Конырат")),
+    ]);
+    let custom_blue = obj(vec![
+        ("id", s("m2")),
+        ("kind", s("point")),
+        ("symbol", s("custom")),
+        ("title", s("Рудный район")),
+        ("shape", s("square")),
+        ("color", s("#1d4ed8")),
+        ("points", arr(vec![arr(vec![n(0.5), n(0.5)])])),
+        ("label", s("Актоғай")),
+    ]);
+    ok(&call(
+        &mut student,
+        "draft_save",
+        vec![("assignmentId", s(&imported)), ("marks", arr(vec![custom_red, custom_blue]))],
+    ));
+    let detail = ok(&call(&mut student, "submission_detail", vec![("assignmentId", s(&imported))])).to_json();
+    assert!(detail.contains("Рудный район"));
+    assert!(detail.contains("Конырат"));
+
+    let submission = ok(&call(&mut student, "submission_detail", vec![("assignmentId", s(&imported))]))
+        .get("submission")
+        .cloned()
+        .unwrap();
+    let legend = submission.arr_of("legend");
+    assert_eq!(legend.len(), 2, "разные цвета — разные строки легенды");
+    assert!(legend.iter().all(|item| item.str_of("title") == Some("Рудный район")));
+
+    // Неизвестный знак отбивается.
+    let bad = obj(vec![
+        ("id", s("m3")),
+        ("kind", s("point")),
+        ("symbol", s("nlo")),
+        ("points", arr(vec![arr(vec![n(0.1), n(0.1)])])),
+    ]);
+    expect_error(
+        &call(&mut student, "draft_save", vec![("assignmentId", s(&imported)), ("marks", arr(vec![bad]))]),
+        "VALIDATION",
+    );
 }

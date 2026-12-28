@@ -3,6 +3,7 @@
 import { dateTime, h, initials } from '../dom.js';
 import { badge, field, header, openSheet, showTextSheet } from '../components.js';
 import { MapView } from '../mapview.js';
+import { signBadge } from './editor.js';
 
 export function reviewScreen(app, options = {}) {
   const { id, assignmentId, own } = options;
@@ -11,7 +12,7 @@ export function reviewScreen(app, options = {}) {
     : app.kontur.call('submission_detail', { submissionId: id });
   if (!data) return h('div', {}, header({ title: 'Работа', onBack: () => app.go({ name: 'student' }) }));
 
-  const { submission, assignment, objects = [] } = data;
+  const { submission, assignment } = data;
   const root = h('div', { style: { display: 'flex', flexDirection: 'column', flex: '1' } });
   const canvas = h('canvas.editor__canvas');
   const stage = h('div.editor__stage', { style: { minHeight: '320px', borderRadius: 'var(--radius)', overflow: 'hidden', border: '1px solid var(--line)' } }, canvas);
@@ -20,7 +21,6 @@ export function reviewScreen(app, options = {}) {
   const view = new MapView(canvas, {
     map,
     marks: submission?.marks || [],
-    legend: submission?.legend || [],
     editable: false,
   });
   app.mapView = view;
@@ -39,9 +39,12 @@ export function reviewScreen(app, options = {}) {
         h('div.spacer'),
         h('span.small.muted', { text: submission?.submittedAt ? `сдано ${dateTime(submission.submittedAt)}` : '' }),
       ),
-      legendBlock(submission?.legend || []),
+      legendBlock(submission?.legend || [], submission?.marks || []),
+      assignment?.instruction ? h('div.card.stack', {},
+        h('h3.card__title', { text: 'Задание' }),
+        h('p.card__text', { text: assignment.instruction }),
+      ) : null,
       !own ? gradingBlock(app, submission, assignment) : commentBlock(submission),
-      objects.length && !own ? objectsBlock(objects) : null,
     ),
   );
 
@@ -56,24 +59,30 @@ function studentWork(app, assignmentId) {
   const detail = app.kontur.call('assignment_detail', { assignmentId });
   const submission = detail.mySubmission;
   if (!submission) return null;
-  return { submission, assignment: detail.assignment, objects: detail.objects };
+  return { submission, assignment: detail.assignment };
 }
 
-function legendBlock(legend) {
+function legendBlock(legend, marks) {
   const card = h('div.card.stack', {}, h('h3.card__title', { text: 'Легенда ученика' }));
   if (!legend.length) {
-    card.append(h('p.small.muted', { text: 'Легенда не заполнена.' }));
+    card.append(h('p.small.muted', { text: 'Ученик не поставил ни одного знака.' }));
     return card;
   }
   card.append(
-    h('div.chips', {},
+    h('div.legend-list', {},
       ...legend.map((item) =>
-        h('span.legend-chip', {},
-          h('span.legend-swatch', { style: { background: item.color } }),
-          item.name,
+        h('div.legend-row', {},
+          signBadge(item),
+          h('div.legend-row__text', {},
+            h('div.legend-row__title', { text: item.title }),
+            h('div.small.muted', {
+              text: item.labels?.length ? item.labels.join(', ') : `${item.count || 0} шт.`,
+            }),
+          ),
         ),
       ),
     ),
+    h('p.small.muted', { text: `Всего меток: ${marks.length}` }),
   );
   return card;
 }
@@ -83,13 +92,6 @@ function commentBlock(submission) {
   return h('div.card.stack', {},
     h('h3.card__title', { text: 'Комментарий учителя' }),
     h('p.card__text', { text: submission.comment }),
-  );
-}
-
-function objectsBlock(objects) {
-  return h('div.card.stack', {},
-    h('h3.card__title', { text: 'Что нужно было отметить' }),
-    h('div.chips', {}, ...objects.map((item) => h('span.chip', { text: item }))),
   );
 }
 

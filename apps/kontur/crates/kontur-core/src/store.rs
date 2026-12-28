@@ -11,7 +11,6 @@ use crate::sha256::{b64_decode, b64_encode, sha256_hex};
 
 const MAX_MARKS: usize = 600;
 const MAX_POINTS: usize = 6000;
-const MAX_LEGEND: usize = 16;
 const MAX_LABEL: usize = 60;
 
 #[derive(Debug)]
@@ -239,11 +238,11 @@ impl App {
     fn map_geometry(&self, req: &Value) -> Result<Value, ApiError> {
         let map = MapKind::from_code(req.str_of("map").unwrap_or("kz"))
             .ok_or_else(|| invalid("Неизвестный тип карты"))?;
-        Ok(obj(vec![
-            ("map", s(map.code())),
-            ("aspect", n(map.aspect() as f64)),
-            ("rings", crate::maps::geometry_json(map)),
-        ]))
+        let mut value = crate::maps::map_json(map);
+        if let Value::Obj(pairs) = &mut value {
+            pairs.push(("aspect".to_string(), n(map.aspect() as f64)));
+        }
+        Ok(obj(vec![("map", s(map.code())), ("geometry", value)]))
     }
 
     // --- Аккаунты ------------------------------------------------------------
@@ -668,7 +667,7 @@ impl App {
                 ("submitted", n(subs.len())),
                 ("expected", n(expected)),
                 ("graded", n(graded)),
-                ("objects", n(assignment.object_keys.len())),
+                ("instruction", s(&assignment.instruction)),
             ]));
             for sub in subs {
                 inbox.push(obj(vec![
@@ -734,8 +733,6 @@ impl App {
                 ("instruction", s(&assignment.instruction)),
                 ("publishAt", s(&assignment.publish_at)),
                 ("dueAt", s(&assignment.due_at)),
-                ("objectCount", n(assignment.object_keys.len())),
-                ("objects", strs(&catalog::titles_of(assignment.map, &assignment.object_keys))),
                 ("status", s(if graded.is_some() { "graded" } else { status })),
                 ("grade", opt(graded.map(|g| n(g)))),
                 ("comment", s(submission.map(|sub| sub.comment.clone()).unwrap_or_default())),
@@ -762,13 +759,6 @@ impl App {
         let topic = text(req.str_of("topic").unwrap_or(""), "Тема", 3, 90)?;
         let map = MapKind::from_code(req.str_of("map").unwrap_or("kz"))
             .ok_or_else(|| invalid("Выберите тип карты"))?;
-        let object_keys = req.str_list("objects");
-        if object_keys.len() > 40 {
-            return Err(invalid("Слишком много объектов: оставьте самое важное"));
-        }
-        if !catalog::key_list_is_valid(map, &object_keys) {
-            return Err(invalid("Неизвестный объект в списке"));
-        }
         let instruction = req.str_of("instruction").unwrap_or("").trim().to_string();
         if instruction.chars().count() > 400 {
             return Err(invalid("Пояснение слишком длинное"));
@@ -794,7 +784,6 @@ impl App {
             teacher_name: actor.name.clone(),
             topic,
             map,
-            object_keys,
             instruction,
             class_ids,
             publish_at,
@@ -854,11 +843,10 @@ impl App {
         }
         let payload = obj(vec![
             ("t", s("a")),
-            ("v", n(1)),
+            ("v", n(2)),
             ("school", s(&self.state.school)),
             ("topic", s(&assignment.topic)),
             ("map", s(assignment.map.code())),
-            ("objects", strs(&assignment.object_keys)),
             ("instruction", s(&assignment.instruction)),
             ("teacherName", s(&assignment.teacher_name)),
             ("publishAt", s(&assignment.publish_at)),
@@ -892,10 +880,6 @@ impl App {
         let map = MapKind::from_code(packet.str_of("map").unwrap_or(""))
             .ok_or_else(|| invalid("В коде задания неизвестная карта"))?;
         let topic = text(packet.str_of("topic").unwrap_or(""), "Тема", 3, 90)?;
-        let object_keys = packet.str_list("objects");
-        if !catalog::key_list_is_valid(map, &object_keys) {
-            return Err(invalid("В коде задания неизвестные объекты"));
-        }
         let existing = self.state.assignments.iter().find(|a| {
             a.external
                 && a.imported_by.as_deref() == Some(&actor.id)
@@ -913,7 +897,6 @@ impl App {
             teacher_name: packet.str_of("teacherName").unwrap_or("Учитель").to_string(),
             topic,
             map,
-            object_keys,
             instruction: packet.str_of("instruction").unwrap_or("").to_string(),
             class_ids: Vec::new(),
             publish_at: iso_or_now(packet.str_of("publishAt"), req),
@@ -933,23 +916,9 @@ impl App {
         if actor.role == Role::Teacher && assignment.teacher_id != actor.id && assignment.imported_by.is_none() {
             return Err(forbidden());
         }
-        let mut objects = Vec::new();
-        for key in &assignment.object_keys {
-            if let Some(object) = catalog::find(assignment.map, key) {
-                let (x, y) = assignment.map.project(object.lon, object.lat);
-                objects.push(obj(vec![
-                    ("key", s(object.key)),
-                    ("title", s(object.title)),
-                    ("kind", s(object.kind)),
-                    ("x", n(x as f64)),
-                    ("y", n(y as f64)),
-                ]));
-            }
-        }
         let submission = self.state.submission_of(&assignment.id, &actor.id);
         Ok(obj(vec![
             ("assignment", assignment.to_json()),
-            ("objects", arr(objects)),
             ("mySubmission", submission.map(|s| s.to_json()).unwrap_or(Value::Null)),
         ]))
     }
@@ -967,8 +936,8 @@ impl App {
         if !visible {
             return Err(forbidden());
         }
-        let legend = parse_legend(req)?;
         let marks = parse_marks(req)?;
+        let legend = crate::model::legend_from_marks(&marks);
         let now = Self::now(req);
         let class_name = actor
             .class_id
@@ -1018,8 +987,8 @@ impl App {
 
         // Если ученик ничего не сохранял, но прислал работу — сохраняем сразу.
         if self.state.submission_of(&assignment_id, &actor.id).is_none() {
-            let legend = parse_legend(req)?;
             let marks = parse_marks(req)?;
+            let legend = crate::model::legend_from_marks(&marks);
             let class_name = actor
                 .class_id
                 .as_ref()
@@ -1094,7 +1063,6 @@ impl App {
             ("assignment", obj(vec![
                 ("topic", s(&assignment.topic)),
                 ("map", s(assignment.map.code())),
-                ("objects", strs(&assignment.object_keys)),
                 ("instruction", s(&assignment.instruction)),
                 ("teacherName", s(&assignment.teacher_name)),
                 ("publishAt", s(&assignment.publish_at)),
@@ -1150,7 +1118,6 @@ impl App {
                     teacher_name: actor.name.clone(),
                     topic: topic.clone(),
                     map,
-                    object_keys: brief.str_list("objects"),
                     instruction: brief.str_of("instruction").unwrap_or("").to_string(),
                     class_ids: Vec::new(),
                     publish_at: iso_or_now(brief.str_of("publishAt"), req),
@@ -1163,8 +1130,8 @@ impl App {
             }
         };
 
-        let legend = parse_legend(&packet)?;
         let marks = parse_marks(&packet)?;
+        let legend = crate::model::legend_from_marks(&marks);
         if marks.is_empty() {
             return Err(invalid("В работе нет ни одной отметки"));
         }
@@ -1280,14 +1247,6 @@ impl App {
         Ok(obj(vec![
             ("submission", submission.to_json()),
             ("assignment", opt(assignment.as_ref().map(|a| a.to_json()))),
-            ("objects", arr(assignment
-                .map(|a| {
-                    catalog::titles_of(a.map, &a.object_keys)
-                        .into_iter()
-                        .map(|t| s(t))
-                        .collect::<Vec<Value>>()
-                })
-                .unwrap_or_default())),
         ]))
     }
 
@@ -1488,48 +1447,15 @@ fn looks_like_iso(value: &str) -> bool {
     value.len() >= 10 && value.as_bytes().get(4) == Some(&b'-') && value.as_bytes().get(7) == Some(&b'-')
 }
 
-fn parse_legend(value: &Value) -> Result<Vec<LegendItem>, ApiError> {
-    let raw = value.arr_of("legend");
-    if raw.len() > MAX_LEGEND {
-        return Err(invalid(format!("В легенде максимум {} обозначений", MAX_LEGEND)));
-    }
-    let mut legend = Vec::new();
-    for item in raw {
-        let name = item.str_of("name").unwrap_or("").trim().to_string();
-        if name.is_empty() || name.chars().count() > 30 {
-            return Err(invalid("Название обозначения: 1–30 символов"));
-        }
-        let color = item.str_of("color").unwrap_or("#1f2933").to_string();
-        if !is_color(&color) {
-            return Err(invalid("Неверный цвет обозначения"));
-        }
-        let shape = item.str_of("shape").unwrap_or("dot").to_string();
-        if !matches!(shape.as_str(), "dot" | "triangle" | "square" | "cross" | "star" | "line" | "hatch") {
-            return Err(invalid("Неверная форма обозначения"));
-        }
-        legend.push(LegendItem {
-            id: item.str_of("id").unwrap_or("").to_string(),
-            name,
-            color,
-            shape,
-        });
-    }
-    Ok(legend)
-}
-
-fn is_color(value: &str) -> bool {
-    value.len() == 7 && value.starts_with('#') && value[1..].chars().all(|c| c.is_ascii_hexdigit())
-}
-
 fn parse_marks(value: &Value) -> Result<Vec<Mark>, ApiError> {
     let raw = value.arr_of("marks");
     if raw.len() > MAX_MARKS {
-        return Err(invalid("Слишком много отметок на карте"));
+        return Err(invalid("Слишком много меток на карте"));
     }
     let mut marks = Vec::new();
     let mut total_points = 0usize;
     for item in raw {
-        let mark = Mark::from_json(&item).ok_or_else(|| invalid("Повреждённая отметка на карте"))?;
+        let mark = Mark::from_json(&item).ok_or_else(|| invalid("Повреждённая метка на карте"))?;
         if mark.label.chars().count() > MAX_LABEL {
             return Err(invalid("Слишком длинная подпись"));
         }

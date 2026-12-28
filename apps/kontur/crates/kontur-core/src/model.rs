@@ -122,7 +122,6 @@ pub struct Assignment {
     pub teacher_name: String,
     pub topic: String,
     pub map: MapKind,
-    pub object_keys: Vec<String>,
     pub instruction: String,
     pub class_ids: Vec<String>,
     pub publish_at: String,
@@ -141,7 +140,6 @@ impl Assignment {
             ("teacherName", s(&self.teacher_name)),
             ("topic", s(&self.topic)),
             ("map", s(self.map.code())),
-            ("objectKeys", strs(&self.object_keys)),
             ("instruction", s(&self.instruction)),
             ("classIds", strs(&self.class_ids)),
             ("publishAt", s(&self.publish_at)),
@@ -159,7 +157,6 @@ impl Assignment {
             teacher_name: value.str_of("teacherName").unwrap_or("").to_string(),
             topic: value.str_of("topic")?.to_string(),
             map: MapKind::from_code(value.str_of("map")?)?,
-            object_keys: value.str_list("objectKeys"),
             instruction: value.str_of("instruction").unwrap_or("").to_string(),
             class_ids: value.str_list("classIds"),
             publish_at: value.str_of("publishAt").unwrap_or("").to_string(),
@@ -171,42 +168,99 @@ impl Assignment {
     }
 }
 
+/// Строка легенды: один использованный знак и подписи, которые им сделаны.
 #[derive(Clone, Debug)]
 pub struct LegendItem {
-    pub id: String,
-    pub name: String,
-    pub color: String,
+    pub symbol: String,
+    pub title: String,
+    pub kind: String,
     pub shape: String,
+    pub letter: String,
+    pub dash: String,
+    pub color: String,
+    pub labels: Vec<String>,
+    pub count: usize,
 }
 
 impl LegendItem {
     pub fn to_json(&self) -> Value {
         obj(vec![
-            ("id", s(&self.id)),
-            ("name", s(&self.name)),
-            ("color", s(&self.color)),
+            ("symbol", s(&self.symbol)),
+            ("title", s(&self.title)),
+            ("kind", s(&self.kind)),
             ("shape", s(&self.shape)),
+            ("letter", s(&self.letter)),
+            ("dash", s(&self.dash)),
+            ("color", s(&self.color)),
+            ("labels", strs(&self.labels)),
+            ("count", n(self.count)),
         ])
     }
 
     pub fn from_json(value: &Value) -> Option<LegendItem> {
         Some(LegendItem {
-            id: value.str_of("id")?.to_string(),
-            name: value.str_of("name")?.to_string(),
+            symbol: value.str_of("symbol")?.to_string(),
+            title: value.str_of("title").unwrap_or_default().to_string(),
+            kind: value.str_of("kind").unwrap_or("point").to_string(),
+            shape: value.str_of("shape").unwrap_or("circle").to_string(),
+            letter: value.str_of("letter").unwrap_or_default().to_string(),
+            dash: value.str_of("dash").unwrap_or("solid").to_string(),
             color: value.str_of("color").unwrap_or("#1f2933").to_string(),
-            shape: value.str_of("shape").unwrap_or("dot").to_string(),
+            labels: value.str_list("labels"),
+            count: value.int_of("count").unwrap_or(0) as usize,
         })
     }
 }
 
+/// Собирает легенду из меток: порядок — как знаки появились на карте.
+pub fn legend_from_marks(marks: &[Mark]) -> Vec<LegendItem> {
+    let mut items: Vec<LegendItem> = Vec::new();
+    for mark in marks {
+        let position = items.iter().position(|item| {
+            item.symbol == mark.symbol && item.color == mark.color && item.shape == mark.shape
+        });
+        match position {
+            Some(index) => {
+                let item = &mut items[index];
+                item.count += 1;
+                let label = mark.label.trim().to_string();
+                if !label.is_empty() && !item.labels.contains(&label) && item.labels.len() < 20 {
+                    item.labels.push(label);
+                }
+            }
+            None => {
+                let label = mark.label.trim().to_string();
+                items.push(LegendItem {
+                    symbol: mark.symbol.clone(),
+                    title: mark.title.clone(),
+                    kind: mark.kind.clone(),
+                    shape: mark.shape.clone(),
+                    letter: mark.letter.clone(),
+                    dash: mark.dash.clone(),
+                    color: mark.color.clone(),
+                    labels: if label.is_empty() { Vec::new() } else { vec![label] },
+                    count: 1,
+                });
+            }
+        }
+    }
+    items
+}
+
+/// Одна метка на карте: знак, цвет, геометрия и подпись.
 #[derive(Clone, Debug)]
 pub struct Mark {
     pub id: String,
-    /// point | line | text | area
-    pub tool: String,
+    /// point | line | area
+    pub kind: String,
+    pub symbol: String,
+    pub title: String,
+    pub shape: String,
+    pub letter: String,
+    pub dash: String,
+    pub color: String,
     pub points: Vec<(f32, f32)>,
     pub label: String,
-    pub legend_id: Option<String>,
     pub created_at: String,
 }
 
@@ -219,17 +273,67 @@ impl Mark {
             .collect();
         obj(vec![
             ("id", s(&self.id)),
-            ("tool", s(&self.tool)),
+            ("kind", s(&self.kind)),
+            ("symbol", s(&self.symbol)),
+            ("title", s(&self.title)),
+            ("shape", s(&self.shape)),
+            ("letter", s(&self.letter)),
+            ("dash", s(&self.dash)),
+            ("color", s(&self.color)),
             ("points", arr(points)),
             ("label", s(&self.label)),
-            ("legendId", opt(self.legend_id.as_ref().map(|v| s(v)))),
             ("createdAt", s(&self.created_at)),
         ])
     }
 
     pub fn from_json(value: &Value) -> Option<Mark> {
-        let tool = value.str_of("tool")?.to_string();
-        if !matches!(tool.as_str(), "point" | "line" | "text" | "area") {
+        let kind = value.str_of("kind").unwrap_or("point").to_string();
+        if !crate::symbols::is_kind(&kind) {
+            return None;
+        }
+        let symbol = value.str_of("symbol").unwrap_or("custom").to_string();
+        let base = crate::symbols::find(&symbol);
+        let shape = value
+            .str_of("shape")
+            .map(|v| v.to_string())
+            .or_else(|| base.map(|b| b.shape.to_string()))
+            .unwrap_or_else(|| "circle".to_string());
+        if !crate::symbols::is_shape(&shape) {
+            return None;
+        }
+        let dash = value
+            .str_of("dash")
+            .map(|v| v.to_string())
+            .or_else(|| base.map(|b| b.dash.to_string()))
+            .unwrap_or_else(|| "solid".to_string());
+        if !crate::symbols::is_dash(&dash) {
+            return None;
+        }
+        let color = value
+            .str_of("color")
+            .map(|v| v.to_string())
+            .or_else(|| base.map(|b| b.color.to_string()))
+            .unwrap_or_else(|| "#1f2933".to_string());
+        if color.len() != 7 || !color.starts_with('#') || !color[1..].chars().all(|c| c.is_ascii_hexdigit()) {
+            return None;
+        }
+        let title = value
+            .str_of("title")
+            .map(|v| v.to_string())
+            .or_else(|| base.map(|b| b.title.to_string()))
+            .unwrap_or_else(|| "Свой знак".to_string());
+        if title.chars().count() > 30 {
+            return None;
+        }
+        let letter = value
+            .str_of("letter")
+            .map(|v| v.to_string())
+            .or_else(|| base.map(|b| b.letter.to_string()))
+            .unwrap_or_default();
+        if letter.chars().count() > 2 {
+            return None;
+        }
+        if symbol != "custom" && base.is_none() {
             return None;
         }
         let mut points = Vec::new();
@@ -248,12 +352,20 @@ impl Mark {
         if points.is_empty() {
             return None;
         }
+        if kind != "point" && points.len() < 2 {
+            return None;
+        }
         Some(Mark {
             id: value.str_of("id")?.to_string(),
-            tool,
+            kind,
+            symbol,
+            title,
+            shape,
+            letter,
+            dash,
+            color,
             points,
             label: value.str_of("label").unwrap_or("").to_string(),
-            legend_id: value.str_of("legendId").map(|v| v.to_string()),
             created_at: value.str_of("createdAt").unwrap_or("").to_string(),
         })
     }
@@ -298,14 +410,12 @@ impl Submission {
     }
 
     pub fn from_json(value: &Value) -> Option<Submission> {
-        let mut legend = Vec::new();
-        for item in value.arr_of("legend") {
-            legend.push(LegendItem::from_json(&item)?);
-        }
         let mut marks = Vec::new();
         for item in value.arr_of("marks") {
             marks.push(Mark::from_json(&item)?);
         }
+        // Легенда не хранится отдельно: она всегда собирается из меток.
+        let legend = legend_from_marks(&marks);
         Some(Submission {
             id: value.str_of("id")?.to_string(),
             assignment_id: value.str_of("assignmentId")?.to_string(),
@@ -458,7 +568,6 @@ mod tests {
             teacher_name: "Серик".into(),
             topic: "Рельеф Казахстана".into(),
             map: MapKind::Kazakhstan,
-            object_keys: vec!["altai".into(), "astana".into()],
             instruction: "Отметьте горы и столицу".into(),
             class_ids: vec!["c1".into()],
             publish_at: "2026-02-01T00:00:00.000Z".into(),
@@ -475,27 +584,32 @@ mod tests {
             class_id: Some("c1".into()),
             class_name: Some("7А".into()),
             map: MapKind::Kazakhstan,
-            legend: vec![LegendItem {
-                id: "l1".into(),
-                name: "Горы".into(),
-                color: "#c0392b".into(),
-                shape: "triangle".into(),
-            }],
+            legend: Vec::new(),
             marks: vec![
                 Mark {
                     id: "m1".into(),
-                    tool: "point".into(),
+                    kind: "point".into(),
+                    symbol: "peak".into(),
+                    title: "Вершина".into(),
+                    shape: "up".into(),
+                    letter: String::new(),
+                    dash: "solid".into(),
+                    color: "#4b5563".into(),
                     points: vec![(0.5, 0.5)],
                     label: "Алтай".into(),
-                    legend_id: Some("l1".into()),
                     created_at: "2026-02-02T00:00:00.000Z".into(),
                 },
                 Mark {
                     id: "m2".into(),
-                    tool: "line".into(),
+                    kind: "line".into(),
+                    symbol: "river".into(),
+                    title: "Река".into(),
+                    shape: "line".into(),
+                    letter: String::new(),
+                    dash: "solid".into(),
+                    color: "#1d4ed8".into(),
                     points: vec![(0.1, 0.2), (0.15, 0.3), (0.2, 0.33)],
                     label: "Ертис".into(),
-                    legend_id: None,
                     created_at: "2026-02-02T00:00:00.000Z".into(),
                 },
             ],
@@ -525,18 +639,20 @@ mod tests {
 
     #[test]
     fn rejects_broken_mark() {
-        let broken = Value::parse(r#"{"id":"m1","tool":"point","points":[[1.4,0.2]]}"#).unwrap();
+        let broken = Value::parse(r#"{"id":"m1","kind":"point","symbol":"city","points":[[1.4,0.2]]}"#).unwrap();
         assert!(Mark::from_json(&broken).is_none());
-        let unknown_tool = Value::parse(r#"{"id":"m1","tool":"brush","points":[[0.1,0.2]]}"#).unwrap();
-        assert!(Mark::from_json(&unknown_tool).is_none());
-        let empty = Value::parse(r#"{"id":"m1","tool":"point","points":[]}"#).unwrap();
+        let unknown_kind = Value::parse(r#"{"id":"m1","kind":"brush","symbol":"city","points":[[0.1,0.2]]}"#).unwrap();
+        assert!(Mark::from_json(&unknown_kind).is_none());
+        let empty = Value::parse(r#"{"id":"m1","kind":"point","symbol":"city","points":[]}"#).unwrap();
         assert!(Mark::from_json(&empty).is_none());
+        let unknown_symbol = Value::parse(r#"{"id":"m1","kind":"point","symbol":"ufo","points":[[0.1,0.2]]}"#).unwrap();
+        assert!(Mark::from_json(&unknown_symbol).is_none());
     }
 
     #[test]
     fn grade_is_clamped() {
         let raw = Value::parse(
-            r#"{"id":"s1","assignmentId":"a1","studentId":"u3","map":"kz","grade":15,"legend":[],"marks":[]}"#,
+            r#"{"id":"s1","assignmentId":"a1","studentId":"u3","map":"kz","grade":15,"marks":[]}"#,
         )
         .unwrap();
         assert_eq!(Submission::from_json(&raw).unwrap().grade, Some(10));

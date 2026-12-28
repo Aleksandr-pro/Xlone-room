@@ -4,12 +4,14 @@
 //! (`wasm32-unknown-unknown`) и встраивается в нативное Android-приложение.
 //! Интерфейс отправляет JSON-команды в [`kontur_call`] и рисует ответ.
 
+pub mod basemap_data;
 pub mod catalog;
 pub mod json;
 pub mod maps;
 pub mod maps_data;
 pub mod model;
 pub mod sha256;
+pub mod symbols;
 pub mod store;
 
 #[cfg(test)]
@@ -51,6 +53,9 @@ pub fn call(request: &str) -> String {
             ("session", session_json(&app)),
             ("state", app.state_json()),
             ("maps", maps_payload()),
+            ("designations", symbols::catalog_json()),
+            ("palette", symbols::palette_json()),
+            ("shapes", symbols::shapes_json()),
             ("catalogs", catalogs_payload()),
             ("mapTitles", catalog::map_titles()),
             ("version", json::s(env!("CARGO_PKG_VERSION"))),
@@ -97,12 +102,15 @@ fn with_status(app: &store::App, mut value: json::Value) -> json::Value {
 
 fn maps_payload() -> json::Value {
     let build = |map: catalog::MapKind| {
-        json::obj(vec![
-            ("code", json::s(map.code())),
-            ("title", json::s(map.title())),
-            ("aspect", json::n(map.aspect() as f64)),
-            ("rings", maps::geometry_json(map)),
-        ])
+        let mut value = maps::map_json(map);
+        let pairs = match &mut value {
+            json::Value::Obj(pairs) => pairs,
+            _ => unreachable!(),
+        };
+        pairs.push(("code".to_string(), json::s(map.code())));
+        pairs.push(("title".to_string(), json::s(map.title())));
+        pairs.push(("aspect".to_string(), json::n(map.aspect() as f64)));
+        value
     };
     json::obj(vec![
         ("kz", build(catalog::MapKind::Kazakhstan)),
