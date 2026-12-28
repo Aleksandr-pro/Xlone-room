@@ -12,6 +12,7 @@
 | :--- | :--- | :---: | :---: | :---: | :--- |
 | **XL3D** | Blender 5.x (5.0–5.3) | ~1.2 GB | **< 120 KB** | Готов (v1.4) | [Скачать XL3D.apk](https://github.com/Aleksandr-pro/Xlone-room/releases/latest/download/XL3D.apk) |
 | **StudioEffect(SU)** | Adobe After Effects | ~4.5 GB | **< 100 KB** | Готов (v1.3.1) | [Скачать StudioEffect-SU.apk](https://github.com/Aleksandr-pro/Xlone-room/releases/download/studioeffect-v1.3.11/StudioEffect-SU.apk) |
+| **Контур** | контурные карты по географии (7–10 класс) | — | **~215 KB** | Готов (v1.0) | [Скачать Kontur.apk](https://github.com/Aleksandr-pro/Xlone-room/releases/latest/download/Kontur.apk) |
 
 ---
 
@@ -37,6 +38,23 @@
 
 **StudioEffect(SU)** — нативное Android-приложение (`.apk`) для моушн-дизайна, кейфрейм-анимации, композитинга и визуальных эффектов в стиле Adobe After Effects.
 
+
+---
+
+## Контур — контурные карты для школы
+
+**Контур** — приложение для учителя географии и учеников 7–10 классов: задания на карте
+Казахстана и мира, работа ученика, проверка и оценка по 10-балльной шкале.
+Логика целиком написана на Rust (`apps/kontur/crates/kontur-core`) и собрана в WebAssembly;
+интерфейс лишь отображает состояние ядра, Android-оболочка использует только системный WebView.
+
+- Учитель создаёт задание (тема, класс, дата, тип карты) и отправляет классу короткий код.
+- Ученик вводит код, отмечает объекты на карте, заполняет легенду и отправляет работу.
+- Учитель открывает работу, проверяет карту и ставит оценку; оценки уходят классу одним кодом.
+- Администратор заводит учителей, учеников и классы.
+
+Подробности: [`apps/kontur/README.md`](./apps/kontur/README.md).
+
 ---
 
 ## Разработка
@@ -45,9 +63,11 @@
 npm install
 npm run dev        # Предпросмотр XL3D в браузере
 npm run dev:su     # Предпросмотр StudioEffect(SU) в браузере
+npm run dev:kontur # Предпросмотр «Контура» в браузере
 npm test           # Юнит-тесты всех рабочих пространств
+npm run test:kontur # Тесты ядра и интерфейса «Контура»
 npm run build      # Сборка всех приложений для Android APK
 ```
 
-Нативные Android-проекты находятся в `apps/xl3d/android` и `apps/studio-effect-su/android`.
+Нативные Android-проекты находятся в `apps/xl3d/android`, `apps/studio-effect-su/android` и `apps/kontur/android`.
 Подробнее см. [`PLAN.md`](./PLAN.md) и [`TODO.md`](./TODO.md).

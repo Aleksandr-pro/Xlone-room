@@ -68,3 +68,13 @@ cp target/wasm32-unknown-unknown/release/kontur_core.wasm ../../web/vendor/kontu
 иначе пользователям придётся переустанавливать приложение.
 
 Скачать последнюю версию: https://github.com/Aleksandr-pro/Xlone-room/releases/latest
+
+### Папка в Google Drive
+
+Приложение раздаётся из папки [`Kontur`](https://drive.google.com/drive/folders/1SI78xtRfOGy6cGhHM_QjGujJ10J9utxR).
+Там всегда лежат ровно два файла — `Kontur.apk` и `kontur-version.json`;
+ID файлов записаны в [`drive.json`](./drive.json), поэтому новая сборка
+**заменяет** старую: ссылка прежняя, лишних копий не остаётся.
+Порядок: собрать APK в Actions → взять его из ветки `apk-build` →
+записать новый SHA-256 и `versionCode` в `kontur-version.json` →
+заменить содержимое обоих файлов по их ID.

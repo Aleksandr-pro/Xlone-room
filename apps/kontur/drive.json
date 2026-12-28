@@ -1,0 +1,15 @@
+{
+  "folder": {
+    "name": "Kontur",
+    "id": "1SI78xtRfOGy6cGhHM_QjGujJ10J9utxR",
+    "url": "https://drive.google.com/drive/folders/1SI78xtRfOGy6cGhHM_QjGujJ10J9utxR"
+  },
+  "files": {
+    "Kontur.apk": "1XWFY0_ocRKqvkvgj-GqZr5j_E6XVpBw6",
+    "kontur-version.json": "1LbEzOpL5yF1XpQds4fssiFDYIsEcBoMW"
+  },
+  "policy": "Каждая новая сборка заменяет содержимое этих же файлов: старый APK удаляется, новый загружается на его место, ссылки не меняются.",
+  "versionName": "1.0.10",
+  "versionCode": 10,
+  "sha256": "3eeb25d56c0d36de843bea74bfbf0b96638bdd04fe9266a23e37bea5293d8f14"
+}
