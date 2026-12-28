@@ -1,0 +1,16 @@
+{
+  "name": "@kontur/app",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Контур — мобильное приложение для работы с контурными картами",
+  "scripts": {
+    "dev": "node tools/serve.mjs",
+    "test": "node --test src/tests/",
+    "test:wasm": "node tools/test-wasm.mjs",
+    "build": "node tools/build.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0"
+  }
+}

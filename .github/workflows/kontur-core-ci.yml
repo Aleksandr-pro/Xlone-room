@@ -45,6 +45,28 @@ jobs:
           fi
           ls -lh target/wasm32-unknown-unknown/release/kontur_core.wasm
 
+      - name: Проверка ABI ядра в Node
+        working-directory: apps/kontur
+        run: |
+          mkdir -p web/vendor
+          cp crates/kontur-core/target/wasm32-unknown-unknown/release/kontur_core.wasm web/vendor/kontur_core.wasm
+          node tools/test-wasm.mjs
+
+      - name: Публикация ядра в ветку wasm-build
+        if: always()
+        run: |
+          set -e
+          mkdir -p /tmp/wasm
+          cp apps/kontur/crates/kontur-core/target/wasm32-unknown-unknown/release/kontur_core.wasm /tmp/wasm/ 2>/dev/null || true
+          cd /tmp/wasm
+          ls -la
+          git init -q -b wasm-build
+          git config user.email ci@local
+          git config user.name ci
+          git add kontur_core.wasm 2>/dev/null || true
+          git commit -qm "wasm build" || true
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" wasm-build
+
       - name: Публикация лога сборки в ветку ci-log
         if: always()
         run: |
