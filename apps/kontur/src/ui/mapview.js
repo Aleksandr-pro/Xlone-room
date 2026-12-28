@@ -123,10 +123,12 @@ export class MapView {
   /** Завершает черновик и ставит метку. Возвращает метку или null. */
   finishDraft() {
     if (!this.draft) return null;
-    const points = simplifyPoints(this.draft.points, this.draft.kind === 'area' ? 0.004 : 0.006);
-    const minimum = this.draft.kind === 'area' ? 3 : 2;
-    if (points.length < minimum) return null;
     const kind = this.draft.kind;
+    const minimum = kind === 'area' ? 3 : 2;
+    let points = simplifyPoints(this.draft.points, kind === 'area' ? 0.004 : 0.006);
+    // Область нельзя «сплющить» прореживанием до двух вершин.
+    if (kind === 'area' && points.length < minimum) points = this.draft.points.map(([x, y]) => [x, y]);
+    if (points.length < minimum) return null;
     this.draft = null;
     const mark = this.#commit({ kind, points, label: '' });
     this.onDraftChange(null);
