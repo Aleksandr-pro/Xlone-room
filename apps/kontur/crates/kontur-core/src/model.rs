@@ -1,7 +1,7 @@
 //! Модель данных приложения: люди, классы, задания, работы, оценки.
 
 use crate::catalog::MapKind;
-use crate::json::{arr, b, n, obj, s, strs, Value};
+use crate::json::{arr, b, n, obj, opt, s, strs, Value};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Role {
@@ -51,7 +51,7 @@ impl User {
             ("login", s(&self.login)),
             ("salt", s(&self.salt)),
             ("hash", s(&self.hash)),
-            ("classId", self.class_id.as_ref().map(|c| s(c))),
+            ("classId", opt(self.class_id.as_ref().map(|c| s(c)))),
             ("createdAt", s(&self.created_at)),
             ("passwordChanged", b(self.password_changed)),
         ])
@@ -64,7 +64,7 @@ impl User {
             ("role", s(self.role.code())),
             ("name", s(&self.name)),
             ("login", s(&self.login)),
-            ("classId", self.class_id.as_ref().map(|c| s(c))),
+            ("classId", opt(self.class_id.as_ref().map(|c| s(c)))),
             ("createdAt", s(&self.created_at)),
         ])
     }
@@ -147,7 +147,7 @@ impl Assignment {
             ("publishAt", s(&self.publish_at)),
             ("dueAt", s(&self.due_at)),
             ("createdAt", s(&self.created_at)),
-            ("importedBy", self.imported_by.as_ref().map(|v| s(v))),
+            ("importedBy", opt(self.imported_by.as_ref().map(|v| s(v)))),
             ("external", b(self.external)),
         ])
     }
@@ -222,7 +222,7 @@ impl Mark {
             ("tool", s(&self.tool)),
             ("points", arr(points)),
             ("label", s(&self.label)),
-            ("legendId", self.legend_id.as_ref().map(|v| s(v))),
+            ("legendId", opt(self.legend_id.as_ref().map(|v| s(v)))),
             ("createdAt", s(&self.created_at)),
         ])
     }
@@ -284,16 +284,16 @@ impl Submission {
             ("assignmentId", s(&self.assignment_id)),
             ("studentId", s(&self.student_id)),
             ("studentName", s(&self.student_name)),
-            ("classId", self.class_id.as_ref().map(|v| s(v))),
-            ("className", self.class_name.as_ref().map(|v| s(v))),
+            ("classId", opt(self.class_id.as_ref().map(|v| s(v)))),
+            ("className", opt(self.class_name.as_ref().map(|v| s(v)))),
             ("map", s(self.map.code())),
             ("legend", arr(self.legend.iter().map(|l| l.to_json()).collect())),
             ("marks", arr(self.marks.iter().map(|m| m.to_json()).collect())),
             ("updatedAt", s(&self.updated_at)),
-            ("submittedAt", self.submitted_at.as_ref().map(|v| s(v))),
-            ("grade", self.grade.map(|g| n(g))),
+            ("submittedAt", opt(self.submitted_at.as_ref().map(|v| s(v)))),
+            ("grade", opt(self.grade.map(|g| n(g)))),
             ("comment", s(&self.comment)),
-            ("gradedAt", self.graded_at.as_ref().map(|v| s(v))),
+            ("gradedAt", opt(self.graded_at.as_ref().map(|v| s(v)))),
         ])
     }
 

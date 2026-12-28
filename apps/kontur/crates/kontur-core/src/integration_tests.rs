@@ -170,11 +170,11 @@ fn assignment_validation() {
     let class_id = device.class_id.clone();
     let app = &mut device.app;
 
-    let base = |extra: Vec<(&str, Value)>| {
-        let mut pairs: Vec<(&str, Value)> = vec![
+    fn base<'a>(class_id: &'a str, extra: Vec<(&'a str, Value)>) -> Vec<(&'a str, Value)> {
+        let mut pairs: Vec<(&'a str, Value)> = vec![
             ("topic", s("Рельеф Казахстана")),
             ("map", s("kz")),
-            ("classIds", arr(vec![s(&class_id)])),
+            ("classIds", arr(vec![s(class_id)])),
             ("objects", arr(vec![s("altai"), s("astana")])),
             ("instruction", s("Отметьте горы и столицу")),
             ("publishAt", s("2026-02-01T00:00:00.000Z")),
@@ -182,19 +182,19 @@ fn assignment_validation() {
         ];
         pairs.extend(extra);
         pairs
-    };
+    }
 
-    expect_error(&call(app, "assignment_create", base(vec![("topic", s("Ре"))])), "VALIDATION");
-    expect_error(&call(app, "assignment_create", base(vec![("classIds", arr(vec![]))])), "VALIDATION");
+    expect_error(&call(app, "assignment_create", base(&class_id, vec![("topic", s("Ре"))])), "VALIDATION");
+    expect_error(&call(app, "assignment_create", base(&class_id, vec![("classIds", arr(vec![]))])), "VALIDATION");
     expect_error(
-        &call(app, "assignment_create", base(vec![("dueAt", s("2026-01-01T00:00:00.000Z"))])),
+        &call(app, "assignment_create", base(&class_id, vec![("dueAt", s("2026-01-01T00:00:00.000Z"))])),
         "VALIDATION",
     );
-    expect_error(&call(app, "assignment_create", base(vec![("objects", arr(vec![s("nile")]))])), "VALIDATION");
+    expect_error(&call(app, "assignment_create", base(&class_id, vec![("objects", arr(vec![s("nile")]))])), "VALIDATION");
     let lots: Vec<Value> = (0..45).map(|i| s(format!("object{}", i))).collect();
-    expect_error(&call(app, "assignment_create", base(vec![("objects", arr(lots))])), "VALIDATION");
+    expect_error(&call(app, "assignment_create", base(&class_id, vec![("objects", arr(lots))])), "VALIDATION");
 
-    let created = field(&call(app, "assignment_create", base(vec![])), "assignmentId");
+    let created = field(&call(app, "assignment_create", base(&class_id, vec![])), "assignmentId");
     assert!(!created.is_empty());
     let overview = ok(&call(app, "teacher_overview", vec![])).to_json();
     assert!(overview.contains("Рельеф Казахстана"));

@@ -354,8 +354,29 @@ pub fn s(text: impl Into<String>) -> Value {
     Value::Str(text.into())
 }
 
-pub fn n(value: impl Into<f64>) -> Value {
-    Value::Num(value.into())
+pub trait ToF64 {
+    fn to_f64(self) -> f64;
+}
+
+macro_rules! impl_to_f64 {
+    ($($t:ty),*) => {
+        $(impl ToF64 for $t {
+            fn to_f64(self) -> f64 {
+                self as f64
+            }
+        })*
+    };
+}
+
+impl_to_f64!(f32, f64, i8, i16, i32, i64, u8, u16, u32, u64, usize);
+
+pub fn n<T: ToF64>(value: T) -> Value {
+    Value::Num(value.to_f64())
+}
+
+/// `None` превращается в `null` — удобно для необязательных полей JSON.
+pub fn opt(value: Option<Value>) -> Value {
+    value.unwrap_or(Value::Null)
 }
 
 pub fn b(value: bool) -> Value {

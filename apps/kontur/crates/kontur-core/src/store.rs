@@ -5,7 +5,7 @@
 //! локально, а работы и задания переносятся текстовыми кодами и файлами.
 
 use crate::catalog::{self, MapKind};
-use crate::json::{arr, b, n, obj, s, strs, Value};
+use crate::json::{arr, b, n, obj, opt, s, strs, Value};
 use crate::model::*;
 use crate::sha256::{b64_decode, b64_encode, sha256_hex};
 
@@ -14,6 +14,7 @@ const MAX_POINTS: usize = 6000;
 const MAX_LEGEND: usize = 16;
 const MAX_LABEL: usize = 60;
 
+#[derive(Debug)]
 pub struct ApiError {
     pub code: &'static str,
     pub message: String,
@@ -116,7 +117,7 @@ impl App {
                     ("userId", s(&actor.id)),
                     ("role", s(actor.role.code())),
                     ("name", s(&actor.name)),
-                    ("className", class_name.map(|c| s(c))),
+                    ("className", opt(class_name.map(|c| s(c)))),
                 ])
             }
             None => Value::Null,
@@ -585,13 +586,13 @@ impl App {
                     ("id", s(&u.id)),
                     ("name", s(&u.name)),
                     ("login", s(&u.login)),
-                    ("classId", u.class_id.as_ref().map(|c| s(c))),
+                    ("classId", opt(u.class_id.as_ref().map(|c| s(c)))),
                     (
                         "className",
-                        u.class_id
+                        opt(u.class_id
                             .as_ref()
                             .and_then(|cid| self.state.class(cid))
-                            .map(|c| s(c.name.clone())),
+                            .map(|c| s(c.name.clone()))),
                     ),
                 ])
             })
@@ -681,7 +682,7 @@ impl App {
                         .or_else(|| sub.class_name.clone())
                         .unwrap_or_default())),
                     ("submittedAt", s(sub.submitted_at.clone().unwrap_or_default())),
-                    ("grade", sub.grade.map(|g| n(g))),
+                    ("grade", opt(sub.grade.map(|g| n(g)))),
                     ("marks", n(sub.marks.len())),
                     ("external", b(sub.student_id.starts_with("ext-"))),
                 ]));
@@ -734,7 +735,7 @@ impl App {
                 ("objectCount", n(assignment.object_keys.len())),
                 ("objects", strs(&catalog::titles_of(assignment.map, &assignment.object_keys))),
                 ("status", s(if graded.is_some() { "graded" } else { status })),
-                ("grade", graded.map(|g| n(g))),
+                ("grade", opt(graded.map(|g| n(g)))),
                 ("comment", s(submission.map(|sub| sub.comment.clone()).unwrap_or_default())),
                 ("external", b(assignment.external)),
             ]));
@@ -1276,7 +1277,7 @@ impl App {
         }
         Ok(obj(vec![
             ("submission", submission.to_json()),
-            ("assignment", assignment.map(|a| a.to_json()).unwrap_or(Value::Null)),
+            ("assignment", opt(assignment.as_ref().map(|a| a.to_json()))),
             ("objects", arr(assignment
                 .map(|a| {
                     catalog::titles_of(a.map, &a.object_keys)
@@ -1552,8 +1553,8 @@ fn decode_packet(prefix: &str, raw: &str) -> Result<Value, ApiError> {
         .collect::<Vec<_>>()
         .join("");
     let body = cleaned
-        .split(prefix)
-        .next_back()
+        .rsplit(prefix)
+        .next()
         .map(|rest| rest.trim_start_matches('.'))
         .unwrap_or("");
     let mut parts = body.split('.');
