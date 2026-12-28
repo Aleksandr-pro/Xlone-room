@@ -122,26 +122,46 @@ test('полный путь: школа, класс, задание, работ�
   assert.match(screenText(), /Рельеф Казахстана/);
   assert.equal(document.querySelector('canvas') !== null, true, 'открылся редактор карты');
 
-  // Отмечаем два объекта на карте.
+  // Точки: касание ставит знак, подпись вводится тут же в панели метки.
   const canvas = document.querySelector('canvas');
   const rect = studentApp.mapView.rect();
   const tap = (fx, fy) => tapCanvas(canvas, rect.x + rect.width * fx, rect.y + rect.height * fy);
+  const labelInput = () => document.querySelector('.editor__selection input');
   tap(0.7, 0.3);
-  fill(lastSheet().querySelector('input'), 'Алтай');
-  clickText('Поставить', lastSheet());
+  fill(labelInput(), 'Алтай');
   tap(0.5, 0.45);
-  fill(lastSheet().querySelector('input'), 'Астана');
-  clickText('Поставить', lastSheet());
+  fill(labelInput(), 'Астана');
+
+  // Линия: касания задают вершины, «Готово» завершает ломаную.
+  clickText('Линии');
+  clickText('Река');
+  tap(0.2, 0.3);
+  tap(0.35, 0.42);
+  tap(0.45, 0.5);
+  clickText('Готово (3)');
+  fill(labelInput(), 'Ертис');
+  clickText('Готово');
+
+  // Область: три вершины и замыкание контура.
+  clickText('Области');
+  clickText('Озеро');
+  tap(0.55, 0.6);
+  tap(0.7, 0.62);
+  tap(0.63, 0.74);
+  clickText('Готово (3)');
+  fill(labelInput(), 'Балхаш');
+  clickText('Готово');
+  assert.match(text(document.querySelector('.editor__legend')), /Балхаш/);
 
   // Свой знак: ученик придумывает обозначение и оно попадает в легенду.
+  clickText('Точки');
   clickText('＋ Свой знак');
   const signFields = inputs(lastSheet());
   fill(signFields[0], 'Рудный район');
   fill(signFields[1], 'Р');
   clickText('Добавить знак', lastSheet());
   tap(0.3, 0.35);
-  fill(lastSheet().querySelector('input'), 'Конырат');
-  clickText('Поставить', lastSheet());
+  fill(labelInput(), 'Конырат');
   assert.match(text(document.querySelector('.editor__legend')), /Рудный район/);
 
   clickText('Сдать');
@@ -185,7 +205,7 @@ test('полный путь: школа, класс, задание, работ�
   assert.match(screenText(), /Легенда ученика/);
   assert.match(screenText(), /Рудный район/);
   assert.match(screenText(), /Конырат/);
-  const savedSigns = JSON.parse(window.localStorage.getItem('kontur.customSigns.v1'));
+  const savedSigns = JSON.parse(window.localStorage.getItem('kontur.customSigns.v2'));
   assert.ok(savedSigns.some((item) => item.title === 'Рудный район'), 'свой знак запомнился');
 });
 

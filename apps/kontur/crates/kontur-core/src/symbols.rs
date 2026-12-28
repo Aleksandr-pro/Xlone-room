@@ -112,7 +112,7 @@ pub fn title_of(code: &str) -> String {
 pub fn is_shape(value: &str) -> bool {
     matches!(
         value,
-        "circle" | "ring" | "dot" | "square" | "triangle" | "up" | "down" | "diamond" | "star" | "hexagon" | "line"
+        "circle" | "ring" | "dot" | "square" | "triangle" | "up" | "down" | "diamond" | "star" | "hexagon" | "line" | "area"
     )
 }
 

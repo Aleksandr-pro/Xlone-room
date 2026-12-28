@@ -178,6 +178,8 @@ pub struct LegendItem {
     pub letter: String,
     pub dash: String,
     pub color: String,
+    /// Толщина линии: 1 — тонкая, 2 — обычная, 3 — толстая.
+    pub weight: u8,
     pub labels: Vec<String>,
     pub count: usize,
 }
@@ -192,6 +194,7 @@ impl LegendItem {
             ("letter", s(&self.letter)),
             ("dash", s(&self.dash)),
             ("color", s(&self.color)),
+            ("weight", n(self.weight as f64)),
             ("labels", strs(&self.labels)),
             ("count", n(self.count)),
         ])
@@ -206,6 +209,7 @@ impl LegendItem {
             letter: value.str_of("letter").unwrap_or_default().to_string(),
             dash: value.str_of("dash").unwrap_or("solid").to_string(),
             color: value.str_of("color").unwrap_or("#1f2933").to_string(),
+            weight: value.int_of("weight").unwrap_or(2).clamp(1, 3) as u8,
             labels: value.str_list("labels"),
             count: value.int_of("count").unwrap_or(0) as usize,
         })
@@ -217,7 +221,11 @@ pub fn legend_from_marks(marks: &[Mark]) -> Vec<LegendItem> {
     let mut items: Vec<LegendItem> = Vec::new();
     for mark in marks {
         let position = items.iter().position(|item| {
-            item.symbol == mark.symbol && item.color == mark.color && item.shape == mark.shape
+            item.symbol == mark.symbol
+                && item.color == mark.color
+                && item.shape == mark.shape
+                && item.dash == mark.dash
+                && item.weight == mark.weight
         });
         match position {
             Some(index) => {
@@ -238,6 +246,7 @@ pub fn legend_from_marks(marks: &[Mark]) -> Vec<LegendItem> {
                     letter: mark.letter.clone(),
                     dash: mark.dash.clone(),
                     color: mark.color.clone(),
+                    weight: mark.weight,
                     labels: if label.is_empty() { Vec::new() } else { vec![label] },
                     count: 1,
                 });
@@ -259,6 +268,8 @@ pub struct Mark {
     pub letter: String,
     pub dash: String,
     pub color: String,
+    /// Толщина линии: 1 — тонкая, 2 — обычная, 3 — толстая.
+    pub weight: u8,
     pub points: Vec<(f32, f32)>,
     pub label: String,
     pub created_at: String,
@@ -280,6 +291,7 @@ impl Mark {
             ("letter", s(&self.letter)),
             ("dash", s(&self.dash)),
             ("color", s(&self.color)),
+            ("weight", n(self.weight as f64)),
             ("points", arr(points)),
             ("label", s(&self.label)),
             ("createdAt", s(&self.created_at)),
@@ -322,6 +334,7 @@ impl Mark {
             .map(|v| v.to_string())
             .or_else(|| base.map(|b| b.title.to_string()))
             .unwrap_or_else(|| "Свой знак".to_string());
+        let weight = value.int_of("weight").unwrap_or(2).clamp(1, 3) as u8;
         if title.chars().count() > 30 {
             return None;
         }
@@ -364,6 +377,7 @@ impl Mark {
             letter,
             dash,
             color,
+            weight,
             points,
             label: value.str_of("label").unwrap_or("").to_string(),
             created_at: value.str_of("createdAt").unwrap_or("").to_string(),
@@ -590,6 +604,7 @@ mod tests {
                     letter: String::new(),
                     dash: "solid".into(),
                     color: "#4b5563".into(),
+                    weight: 2,
                     points: vec![(0.5, 0.5)],
                     label: "Алтай".into(),
                     created_at: "2026-02-02T00:00:00.000Z".into(),
@@ -603,6 +618,7 @@ mod tests {
                     letter: String::new(),
                     dash: "solid".into(),
                     color: "#1d4ed8".into(),
+                    weight: 2,
                     points: vec![(0.1, 0.2), (0.15, 0.3), (0.2, 0.33)],
                     label: "Ертис".into(),
                     created_at: "2026-02-02T00:00:00.000Z".into(),

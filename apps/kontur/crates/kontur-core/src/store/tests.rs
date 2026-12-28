@@ -114,6 +114,40 @@ fn marks_validation_rules() {
     assert!(parse_marks(&marks(vec![point("nlo", "#1f2933", "circle")])).is_err());
     assert!(parse_marks(&marks(vec![point("city", "red", "circle")])).is_err());
 
+    // Область с заливкой и толстой линией.
+    let area = obj(vec![(
+        "marks",
+        arr(vec![obj(vec![
+            ("id", s("m1")),
+            ("kind", s("area")),
+            ("symbol", s("plain")),
+            ("shape", s("area")),
+            ("dash", s("dashed")),
+            ("weight", n(3)),
+            ("points", arr(vec![
+                arr(vec![n(0.2), n(0.2)]),
+                arr(vec![n(0.5), n(0.2)]),
+                arr(vec![n(0.4), n(0.5)]),
+            ])),
+            ("label", s("Прикаспийская низменность")),
+        ])]),
+    )]);
+    let parsed = parse_marks(&area).unwrap();
+    assert_eq!(parsed[0].shape, "area");
+    assert_eq!(parsed[0].weight, 3);
+    assert_eq!(parsed[0].dash, "dashed");
+
+    // Толщина ограничена тремя ступенями.
+    let heavy = parse_marks(&marks(vec![obj(vec![
+        ("id", s("m1")),
+        ("kind", s("line")),
+        ("symbol", s("river")),
+        ("weight", n(9)),
+        ("points", arr(vec![arr(vec![n(0.2), n(0.2)]), arr(vec![n(0.4), n(0.4)])])),
+    ])]))
+    .unwrap();
+    assert_eq!(heavy[0].weight, 3);
+
     // Линия без второй точки — не линия.
     let lonely_line = obj(vec![(
         "marks",

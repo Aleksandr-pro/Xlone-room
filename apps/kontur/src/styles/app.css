@@ -586,6 +586,166 @@ body {
   font-size: 13px;
 }
 
+/* --- Новые блоки панели рисования ---------------------------------------- */
+
+.editor__tabs {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+
+.segmented__item {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 6px;
+  min-height: 36px;
+  border-radius: 999px;
+}
+
+.segmented__item--active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(22, 32, 42, 0.12);
+}
+
+.editor__draft {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 10px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+}
+
+.editor__draft-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+}
+
+.editor__draft-info .small {
+  font-size: 12px;
+}
+
+.editor__selection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.editor__selection-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.editor__selection-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+}
+
+.editor__selection-text strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editor__selection .field {
+  margin: 0;
+}
+
+.editor__chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.editor__chips .chip {
+  min-height: 34px;
+}
+
+.editor__extras {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.editor__extras .chip {
+  min-height: 34px;
+}
+
+.editor__divider {
+  width: 1px;
+  height: 22px;
+  background: var(--line);
+  margin: 0 2px;
+}
+
+.editor__group {
+  gap: 6px;
+}
+
+.sign--area {
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.8);
+  border: 1px solid rgba(22, 32, 42, 0.35);
+}
+
+.sign-tile--custom {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.sign-tile__pick {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  padding: 8px 10px;
+  min-height: 42px;
+  min-width: 0;
+}
+
+.sign-tile__remove {
+  border: none;
+  background: transparent;
+  color: var(--danger);
+  font-size: 14px;
+  padding: 0 10px;
+  border-left: 1px solid var(--line);
+}
+
+.editor[data-mode="draft"] .editor__hint,
+.editor[data-mode="selection"] .editor__hint {
+  display: none;
+}
+
 /* --- Знаки ----------------------------------------------------------------- */
 
 .sign {
