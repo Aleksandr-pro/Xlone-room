@@ -1,0 +1,142 @@
+name: Контур APK
+
+on:
+  push:
+    branches: [main, 'arena/**']
+    paths:
+      - 'apps/kontur/**'
+      - '.github/workflows/kontur-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  VERSION_CODE: ${{ github.run_number }}
+  VERSION_NAME: 1.0.${{ github.run_number }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust с поддержкой WebAssembly
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Тесты ядра на Rust
+        working-directory: apps/kontur/crates/kontur-core
+        run: |
+          set +e
+          cargo test --all-targets > /tmp/log 2>&1
+          code=$?
+          cat /tmp/log
+          if [ $code -ne 0 ]; then
+            python3 ../../../tools/ci-annotate.py /tmp/log
+            exit $code
+          fi
+
+      - name: Сборка ядра в WebAssembly
+        working-directory: apps/kontur/crates/kontur-core
+        run: |
+          set +e
+          cargo build --release --target wasm32-unknown-unknown > /tmp/build.log 2>&1
+          code=$?
+          cat /tmp/build.log
+          if [ $code -ne 0 ]; then
+            python3 ../../../tools/ci-annotate.py /tmp/build.log
+            exit $code
+          fi
+          mkdir -p ../../../web/vendor
+          cp target/wasm32-unknown-unknown/release/kontur_core.wasm ../../../web/vendor/kontur_core.wasm
+          ls -lh ../../../web/vendor/kontur_core.wasm
+
+      - name: Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Зависимости
+        run: npm ci
+
+      - name: Проверка ядра в Node (ABI WebAssembly)
+        working-directory: apps/kontur
+        run: node tools/test-wasm.mjs
+
+      - name: Тесты интерфейса
+        working-directory: apps/kontur
+        run: node --test 'src/tests/*.test.js'
+
+      - name: Сборка веб-части
+        working-directory: apps/kontur
+        run: node tools/build.mjs
+
+      - name: Готовим ассеты Android
+        run: |
+          mkdir -p apps/kontur/android/app/src/main/assets/public
+          cp -r apps/kontur/dist/* apps/kontur/android/app/src/main/assets/public/
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+
+      - name: Подпись и сборка APK
+        working-directory: apps/kontur/android
+        env:
+          # Постоянная подпись: одна и та же навсегда, поэтому обновления
+          # ставятся поверх старой версии и данные не теряются.
+          # Если в репозитории появится секрет KONTUR_KEYSTORE_B64 — он важнее.
+          KONTUR_KEYSTORE_B64: ${{ secrets.KONTUR_KEYSTORE_B64 }}
+          KONTUR_STORE_PASS: ${{ secrets.KONTUR_STORE_PASS }}
+          KEYSTORE_PASS_FALLBACK: Kontur-DzoAFkuiNAeu7y4wjrToswAk
+        run: |
+          set -e
+          if [ -n "$KONTUR_KEYSTORE_B64" ]; then
+            echo "$KONTUR_KEYSTORE_B64" | base64 -d > /tmp/kontur-release.p12
+          else
+            cp kontur-release.p12 /tmp/kontur-release.p12
+          fi
+          export KEYSTORE_PATH=/tmp/kontur-release.p12
+          export KEYSTORE_PASS="${KONTUR_STORE_PASS:-$KEYSTORE_PASS_FALLBACK}"
+          export KEY_ALIAS=kontur
+          export KEY_PASS="$KEYSTORE_PASS"
+          gradle assembleRelease --no-daemon
+
+      - name: Проверка APK
+        run: |
+          set -e
+          APK_SRC="apps/kontur/android/app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK_SRC"
+          cp "$APK_SRC" "Kontur-${VERSION_NAME}.apk"
+          ls -lh "Kontur-${VERSION_NAME}.apk"
+          SIZE_KB=$(du -sk "Kontur-${VERSION_NAME}.apk" | cut -f1)
+          echo "APK: ${SIZE_KB} КБ"
+
+      - name: Артефакт
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kontur-apk
+          path: Kontur-*.apk
+
+      - name: Релиз с обновлением поверх старой версии
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          TAG="kontur-v${VERSION_CODE}"
+          SIZE_H=$(du -sh "Kontur-${VERSION_NAME}.apk" | cut -f1)
+          gh release create "$TAG" "Kontur-${VERSION_NAME}.apk" \
+            --target "${{ github.sha }}" \
+            --title "Контур ${VERSION_NAME}" \
+            --notes "Контурные карты для школы. Ядро на Rust (WebAssembly), нативная оболочка Android. APK ${SIZE_H}. Устанавливается поверх предыдущей версии — аккаунты и работы сохраняются." \
+            --latest

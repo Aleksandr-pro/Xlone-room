@@ -130,13 +130,14 @@ function openAddTeacher(app) {
               login: login.input.value,
               password: password.input.value,
             });
+            const credentials = `Логин: ${login.input.value}\nПароль: ${password.input.value}`;
             sheet.close();
+            app.refresh();
             showTextSheet(app, {
               title: 'Доступ учителя',
-              text: `Логин: ${login.input.value}\nПароль: ${password.input.value}`,
+              text: credentials,
               fileName: 'Доступ учителя.txt',
             });
-            app.refresh();
           } catch (error) {
             app.toast(error.message, { error: true });
           }
@@ -223,13 +224,14 @@ function openAddStudent(app, classes) {
               password: password.input.value,
               classId: klass.querySelector('select').value,
             });
+            const credentials = `Логин: ${login.input.value}\nПароль: ${password.input.value}`;
             sheet.close();
+            app.refresh();
             showTextSheet(app, {
               title: 'Доступ ученика',
-              text: `Логин: ${login.input.value}\nПароль: ${password.input.value}`,
+              text: credentials,
               fileName: 'Доступ ученика.txt',
             });
-            app.refresh();
           } catch (error) {
             app.toast(error.message, { error: true });
           }

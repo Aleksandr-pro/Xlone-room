@@ -1,7 +1,7 @@
 /** Экран ученика: мои задания и ввод кода от учителя. */
 
 import { dateTime, h, plural, shortDate } from '../dom.js';
-import { badge, emptyState, field, header, openSheet } from '../components.js';
+import { badge, emptyState, field, fileImportButton, header, openSheet } from '../components.js';
 
 const STATUS = {
   new: { text: 'Не начато', kind: '' },
@@ -24,7 +24,7 @@ export function studentScreen(app) {
 
   const main = h('main.main', {});
   main.append(
-    h('button.btn.btn--ghost.btn--block', { type: 'button', onclick: () => openImport(app) }, 'Ввести код задания'),
+    h('button.btn.btn--ghost.btn--block', { type: 'button', onclick: () => openImport(app) }, 'Ввести код от учителя'),
   );
 
   if (!overview.assignments.length) {
@@ -75,25 +75,36 @@ function assignmentCard(app, item) {
 }
 
 function openImport(app) {
-  const area = field({ label: 'Текст или код задания', as: 'textarea', placeholder: 'KNTA1.…', class: 'mono' });
+  const area = field({ label: 'Текст или код', as: 'textarea', placeholder: 'KNTA1.…', class: 'mono' });
+  const submit = h('button.btn.btn--block', { type: 'button' }, 'Добавить');
+  submit.addEventListener('click', () => {
+    const raw = area.input.value;
+    const isGrades = raw.includes('KNTR1');
+    try {
+      if (isGrades) {
+        const data = app.kontur.call('grades_import', { code: raw });
+        sheet.close();
+        app.toast(`Оценка ${data.grade}/10`);
+        app.go({ name: 'student' });
+        return;
+      }
+      const data = app.kontur.call('assignment_import', { code: raw });
+      sheet.close();
+      app.toast(data.duplicate ? 'Это задание уже есть' : 'Задание добавлено');
+      app.go({ name: 'editor', id: data.assignmentId });
+    } catch (error) {
+      app.toast(error.message, { error: true });
+    }
+  });
+
+  const pick = fileImportButton(app, (content) => {
+    area.input.value = content;
+  });
+
   const sheet = openSheet(app, {
-    title: 'Код задания',
-    body: h('div.stack', {}, area, h('p.small.muted', { text: 'Вставьте текст, который прислал учитель. Код можно вставить вместе с сообщением.' })),
-    actions: [
-      h('button.btn.btn--block', {
-        type: 'button',
-        onclick: () => {
-          try {
-            const data = app.kontur.call('assignment_import', { code: area.input.value });
-            sheet.close();
-            app.toast(data.duplicate ? 'Это задание уже есть' : 'Задание добавлено');
-            app.go({ name: 'editor', id: data.assignmentId });
-          } catch (error) {
-            app.toast(error.message, { error: true });
-          }
-        },
-      }, 'Добавить'),
-    ],
+    title: 'Код от учителя',
+    body: h('div.stack', {}, area, pick, h('p.small.muted', { text: 'Подойдёт код задания или код с оценками. Вставляйте весь текст сообщения — лишнее не помешает.' })),
+    actions: [submit],
   });
 }
 

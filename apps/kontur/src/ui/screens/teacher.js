@@ -1,7 +1,7 @@
 /** Кабинет учителя: задания, работы учеников, классы. */
 
 import { dateTime, h, initials, plural, shortDate } from '../dom.js';
-import { badge, confirmSheet, emptyState, field, header, openSheet, progress, select, showTextSheet } from '../components.js';
+import { badge, confirmSheet, emptyState, field, fileImportButton, header, openSheet, progress, select, showTextSheet } from '../components.js';
 
 const TABS = [
   { id: 'assignments', label: 'Задания' },
@@ -162,9 +162,12 @@ function reviewsTab(app, overview) {
 
 export function importWork(app) {
   const area = field({ label: 'Код работы', as: 'textarea', placeholder: 'KNTS1.…', class: 'mono' });
+  const pick = fileImportButton(app, (content) => {
+    area.input.value = content;
+  });
   const sheet = openSheet(app, {
     title: 'Работа ученика',
-    body: h('div.stack', {}, area, h('p.small.muted', { text: 'Вставьте весь текст, который прислал ученик — лишние слова не помешают.' })),
+    body: h('div.stack', {}, area, pick, h('p.small.muted', { text: 'Вставьте весь текст, который прислал ученик — лишние слова не помешают.' })),
     actions: [
       h('button.btn.btn--block', {
         type: 'button',
@@ -301,15 +304,16 @@ export function openAddStudent(app, overview) {
               password: password.input.value,
               classId: klass.querySelector('select').value,
             });
+            const credentials = `Логин: ${login.input.value}\nПароль: ${password.input.value}`;
             sheet.close();
             app.toast('Ученик добавлен');
+            app.refresh();
             showTextSheet(app, {
               title: 'Данные для входа',
               hint: 'Логин и пароль для ученика. Пароль больше нигде не показывается.',
-              text: `Логин: ${login.input.value}\nПароль: ${password.input.value}`,
+              text: credentials,
               fileName: 'Доступ ученика.txt',
             });
-            app.refresh();
           } catch (error) {
             app.toast(error.message, { error: true });
           }

@@ -133,6 +133,8 @@ impl App {
                 let mut pairs = vec![
                     ("ok", b(true)),
                     ("session", self.session_json()),
+                    ("initialized", b(self.state.admin().is_some())),
+                    ("school", s(&self.state.school)),
                     ("data", data),
                 ];
                 if self.changed {

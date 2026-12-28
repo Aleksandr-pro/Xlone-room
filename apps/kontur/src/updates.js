@@ -10,9 +10,22 @@ const TAG_PREFIX = 'kontur-v';
 
 export function currentVersionCode() {
   const bridge = window.KonturBridge;
-  const raw = bridge?.versionCode ?? window.__KONTUR_VERSION_CODE__ ?? 0;
+  let raw = window.__KONTUR_VERSION_CODE__ ?? 0;
+  if (bridge) {
+    raw = typeof bridge.versionCode === 'function' ? bridge.versionCode() : bridge.versionCode ?? raw;
+  }
   const value = Number(String(raw).replace(/\D/g, ''));
   return Number.isFinite(value) ? value : 0;
+}
+
+export function versionName() {
+  const bridge = window.KonturBridge;
+  if (!bridge) return '';
+  try {
+    return typeof bridge.versionName === 'function' ? bridge.versionName() : String(bridge.versionName || '');
+  } catch {
+    return '';
+  }
 }
 
 /**
@@ -47,7 +60,7 @@ export async function checkForUpdate() {
 
 export function installUpdate(url) {
   const bridge = window.KonturBridge;
-  if (bridge?.installApk) {
+  if (typeof bridge?.installApk === 'function') {
     bridge.installApk(url);
     return true;
   }

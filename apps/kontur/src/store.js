@@ -66,6 +66,8 @@ export class Kontur {
     }
     if (response.state) this.#saveState(response.state);
     if (Object.hasOwn(response, 'session')) this.#saveSession(response.session);
+    if (typeof response.school === 'string') this.school = response.school;
+    if (typeof response.initialized === 'boolean') this.initialized = response.initialized;
     return response.data;
   }
 

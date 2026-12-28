@@ -164,6 +164,21 @@ export async function shareText(fileName, text) {
   return 'copied';
 }
 
+/** Кнопка «Выбрать файл» — только в нативном приложении. */
+export function fileImportButton(app, onText) {
+  if (typeof window.KonturBridge?.pickTextFile !== 'function') return null;
+  return h('button.btn.btn--ghost.btn--block', {
+    type: 'button',
+    onclick: () => {
+      window.__konturFileTarget = (text) => {
+        onText(text);
+        app.toast('Файл прочитан');
+      };
+      window.KonturBridge.pickTextFile();
+    },
+  }, 'Выбрать файл');
+}
+
 export function progress(value, max) {
   return h(
     'div',

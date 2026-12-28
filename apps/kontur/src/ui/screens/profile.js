@@ -2,7 +2,7 @@
 
 import { h } from '../dom.js';
 import { badge, confirmSheet, field, header, openSheet } from '../components.js';
-import { checkForUpdate, currentVersionCode, installUpdate } from '../../updates.js';
+import { checkForUpdate, currentVersionCode, installUpdate, versionName } from '../../updates.js';
 
 const ROLE_TITLE = { admin: 'Администратор', teacher: 'Учитель', student: 'Ученик' };
 
@@ -44,7 +44,7 @@ export function profileScreen(app) {
           app.go({ name: 'auth', mode: 'login' });
         },
       }, 'Выйти'),
-      h('p.small.muted', { style: { textAlign: 'center' } }, `Контур · версия ${app.kontur.version || '1.0.0'}`),
+      h('p.small.muted', { style: { textAlign: 'center' } }, `Контур ${versionName() || `· ядро ${app.kontur.version || '1.0.0'}`}`),
     ),
   );
 

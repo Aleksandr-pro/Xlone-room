@@ -43,7 +43,18 @@ export class Application {
     this.kontur.boot();
     this.route = this.defaultRoute();
     this.render();
-    window.konturBack = () => this.back();
+    window.konturBack = () => {
+      const route = this.route?.name;
+      if (!this.sheets.length && ['auth', 'admin', 'student', 'teacher'].includes(route)) return false;
+      if (!this.sheets.length && !route) return false;
+      this.back();
+      return true;
+    };
+    // Файл, выбранный в нативном диалоге, попадает в открытое поле вставки.
+    window.konturFileText = (text) => {
+      const handler = window.__konturFileTarget;
+      if (typeof handler === 'function') handler(String(text || ''));
+    };
   }
 
   defaultRoute() {

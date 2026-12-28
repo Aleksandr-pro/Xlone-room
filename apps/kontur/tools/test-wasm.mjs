@@ -73,8 +73,9 @@ const overview = call({ cmd: 'teacher_overview' });
 check(overview.ok === true, 'кабинет учителя отвечает');
 check(overview.data.assignments.length === 1, 'задание видно учителю');
 
-// Проверка сохранения состояния: ядро отдаёт состояние, его можно загрузить снова.
-const saved = overview.state;
+// Проверка сохранения состояния: ядро отдаёт состояние после изменений, его можно загрузить снова.
+const saved = assignment.state;
+check(Boolean(saved), 'ядро вернуло состояние для сохранения');
 const rebooted = core.call({ cmd: 'boot', state: saved, sessionUserId: null });
 check(rebooted.state.users.length === 3, 'состояние восстанавливается после запуска');
 
