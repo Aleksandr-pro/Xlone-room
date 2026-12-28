@@ -45,8 +45,21 @@ export function createCore(exports) {
  * @param {string} url
  */
 export async function loadCore(url = 'vendor/kontur_core.wasm') {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`Не удалось загрузить ядро: ${response.status}`);
+  // В собранном приложении ядро лежит в vendor/, в исходниках — в web/vendor/.
+  const places = [url, 'web/vendor/kontur_core.wasm'];
+  let response = null;
+  for (const place of places) {
+    try {
+      const attempt = await fetch(place);
+      if (attempt.ok) {
+        response = attempt;
+        break;
+      }
+    } catch {
+      // пробуем следующее место
+    }
+  }
+  if (!response) throw new Error('Не удалось загрузить ядро: файл kontur_core.wasm не найден');
   const bytes = await response.arrayBuffer();
   const { instance } = await WebAssembly.instantiate(bytes, {});
   return createCore(instance.exports);

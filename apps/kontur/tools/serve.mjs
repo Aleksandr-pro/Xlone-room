@@ -25,6 +25,8 @@ const server = createServer(async (request, response) => {
     const url = new URL(request.url, 'http://localhost');
     let path = normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, '');
     if (path === '' || path.endsWith('/')) path = join(path, 'index.html');
+    // В исходниках ядро лежит в web/vendor, а в собранном приложении — в vendor.
+    if (path.startsWith('vendor/')) path = join('web', path);
     const file = resolve(join(root, path));
     if (!file.startsWith(root)) throw new Error('outside root');
     const info = await stat(file).catch(() => null);
