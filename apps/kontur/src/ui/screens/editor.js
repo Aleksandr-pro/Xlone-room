@@ -21,8 +21,8 @@ const KIND_TABS = [
 
 const DASHES = [
   { id: 'solid', title: 'Сплошная' },
-  { id: 'dashed', title: 'Штрихи' },
-  { id: 'dotted', title: 'Точки' },
+  { id: 'dashed', title: 'Штрихами' },
+  { id: 'dotted', title: 'Точками' },
   { id: 'dashdot', title: 'Штрих-точка' },
 ];
 
