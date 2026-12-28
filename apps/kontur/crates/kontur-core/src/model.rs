@@ -314,7 +314,7 @@ impl Mark {
             .map(|v| v.to_string())
             .or_else(|| base.map(|b| b.color.to_string()))
             .unwrap_or_else(|| "#1f2933".to_string());
-        if color.len() != 7 || !color.starts_with('#') || !color[1..].chars().all(|c| c.is_ascii_hexdigit()) {
+        if !crate::store::is_color(&color) {
             return None;
         }
         let title = value

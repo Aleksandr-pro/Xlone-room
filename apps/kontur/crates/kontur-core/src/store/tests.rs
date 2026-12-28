@@ -69,62 +69,30 @@ fn time_helpers() {
 }
 
 #[test]
-fn legend_validation_rules() {
-    let good = obj(vec![(
-        "legend",
-        arr(vec![obj(vec![
-            ("id", s("l1")),
-            ("name", s("Горы")),
-            ("color", s("#c0392b")),
-            ("shape", s("triangle")),
-        ])]),
-    )]);
-    assert_eq!(parse_legend(&good).unwrap().len(), 1);
-
-    let bad_color = obj(vec![(
-        "legend",
-        arr(vec![obj(vec![("name", s("Горы")), ("color", s("red")), ("shape", s("dot"))])]),
-    )]);
-    assert_eq!(parse_legend(&bad_color).err().unwrap().code, "VALIDATION");
-
-    let bad_shape = obj(vec![(
-        "legend",
-        arr(vec![obj(vec![("name", s("Горы")), ("color", s("#000000")), ("shape", s("rocket"))])]),
-    )]);
-    assert!(parse_legend(&bad_shape).is_err());
-
-    let too_many: Vec<Value> = (0..(MAX_LEGEND + 1))
-        .map(|i| {
-            obj(vec![
-                ("id", s(format!("l{}", i))),
-                ("name", s("Объект")),
-                ("color", s("#000000")),
-                ("shape", s("dot")),
-            ])
-        })
-        .collect();
-    let overflow = obj(vec![("legend", arr(too_many))]);
-    assert!(parse_legend(&overflow).is_err());
-}
-
-#[test]
 fn marks_validation_rules() {
-    let good = obj(vec![(
-        "marks",
-        arr(vec![obj(vec![
+    fn marks(items: Vec<Value>) -> Value {
+        obj(vec![("marks", arr(items))])
+    }
+    let point = |symbol: &str, color: &str, shape: &str| {
+        obj(vec![
             ("id", s("m1")),
-            ("tool", s("point")),
+            ("kind", s("point")),
+            ("symbol", s(symbol)),
+            ("color", s(color)),
+            ("shape", s(shape)),
             ("points", arr(vec![arr(vec![n(0.2), n(0.4)])])),
             ("label", s("Алтай")),
-        ])]),
-    )]);
-    assert_eq!(parse_marks(&good).unwrap().len(), 1);
+        ])
+    };
+
+    assert_eq!(parse_marks(&marks(vec![point("city", "#1f2933", "circle")])).unwrap().len(), 1);
 
     let outside = obj(vec![(
         "marks",
         arr(vec![obj(vec![
             ("id", s("m1")),
-            ("tool", s("point")),
+            ("kind", s("point")),
+            ("symbol", s("city")),
             ("points", arr(vec![arr(vec![n(1.5), n(0.4)])])),
         ])]),
     )]);
@@ -134,12 +102,59 @@ fn marks_validation_rules() {
         "marks",
         arr(vec![obj(vec![
             ("id", s("m1")),
-            ("tool", s("text")),
+            ("kind", s("point")),
+            ("symbol", s("city")),
             ("points", arr(vec![arr(vec![n(0.2), n(0.4)])])),
             ("label", s("а".repeat(MAX_LABEL + 1))),
         ])]),
     )]);
     assert!(parse_marks(&long_label).is_err());
+
+    // Неизвестные знаки и цвета не проходят.
+    assert!(parse_marks(&marks(vec![point("nlo", "#1f2933", "circle")])).is_err());
+    assert!(parse_marks(&marks(vec![point("city", "red", "circle")])).is_err());
+
+    // Линия без второй точки — не линия.
+    let lonely_line = obj(vec![(
+        "marks",
+        arr(vec![obj(vec![
+            ("id", s("m1")),
+            ("kind", s("line")),
+            ("symbol", s("river")),
+            ("points", arr(vec![arr(vec![n(0.2), n(0.4)])])),
+        ])]),
+    )]);
+    assert!(parse_marks(&lonely_line).is_err());
+}
+
+#[test]
+fn legend_is_built_from_marks() {
+    let marks = parse_marks(&obj(vec![(
+        "marks",
+        arr(vec![
+            obj(vec![
+                ("id", s("m1")),
+                ("kind", s("point")),
+                ("symbol", s("iron")),
+                ("points", arr(vec![arr(vec![n(0.2), n(0.4)])])),
+                ("label", s("Конырат")),
+            ]),
+            obj(vec![
+                ("id", s("m2")),
+                ("kind", s("point")),
+                ("symbol", s("iron")),
+                ("points", arr(vec![arr(vec![n(0.3), n(0.5)])])),
+                ("label", s("Соколовское")),
+            ]),
+        ]),
+    )]))
+    .unwrap();
+    let legend = crate::model::legend_from_marks(&marks);
+    assert_eq!(legend.len(), 1);
+    assert_eq!(legend[0].title, "Железная руда");
+    assert_eq!(legend[0].count, 2);
+    assert_eq!(legend[0].labels, vec!["Конырат".to_string(), "Соколовское".to_string()]);
+    assert_eq!(legend[0].shape, "triangle");
 }
 
 #[test]

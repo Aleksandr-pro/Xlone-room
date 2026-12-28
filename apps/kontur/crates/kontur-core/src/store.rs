@@ -1468,6 +1468,11 @@ fn parse_marks(value: &Value) -> Result<Vec<Mark>, ApiError> {
     Ok(marks)
 }
 
+/// Цвет в формате #rrggbb — его принимают только знаки.
+pub(crate) fn is_color(value: &str) -> bool {
+    value.len() == 7 && value.starts_with('#') && value[1..].chars().all(|c| c.is_ascii_hexdigit())
+}
+
 fn encode_packet(prefix: &str, payload: &Value) -> String {
     let text = payload.to_json();
     let checksum = &sha256_hex(text.as_bytes())[..8];

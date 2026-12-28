@@ -131,7 +131,7 @@ fn create_assignment(device: &mut TeacherDevice) -> (String, String) {
 
 #[test]
 fn setup_login_and_persistence() {
-    let mut device = teacher_device();
+    let device = teacher_device();
     let snapshot = device.app.state_json();
 
     // Перезапуск приложения: состояние и сессия восстанавливаются.
