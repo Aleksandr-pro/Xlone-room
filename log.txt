@@ -1,0 +1,67 @@
+[1m[92m   Compiling[0m kontur-core v0.1.0 (/home/runner/work/Xlone-room/Xlone-room/apps/kontur/crates/kontur-core)
+[1m[92m    Finished[0m `test` profile [unoptimized + debuginfo] target(s) in 0.92s
+[1m[92m     Running[0m unittests src/lib.rs (target/debug/build/kontur-core/6044f4e5569c48bf/out/kontur_core-6044f4e5569c48bf)
+
+running 56 tests
+test catalog::tests::all_objects_inside_bounds ... ok
+test catalog::tests::catalog_is_small_enough ... ok
+test catalog::tests::projection_corners ... ok
+test catalog::tests::validation_of_keys ... ok
+test catalog::tests::keys_are_unique_per_map ... ok
+test catalog::tests::catalog_json_has_groups ... ok
+test integration_tests::assignment_validation ... ok
+test integration_tests::duplicate_login_is_rejected ... ok
+test integration_tests::draft_validation ... ok
+test integration_tests::legend_groups_marks_and_rejects_unknown_symbols ... ok
+test integration_tests::password_change ... ok
+test integration_tests::admin_deletes_student_and_work ... ok
+test integration_tests::setup_login_and_persistence ... ok
+test integration_tests::student_joins_by_name_and_login ... ok
+test integration_tests::students_cannot_manage_school ... ok
+test json::tests::deep_nesting_is_limited ... ok
+test json::tests::helpers_build_objects ... ok
+test integration_tests::teacher_cannot_grade_foreign_work ... ok
+test json::tests::numbers_keep_integer_form ... ok
+test json::tests::parses_escapes_and_unicode ... ok
+test json::tests::parses_surrogate_pair ... ok
+test json::tests::rejects_garbage ... ok
+test json::tests::serializes_control_chars ... ok
+test json::tests::roundtrip_simple ... ok
+test integration_tests::full_round_trip_between_teacher_and_student ... ok
+test maps::tests::kazakhstan_has_outline ... ok
+test maps::tests::parse_ring_skips_broken_pairs ... ok
+test maps::tests::kazakhstan_has_regions_rivers_and_labels ... ok
+test maps::tests::coordinates_inside_unit_square ... ok
+test model::tests::grade_is_clamped ... ok
+test model::tests::lookups_are_case_insensitive_for_login ... ok
+test model::tests::next_id_increments ... ok
+test model::tests::public_json_hides_secrets ... ok
+test model::tests::rejects_broken_mark ... ok
+test model::tests::state_roundtrip ... ok
+test sha256::tests::base64_lenient_with_padding_and_space ... ok
+test sha256::tests::base64_rejects_bad_input ... ok
+test sha256::tests::base64_roundtrip ... ok
+test maps::tests::world_has_no_extra_layers ... ok
+test sha256::tests::sha256_handles_block_boundaries ... ok
+test store::tests::colors_validation ... ok
+test sha256::tests::sha256_known_vectors ... ok
+test store::tests::file_names_are_safe ... ok
+test store::tests::login_normalization ... ok
+test store::tests::legend_is_built_from_marks ... ok
+test store::tests::marks_validation_rules ... ok
+test maps::tests::world_has_continents ... ok
+test store::tests::packet_rejects_other_type ... ok
+test store::tests::password_limits ... ok
+test store::tests::packet_roundtrip_and_tamper ... ok
+test store::tests::password_hash_is_salted ... ok
+test store::tests::time_helpers ... ok
+test symbols::tests::has_basic_designations ... ok
+test symbols::tests::codes_are_unique ... ok
+test symbols::tests::catalog_groups_every_item ... ok
+test integration_tests::catalog_and_maps_are_available ... ok
+
+test result: ok. 56 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+=== build ===
+[1m[92m   Compiling[0m kontur-core v0.1.0 (/home/runner/work/Xlone-room/Xlone-room/apps/kontur/crates/kontur-core)
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 1.34s
