@@ -55,7 +55,6 @@ jobs:
           git init -q -b ci-log
           git config user.email ci@local
           git config user.name ci
-          cp /tmp/out/log.txt ./log.txt
           git add log.txt
           git commit -qm "ci log"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ci-log
