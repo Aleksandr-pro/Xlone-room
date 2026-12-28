@@ -13,3 +13,6 @@ apps/*/android/app/src/main/assets/public/
 *.keystore
 *.jks
 coverage/
+
+# Временные файлы релиза (APK и манифест версии)
+.tmp-release/
