@@ -218,13 +218,6 @@ impl App {
         ])
     }
 
-    fn catalogs_payload(&self) -> Value {
-        obj(vec![
-            ("kz", catalog::catalog_json(MapKind::Kazakhstan)),
-            ("world", catalog::catalog_json(MapKind::World)),
-        ])
-    }
-
     fn catalog_command(&self, req: &Value) -> Result<Value, ApiError> {
         let map = MapKind::from_code(req.str_of("map").unwrap_or("kz"))
             .ok_or_else(|| invalid("Неизвестный тип карты"))?;

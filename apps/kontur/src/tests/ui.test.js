@@ -94,7 +94,8 @@ test('полный путь: школа, класс, задание, работ�
   const form = document.getElementById('app');
   const formInputs = inputs(form);
   fill(formInputs[0], 'Рельеф Казахстана');
-  clickText('Алтай', form);
+  // Всё задание — в пояснении для ученика, объекты больше не выбираются.
+  fill(form.querySelector('textarea'), 'Отметьте горы и столицу своими знаками');
   clickText('Создать задание', form);
 
   const shareSheet = lastSheet();
