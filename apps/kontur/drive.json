@@ -9,7 +9,8 @@
     "kontur-version.json": "1LbEzOpL5yF1XpQds4fssiFDYIsEcBoMW"
   },
   "policy": "Каждая новая сборка заменяет содержимое этих же файлов: старый APK удаляется, новый загружается на его место, ссылки не меняются.",
-  "versionName": "1.0.10",
-  "versionCode": 10,
-  "sha256": "3eeb25d56c0d36de843bea74bfbf0b96638bdd04fe9266a23e37bea5293d8f14"
+  "versionName": "1.0.12",
+  "versionCode": 12,
+  "sha256": "28c68a93ae33b3ebe86964a648613570cd14ad1e67163ed4960b65f1cc6744c8",
+  "size": 214516
 }
