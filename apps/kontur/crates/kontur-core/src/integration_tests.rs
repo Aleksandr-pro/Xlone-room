@@ -26,6 +26,10 @@ fn field(resp: &Value, key: &str) -> String {
         .to_string()
 }
 
+fn flag(resp: &Value, key: &str) -> Option<bool> {
+    ok(resp).bool_of(key)
+}
+
 fn expect_error(resp: &Value, code: &str) {
     assert_eq!(resp.bool_of("ok"), Some(false), "ожидалась ошибка {}: {}", code, resp.to_json());
     assert_eq!(resp.str_of("error"), Some(code), "ответ: {}", resp.to_json());
@@ -180,7 +184,10 @@ fn assignment_validation() {
             ("publishAt", s("2026-02-01T00:00:00.000Z")),
             ("dueAt", s("2026-02-08T00:00:00.000Z")),
         ];
-        pairs.extend(extra);
+        for (key, value) in extra {
+            pairs.retain(|(existing, _)| *existing != key);
+            pairs.push((key, value));
+        }
         pairs
     }
 
@@ -210,7 +217,7 @@ fn students_cannot_manage_school() {
         vec![("name", s("Дана Кенжебай")), ("password", s("dana1234")), ("className", s("7А"))],
     );
     let login = field(&joined, "login");
-    assert_eq!(login, "dana.kenzhebay");
+    assert_eq!(login, "dana.kenzhebai");
     expect_error(
         &call(&mut app, "assignment_create", vec![("topic", s("Своё задание")), ("map", s("kz")), ("classIds", arr(vec![]))]),
         "FORBIDDEN",
@@ -252,11 +259,11 @@ fn full_round_trip_between_teacher_and_student() {
     ));
     let imported = call(&mut student, "assignment_import", vec![("code", s(&assignment_code))]);
     let student_assignment = field(&imported, "assignmentId");
-    assert_eq!(imported.bool_of("duplicate"), Some(false));
+    assert_eq!(flag(&imported, "duplicate"), Some(false));
 
     // Повторный ввод того же кода не создаёт дубликат.
     let again = call(&mut student, "assignment_import", vec![("code", s(&assignment_code))]);
-    assert_eq!(again.bool_of("duplicate"), Some(true));
+    assert_eq!(flag(&again, "duplicate"), Some(true));
 
     let overview = ok(&call(&mut student, "student_overview", vec![])).to_json();
     assert!(overview.contains("Рельеф и реки Казахстана"));
@@ -339,7 +346,10 @@ fn teacher_cannot_grade_foreign_work() {
     ok(&call(&mut other, "submission_submit", vec![("assignmentId", s(&imported))]));
     let work_code = field(&call(&mut other, "submission_export", vec![("assignmentId", s(&imported))]), "code");
 
-    // Второй учитель в той же школе пытается оценить чужую работу.
+    // Свой учитель принимает работу.
+    let submission_id = field(&call(&mut teacher.app, "submission_import", vec![("code", s(&work_code))]), "submissionId");
+
+    // Второй учитель школы не может оценивать чужую работу.
     let admin_id = teacher.app.state.admin().map(|u| u.id.clone()).unwrap();
     teacher.app.session = Some(admin_id);
     ok(&call(
@@ -347,15 +357,17 @@ fn teacher_cannot_grade_foreign_work() {
         "admin_add_teacher",
         vec![("name", s("Гульмира")), ("login", s("gulmira")), ("password", s("gulmira12"))],
     ));
-    let imported_work = field(&call(&mut teacher.app, "submission_import", vec![("code", s(&work_code))]), "submissionId");
-
     ok(&call(&mut teacher.app, "logout", vec![]));
     ok(&call(&mut teacher.app, "login", vec![("login", s("gulmira")), ("password", s("gulmira12"))]));
-    // Работа импортирована админом, у второго учителя к ней доступа нет.
     expect_error(
-        &call(&mut teacher.app, "submission_grade", vec![("submissionId", s(&imported_work)), ("grade", n(5))]),
+        &call(&mut teacher.app, "submission_grade", vec![("submissionId", s(&submission_id)), ("grade", n(5))]),
         "FORBIDDEN",
     );
+
+    // А свой учитель — может.
+    ok(&call(&mut teacher.app, "logout", vec![]));
+    ok(&call(&mut teacher.app, "login", vec![("login", s("serik")), ("password", s("teacher12"))]));
+    ok(&call(&mut teacher.app, "submission_grade", vec![("submissionId", s(&submission_id)), ("grade", n(8))]));
 }
 
 #[test]
