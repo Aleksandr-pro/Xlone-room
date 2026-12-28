@@ -305,7 +305,7 @@ fn full_round_trip_between_teacher_and_student() {
     assert!(detail.contains("\"legend\""));
     assert!(detail.contains("\"symbol\":\"peak\""));
     assert!(detail.contains("\"symbol\":\"river\""));
-    assert!(detail.contains("\"count\":2"));
+    assert!(detail.contains("\"count\":3"));
 
     // Оценка по 10-балльной шкале.
     expect_error(
@@ -398,15 +398,33 @@ fn draft_validation() {
         ),
         "VALIDATION",
     );
-    // Плохой цвет в легенде.
+    // Неизвестный знак и цвет не проходят проверку.
+    let bad_symbol = obj(vec![
+        ("id", s("m1")),
+        ("kind", s("point")),
+        ("symbol", s("nlo")),
+        ("points", arr(vec![arr(vec![n(0.3), n(0.3)])])),
+    ]);
     expect_error(
         &call(
             &mut student,
             "draft_save",
-            vec![
-                ("assignmentId", s(&assignment_id)),
-                ("marks", marks_payload()),
-            ],
+            vec![("assignmentId", s(&assignment_id)), ("marks", arr(vec![bad_symbol]))],
+        ),
+        "VALIDATION",
+    );
+    let bad_color = obj(vec![
+        ("id", s("m1")),
+        ("kind", s("point")),
+        ("symbol", s("city")),
+        ("color", s("red")),
+        ("points", arr(vec![arr(vec![n(0.3), n(0.3)])])),
+    ]);
+    expect_error(
+        &call(
+            &mut student,
+            "draft_save",
+            vec![("assignmentId", s(&assignment_id)), ("marks", arr(vec![bad_color]))],
         ),
         "VALIDATION",
     );
@@ -525,16 +543,17 @@ fn legend_groups_marks_and_rejects_unknown_symbols() {
         ("points", arr(vec![arr(vec![n(0.5), n(0.5)])])),
         ("label", s("Актоғай")),
     ]);
-    ok(&call(
+    let saved = call(
         &mut student,
         "draft_save",
         vec![("assignmentId", s(&imported)), ("marks", arr(vec![custom_red, custom_blue]))],
-    ));
-    let detail = ok(&call(&mut student, "submission_detail", vec![("assignmentId", s(&imported))])).to_json();
+    );
+    let submission_id = field(&saved, "submissionId");
+    let detail = ok(&call(&mut student, "submission_detail", vec![("submissionId", s(&submission_id))])).to_json();
     assert!(detail.contains("Рудный район"));
     assert!(detail.contains("Конырат"));
 
-    let submission = ok(&call(&mut student, "submission_detail", vec![("assignmentId", s(&imported))]))
+    let submission = ok(&call(&mut student, "submission_detail", vec![("submissionId", s(&submission_id))]))
         .get("submission")
         .cloned()
         .unwrap();

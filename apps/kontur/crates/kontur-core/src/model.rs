@@ -380,7 +380,6 @@ pub struct Submission {
     pub class_id: Option<String>,
     pub class_name: Option<String>,
     pub map: MapKind,
-    pub legend: Vec<LegendItem>,
     pub marks: Vec<Mark>,
     pub updated_at: String,
     pub submitted_at: Option<String>,
@@ -399,7 +398,7 @@ impl Submission {
             ("classId", opt(self.class_id.as_ref().map(|v| s(v)))),
             ("className", opt(self.class_name.as_ref().map(|v| s(v)))),
             ("map", s(self.map.code())),
-            ("legend", arr(self.legend.iter().map(|l| l.to_json()).collect())),
+            ("legend", arr(legend_from_marks(&self.marks).iter().map(|l| l.to_json()).collect())),
             ("marks", arr(self.marks.iter().map(|m| m.to_json()).collect())),
             ("updatedAt", s(&self.updated_at)),
             ("submittedAt", opt(self.submitted_at.as_ref().map(|v| s(v)))),
@@ -414,8 +413,6 @@ impl Submission {
         for item in value.arr_of("marks") {
             marks.push(Mark::from_json(&item)?);
         }
-        // Легенда не хранится отдельно: она всегда собирается из меток.
-        let legend = legend_from_marks(&marks);
         Some(Submission {
             id: value.str_of("id")?.to_string(),
             assignment_id: value.str_of("assignmentId")?.to_string(),
@@ -424,7 +421,6 @@ impl Submission {
             class_id: value.str_of("classId").map(|v| v.to_string()),
             class_name: value.str_of("className").map(|v| v.to_string()),
             map: MapKind::from_code(value.str_of("map")?)?,
-            legend,
             marks,
             updated_at: value.str_of("updatedAt").unwrap_or("").to_string(),
             submitted_at: value.str_of("submittedAt").map(|v| v.to_string()),
@@ -584,7 +580,6 @@ mod tests {
             class_id: Some("c1".into()),
             class_name: Some("7А".into()),
             map: MapKind::Kazakhstan,
-            legend: Vec::new(),
             marks: vec![
                 Mark {
                     id: "m1".into(),

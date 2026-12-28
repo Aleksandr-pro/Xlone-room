@@ -937,7 +937,6 @@ impl App {
             return Err(forbidden());
         }
         let marks = parse_marks(req)?;
-        let legend = crate::model::legend_from_marks(&marks);
         let now = Self::now(req);
         let class_name = actor
             .class_id
@@ -948,7 +947,6 @@ impl App {
         let id = match existing_id {
             Some(existing_id) => {
                 if let Some(existing) = self.state.submissions.iter_mut().find(|sub| sub.id == existing_id) {
-                    existing.legend = legend;
                     existing.marks = marks;
                     existing.updated_at = now;
                 }
@@ -964,7 +962,6 @@ impl App {
                     class_id: actor.class_id.clone(),
                     class_name,
                     map: assignment.map,
-                    legend,
                     marks,
                     updated_at: now,
                     submitted_at: None,
@@ -988,8 +985,7 @@ impl App {
         // Если ученик ничего не сохранял, но прислал работу — сохраняем сразу.
         if self.state.submission_of(&assignment_id, &actor.id).is_none() {
             let marks = parse_marks(req)?;
-            let legend = crate::model::legend_from_marks(&marks);
-            let class_name = actor
+                let class_name = actor
                 .class_id
                 .as_ref()
                 .and_then(|cid| self.state.class(cid))
@@ -1003,7 +999,6 @@ impl App {
                 class_id: actor.class_id.clone(),
                 class_name,
                 map: assignment.map,
-                legend,
                 marks,
                 updated_at: now.clone(),
                 submitted_at: None,
@@ -1070,7 +1065,7 @@ impl App {
             ])),
             ("studentName", s(&actor.name)),
             ("className", s(&class_name)),
-            ("legend", arr(submission.legend.iter().map(|l| l.to_json()).collect())),
+            ("legend", arr(crate::model::legend_from_marks(&submission.marks).iter().map(|l| l.to_json()).collect())),
             ("marks", arr(submission.marks.iter().map(|m| m.to_json()).collect())),
             ("submittedAt", s(submission.submitted_at.clone().unwrap_or_default())),
         ]);
@@ -1131,7 +1126,6 @@ impl App {
         };
 
         let marks = parse_marks(&packet)?;
-        let legend = crate::model::legend_from_marks(&marks);
         if marks.is_empty() {
             return Err(invalid("В работе нет ни одной отметки"));
         }
@@ -1148,7 +1142,6 @@ impl App {
         let updated = match existing_id {
             Some(existing_id) => {
                 if let Some(existing) = self.state.submissions.iter_mut().find(|s| s.id == existing_id) {
-                    existing.legend = legend;
                     existing.marks = marks;
                     existing.submitted_at = Some(now.clone());
                     existing.updated_at = now.clone();
@@ -1168,7 +1161,6 @@ impl App {
                     class_id: None,
                     class_name,
                     map,
-                    legend,
                     marks,
                     updated_at: now.clone(),
                     submitted_at: Some(now),
