@@ -136,6 +136,18 @@ jobs:
           SIZE_KB=$(du -sk "Kontur-${VERSION_NAME}.apk" | cut -f1)
           echo "APK: ${SIZE_KB} КБ"
 
+      - name: Публикация APK в ветку apk-build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tmp=$(mktemp -d)
+          cp Kontur-*.apk "$tmp/Kontur.apk"
+          cd "$tmp"
+          git init -q
+          git add Kontur.apk
+          git -c user.email=ci@local -c user.name=ci commit -qm "Контур ${VERSION_NAME}"
+          git push -f -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:apk-build
+
       - name: Артефакт
         uses: actions/upload-artifact@v4
         with:
