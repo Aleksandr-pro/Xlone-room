@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from '../src/app';
 import { addTracks, createPlaylist, getState } from '../src/lib/store';
 import type { Track } from '../src/lib/types';
+import { Progress, Sheet } from '../src/ui/kit';
 
 const sample: Track = {
   id: 'audius:demo-1',
@@ -34,7 +35,7 @@ afterEach(() => {
 describe('оболочка приложения', () => {
   it('рендерит главный экран и навигацию', async () => {
     render(<App />);
-    expect(await screen.findByText('XLMusic')).toBeTruthy();
+    expect(await screen.findByText('XLMusic', { selector: '.brand-title' })).toBeTruthy();
     expect(screen.getAllByText('Поиск').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Импорт').length).toBeGreaterThan(0);
     await waitFor(() => expect(screen.getByText('Быстрый микс')).toBeTruthy());
@@ -42,21 +43,28 @@ describe('оболочка приложения', () => {
 
   it('переключается на поиск и показывает подсказки', async () => {
     render(<App />);
-    fireEvent.click(screen.getByText('Поиск', { selector: '.nav__item' }));
+    fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Поиск' }));
     await waitFor(() => expect(screen.getByPlaceholderText(/Трек, исполнитель/)).toBeTruthy());
+  });
+
+  it('открывает поиск с новой главной и отмечает активную вкладку', async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть поиск' }));
+    await waitFor(() => expect(screen.getByPlaceholderText(/Трек, исполнитель/)).toBeTruthy());
+    expect(within(screen.getByRole('navigation')).getByRole('button', { name: 'Поиск' }).getAttribute('aria-current')).toBe('page');
   });
 
   it('показывает трек в библиотеке и плейлист', async () => {
     addTracks([sample]);
     createPlaylist('Мой тестовый плейлист', { trackIds: [sample.id] });
     render(<App />);
-    fireEvent.click(screen.getByText('Библиотека', { selector: '.nav__item' }));
+    fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Библиотека' }));
     await waitFor(() => expect(screen.getByText('Мой тестовый плейлист')).toBeTruthy());
   });
 
   it('открывает экран импорта', async () => {
     render(<App />);
-    fireEvent.click(screen.getByText('Импорт', { selector: '.nav__item' }));
+    fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Импорт' }));
     await waitFor(() => expect(screen.getByText('Перенос музыки')).toBeTruthy());
     expect(screen.getByText('Spotify')).toBeTruthy();
   });
@@ -84,5 +92,24 @@ describe('оболочка приложения', () => {
     expect(screen.getAllByText('Демо Артист').length).toBeGreaterThan(0);
     fireEvent.click(screen.getByLabelText('Назад'));
     await waitFor(() => expect(screen.queryByText('Исполнитель')).toBeNull());
+  });
+});
+
+describe('доступность плеера и шторок', () => {
+  it('перематывает с клавиатуры тем же обработчиком', () => {
+    const seek = vi.fn();
+    render(<Progress positionMs={10000} durationMs={60000} onSeek={seek} />);
+    const slider = screen.getByRole('slider', { name: 'Позиция воспроизведения' });
+    fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    expect(seek).toHaveBeenCalledWith(15000);
+    fireEvent.keyDown(slider, { key: 'Home' });
+    expect(seek).toHaveBeenCalledWith(0);
+  });
+  it('показывает явную кнопку закрытия шторки', () => {
+    const close = vi.fn();
+    render(<Sheet open title="Очередь" onClose={close}><div>Демо</div></Sheet>);
+    const dialog = screen.getByRole('dialog', { name: 'Очередь' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Закрыть' }));
+    expect(close).toHaveBeenCalledTimes(1);
   });
 });

@@ -111,7 +111,7 @@ export function App() {
   const queueTracks = app.queue.map((id) => app.library.tracks[id]).filter(Boolean);
 
   return (
-    <div className="app">
+    <div className={`app ${current ? "app--playing" : ""}`}>
       <div className="app__scroll">
         {settingsOpen ? (
           <>
@@ -167,15 +167,17 @@ export function App() {
       </div>
 
       {current ? (
-        <div className="mini" onClick={() => setNowPlaying(true)}>
-          <Cover url={current.artworkUrl} label={current.artist || current.title} className="mini__cover" radius={11} />
-          <div className="mini__text">
-            <div className="mini__title">{current.title}</div>
-            <div className="mini__artist">
-              {current.artist}
-              {player.buffering ? ` · ${t('загрузка', 'buffering')}` : ''}
-            </div>
-          </div>
+        <div className="mini">
+          <button className="mini__open" onClick={() => setNowPlaying(true)} aria-label={t('Открыть плеер', 'Open player')}>
+            <Cover url={current.artworkUrl} label={current.artist || current.title} className="mini__cover" radius={12} />
+            <span className="mini__text">
+              <span className="mini__title">{current.title}</span>
+              <span className="mini__artist">
+                {current.artist}
+                {player.buffering ? ` · ${t('загрузка', 'buffering')}` : ''}
+              </span>
+            </span>
+          </button>
           <button
             className="mini__btn"
             onClick={(event) => {
@@ -215,7 +217,8 @@ export function App() {
         </div>
       ) : null}
 
-      <nav className="nav">
+      <nav className="nav" aria-label={t('Основная навигация', 'Main navigation')}>
+        <div className="nav__brand" aria-hidden="true"><span className="nav__brand-icon"><Icon name="wave" strokeWidth={2} size={24} /></span><span>XLMusic<small>{t('Твоя музыка', 'Your music')}</small></span></div>
         {(
           [
             ['home', 'home', t('Главная', 'Home')],
@@ -228,7 +231,9 @@ export function App() {
         ).map(([id, icon, label]) => (
           <button
             key={id}
-            className={`nav__item ${tab === id && !playlistId && !settingsOpen ? 'nav__item--active' : ''}`}
+            className={`nav__item ${tab === id && !playlistId && !settingsOpen && !artistName ? 'nav__item--active' : ''}`}
+            aria-current={tab === id && !playlistId && !settingsOpen && !artistName ? 'page' : undefined}
+            title={label}
             onClick={() => {
               setTab(id);
               setPlaylistId(null);
@@ -237,14 +242,14 @@ export function App() {
               scrollToTop();
             }}
           >
-            <Icon name={icon} />
-            {label}
+            <span className="nav__glyph"><Icon name={icon} /></span>
+            <span className="nav__label">{label}</span>
           </button>
         ))}
       </nav>
 
       {nowPlaying && current ? (
-        <div className="np">
+        <div className="np" role="dialog" aria-label={t('Сейчас играет', 'Now playing')} aria-modal="true">
           <div className="np__bg" style={current.artworkUrl ? { backgroundImage: `url(${current.artworkUrl})` } : undefined} />
           <div className="np__shade" />
           <div className="np__content">
@@ -258,6 +263,7 @@ export function App() {
               </button>
             </div>
 
+            <div className="np__stage">
             <div className="np__art">
               <Cover
                 url={current.artworkUrl}
@@ -266,8 +272,9 @@ export function App() {
               />
             </div>
 
-            <div className="row row--between" style={{ gap: 12 }}>
-              <div style={{ minWidth: 0 }}>
+            <div className="np__details">
+            <div className="row row--between np__track" style={{ gap: 12 }}>
+              <div style={{ minWidth: 0, flex: 1 }}>
                 <div className="np__title">{current.title}</div>
                 <button
                   className="np__artist np__artist--link"
@@ -284,6 +291,7 @@ export function App() {
                 className="mini__btn"
                 onClick={() => toggleLike(current.id)}
                 aria-label={t('В избранное', 'Like')}
+                aria-pressed={app.library.liked.includes(current.id)}
                 style={{ color: app.library.liked.includes(current.id) ? 'var(--accent-2)' : 'var(--text)' }}
               >
                 <Icon name={app.library.liked.includes(current.id) ? 'heartFilled' : 'heart'} filled={app.library.liked.includes(current.id)} size={19} />
@@ -297,13 +305,14 @@ export function App() {
                 className={`np__control ${player.shuffle ? 'np__active' : ''}`}
                 onClick={() => playerSetShuffle(!player.shuffle)}
                 aria-label={t('Перемешать', 'Shuffle')}
+                aria-pressed={player.shuffle}
               >
                 <Icon name="shuffle" />
               </button>
               <button className="np__control" onClick={() => platformPlayer.prev()} aria-label={t('Предыдущий', 'Previous')}>
                 <Icon name="prev" size={26} />
               </button>
-              <button className="np__play" onClick={() => platformPlayer.toggle()} aria-label={player.playing ? 'Pause' : 'Play'}>
+              <button className="np__play" onClick={() => platformPlayer.toggle()} aria-label={player.playing ? t('Пауза', 'Pause') : t('Играть', 'Play')}>
                 <Icon name={player.playing ? 'pause' : 'play'} filled size={28} />
               </button>
               <button className="np__control" onClick={() => platformPlayer.next()} aria-label={t('Следующий', 'Next')}>
@@ -313,6 +322,7 @@ export function App() {
                 className={`np__control ${player.repeat !== 'off' ? 'np__active' : ''}`}
                 onClick={() => playerSetRepeat(player.repeat === 'off' ? 'all' : player.repeat === 'all' ? 'one' : 'off')}
                 aria-label={t('Повтор', 'Repeat')}
+                aria-pressed={player.repeat !== 'off'}
               >
                 <Icon name={player.repeat === 'one' ? 'repeatOne' : 'repeat'} />
               </button>
@@ -328,6 +338,8 @@ export function App() {
             </div>
 
             {player.error ? <div className="hint-box" style={{ marginTop: 12 }}>{player.error}</div> : null}
+            </div>
+            </div>
           </div>
         </div>
       ) : null}

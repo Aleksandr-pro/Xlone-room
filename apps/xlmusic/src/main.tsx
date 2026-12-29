@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app';
 import './styles/app.css';
+import './styles/premium.css';
 
 /**
  * Один шрифтовой и визуальный язык на всё приложение: XLMusic рисует

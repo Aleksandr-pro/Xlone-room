@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { getState, useApp } from '../lib/store';
 import { formatDuration, initials, sourceLabel } from '../lib/format';
 import type { Track } from '../lib/types';
+import { useT } from '../lib/i18n';
 
 /**
  * Иконки XLMusic: единая сетка 24×24, штрих 1.7, скругления — как в системных
@@ -190,13 +191,13 @@ interface CoverTheme {
 }
 
 const COVER_THEMES: CoverTheme[] = [
-  { bg: 'linear-gradient(152deg,#0e0a02 0%,#4a3405 46%,#f5c73c 118%)', glow: 'rgba(255,236,170,0.55)', ink: 'rgba(255,250,235,0.92)' },
-  { bg: 'linear-gradient(152deg,#080808 0%,#2b220a 52%,#c9a227 124%)', glow: 'rgba(255,214,10,0.42)', ink: 'rgba(255,251,236,0.9)' },
-  { bg: 'linear-gradient(152deg,#140d05 0%,#5a3c0b 44%,#ffd968 120%)', glow: 'rgba(255,245,205,0.52)', ink: 'rgba(28,20,4,0.82)' },
-  { bg: 'linear-gradient(152deg,#0a1012 0%,#22323a 52%,#9fc2b7 124%)', glow: 'rgba(214,255,244,0.42)', ink: 'rgba(240,255,250,0.9)' },
-  { bg: 'linear-gradient(152deg,#190d04 0%,#6a3410 44%,#ffc061 120%)', glow: 'rgba(255,226,178,0.5)', ink: 'rgba(255,247,230,0.92)' },
-  { bg: 'linear-gradient(152deg,#0c0f05 0%,#39401a 48%,#dfe77e 124%)', glow: 'rgba(245,255,200,0.42)', ink: 'rgba(250,255,225,0.9)' },
-  { bg: 'linear-gradient(152deg,#0b0904 0%,#3d2c06 40%,#ffe27a 116%)', glow: 'rgba(255,250,214,0.6)', ink: 'rgba(30,22,4,0.78)' },
+  { bg: 'linear-gradient(145deg,#17161b 0%,#62502e 52%,#f4d377 120%)', glow: 'rgba(255,228,147,.50)', ink: '#fff4d5' },
+  { bg: 'linear-gradient(145deg,#131525 0%,#33335c 52%,#8f83be 118%)', glow: 'rgba(202,184,255,.48)', ink: '#f0eaff' },
+  { bg: 'linear-gradient(145deg,#111e22 0%,#285052 55%,#82b9b1 118%)', glow: 'rgba(153,245,219,.42)', ink: '#e7fff7' },
+  { bg: 'linear-gradient(145deg,#161524 0%,#592e46 52%,#e08c97 120%)', glow: 'rgba(255,187,210,.50)', ink: '#ffeaf3' },
+  { bg: 'linear-gradient(145deg,#1c1811 0%,#74503b 48%,#efb678 120%)', glow: 'rgba(255,221,173,.48)', ink: '#ffefd8' },
+  { bg: 'linear-gradient(145deg,#111922 0%,#263d62 52%,#85b4ec 118%)', glow: 'rgba(170,219,255,.45)', ink: '#e9f5ff' },
+  { bg: 'linear-gradient(145deg,#161c18 0%,#465b35 52%,#b4cc79 120%)', glow: 'rgba(235,251,163,.42)', ink: '#f4ffdf' },
 ];
 
 function hashSeed(seed: string): number {
@@ -232,6 +233,7 @@ export function Cover({
 }) {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  useEffect(() => { setFailed(false); setLoaded(false); }, [url]);
   const theme = coverTheme(label || 'xlmusic');
   const big =
     (size ?? 0) >= 96 ||
@@ -390,13 +392,17 @@ export function Sheet({
   onClose: () => void;
   children: ReactNode;
 }) {
+  const t = useT();
   if (!open) return null;
   return (
     <>
       <div className="sheet-backdrop" onClick={onClose} />
-      <div className="sheet" role="dialog">
+      <div className="sheet" role="dialog" aria-modal="true" aria-label={title || t('Действия', 'Actions')}>
         <div className="sheet__handle" />
-        {title ? <h3 className="sheet__title">{title}</h3> : null}
+        <div className="sheet__heading">
+          {title ? <h3 className="sheet__title">{title}</h3> : <span />}
+          <button className="sheet__close" onClick={onClose} aria-label={t('Закрыть', 'Close')}><Icon name="close" size={21} /></button>
+        </div>
         {children}
       </div>
     </>
@@ -418,6 +424,7 @@ export function Progress({
   onSeek?: (ms: number) => void;
   showTimes?: boolean;
 }) {
+  const t = useT();
   const ref = useRef<HTMLDivElement>(null);
   const ratio = durationMs > 0 ? Math.min(1, Math.max(0, positionMs / durationMs)) : 0;
 
@@ -434,6 +441,21 @@ export function Progress({
       <div
         className="progress__track"
         ref={ref}
+        role={onSeek ? 'slider' : 'progressbar'}
+        tabIndex={onSeek && durationMs > 0 ? 0 : undefined}
+        aria-label={t('Позиция воспроизведения', 'Playback position')}
+        aria-valuemin={0}
+        aria-valuemax={Math.max(0, durationMs)}
+        aria-valuenow={Math.max(0, Math.min(durationMs, positionMs))}
+        aria-valuetext={formatDuration(positionMs)}
+        onKeyDown={(event) => {
+          if (!onSeek || !durationMs) return;
+          const delta = event.key === 'ArrowRight' || event.key === 'ArrowUp' ? 5000 : event.key === 'ArrowLeft' || event.key === 'ArrowDown' ? -5000 : null;
+          if (delta !== null || event.key === 'Home' || event.key === 'End') {
+            event.preventDefault();
+            onSeek(event.key === 'Home' ? 0 : event.key === 'End' ? durationMs : Math.max(0, Math.min(durationMs, positionMs + (delta ?? 0))));
+          }
+        }}
         onPointerDown={(event) => {
           event.currentTarget.setPointerCapture(event.pointerId);
           seekFromEvent(event.clientX);

@@ -62,11 +62,11 @@ export function HomeScreen({
   const totalMs = tracks.reduce((sum, track) => sum + track.durationMs, 0);
 
   return (
-    <div>
-      <div className="topbar">
+    <div className="home-screen">
+      <div className="topbar home-topbar">
         <div className="topbar__brand">
           <div className="brand-mark">
-            <Icon name="play" filled size={18} />
+            <Icon name="wave" size={23} strokeWidth={2.2} />
           </div>
           <div>
             <div className="brand-title">XLMusic</div>
@@ -83,16 +83,60 @@ export function HomeScreen({
         </div>
       </div>
 
-      <h1 className="h1">
-        {greeting(t)}
-        <span style={{ color: 'var(--accent-soft)' }}>.</span>
-      </h1>
-      <div className="muted small" style={{ marginBottom: 18 }}>
-        {tracks.length
-          ? `${trackCountLabel(tracks.length)} · ${formatLongDuration(totalMs)} ${t('в библиотеке', 'in library')}`
-          : t('Библиотека пока пустая — начните с поиска или импорта', 'Library is empty — start with search or import')}
+      <div className="home-intro">
+        <span className="home-eyebrow"><span className="home-eyebrow__dot" />{t('Личное пространство', 'Your listening space')}</span>
+        <h1 className="h1 home-greeting">
+          {greeting(t)}
+          <span style={{ color: 'var(--accent-soft)' }}>.</span>
+        </h1>
+        <div className="muted small home-subtitle">
+          {tracks.length
+            ? `${trackCountLabel(tracks.length)} · ${formatLongDuration(totalMs)} ${t('в библиотеке', 'in library')}`
+            : t('Библиотека пока пустая — начните с поиска или импорта', 'Library is empty — start with search or import')}
+        </div>
       </div>
 
+      <button className="home-search" type="button" onClick={() => onGoSearch()} aria-label={t('Открыть поиск', 'Open search')}>
+        <span className="home-search__icon"><Icon name="search" size={22} /></span>
+        <span className="home-search__text">{t('Что хочешь послушать?', 'What do you want to hear?')}<small>{t('Трек, исполнитель, альбом', 'Track, artist, album')}</small></span>
+        <Icon name="arrowRight" size={19} />
+      </button>
+
+      <section className="home-feature" aria-label={t('Быстрый микс', 'Quick mix')}>
+        <div className="home-feature__art" aria-hidden="true">
+          <div className="home-feature__orb" />
+          <div className="home-feature__disc">
+            <div className="home-feature__disc-label"><Icon name="wave" size={30} strokeWidth={1.5} /></div>
+          </div>
+          {mixTracks.length >= 2 ? <div className="home-feature__covers">
+              {mixTracks.slice(0, 2).map((track) => <Cover key={track.id} url={track.artworkUrl} label={track.artist || track.title} />)}
+            </div> : null}
+          <span className="home-feature__stamp">XL / 01</span>
+        </div>
+        <div className="home-feature__body">
+          <span className="home-feature__kicker"><Icon name="sparkles" size={14} /> {t('Для тебя', 'Made for you')}</span>
+          <h2 className="home-feature__title">{t('Быстрый микс', 'Quick mix')}</h2>
+          <p className="home-feature__sub">
+            {mixTracks.length
+              ? t(`${mixTracks.length} треков из вашей библиотеки, без недавних повторов`, `${mixTracks.length} tracks from your library, without recent repeats`)
+              : t('Собери свою коллекцию и открой новые сочетания музыки.', 'Build your collection and discover a new mix of your music.')}
+          </p>
+          <div className="home-feature__actions">
+            <button className="home-feature__play" type="button" onClick={() => {
+              if (mixTracks.length) playMix(mixTracks.map((track) => track.id));
+              else onGoMix();
+            }}>
+              <Icon name={mixTracks.length ? 'play' : 'sparkles'} filled={Boolean(mixTracks.length)} size={18} />
+              {mixTracks.length ? t('Слушать', 'Play') : t('Собрать микс', 'Build mix')}
+            </button>
+            <button className="home-feature__mood" type="button" onClick={onGoMix} aria-label={t('Собрать по настроению', 'Mix by mood')}>
+              <Icon name="wand" size={19} />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <div className="home-section-heading"><h2>{t('Всегда под рукой', 'At your fingertips')}</h2></div>
       <div className="quick">
         <button
           className="quick__item"
@@ -167,40 +211,7 @@ export function HomeScreen({
         </button>
       ) : null}
 
-      <div className={mixTracks.length >= 2 ? 'hero hero--art' : 'hero'}>
-        <div className="hero__title">{t('Быстрый микс', 'Quick mix')}</div>
-        <div className="hero__sub">
-          {mixTracks.length
-            ? t(
-                `${mixTracks.length} треков из вашей библиотеки — без повторов и недавнего`,
-                `${mixTracks.length} tracks from your library — no repeats, no recent`,
-              )
-            : t('Соберите библиотеку: поиск, импорт или лайки — и микс появится', 'Build your library: search, import or like tracks to unlock mixes')}
-        </div>
-        {mixTracks.length >= 2 ? (
-          <div className="hero__stack" aria-hidden>
-            {mixTracks.slice(0, 2).map((track) => (
-              <Cover key={track.id} url={track.artworkUrl} label={track.artist || track.title} />
-            ))}
-          </div>
-        ) : null}
-        <div className="hero__actions">
-          <button
-            className="chip chip--solid"
-            onClick={() => {
-              if (mixTracks.length) playMix(mixTracks.map((track) => track.id));
-              else onGoMix();
-            }}
-          >
-            <Icon name="play" filled size={15} />
-            {t('Слушать', 'Play')}
-          </button>
-          <button className="chip" onClick={onGoMix}>
-            <Icon name="wand" size={15} />
-            {t('Собрать по настроению', 'Mix by mood')}
-          </button>
-        </div>
-      </div>
+
 
       {recent.length ? (
         <Section

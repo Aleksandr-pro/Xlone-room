@@ -20,12 +20,12 @@ import { Cover, Empty, Icon, Sheet, gradientFor } from '../ui/kit';
 type Stage = 'input' | 'ocr' | 'loading' | 'review' | 'saving';
 
 const PLATFORMS = [
-  { id: 'spotify', name: 'Spotify', hint: 'Exportify CSV или треклист текстом' },
-  { id: 'apple', name: 'Apple Music', hint: 'текст из Команд (Shortcuts)' },
-  { id: 'yandex', name: 'Яндекс Музыка', hint: 'скопированный треклист или JSON' },
-  { id: 'vk', name: 'VK Музыка', hint: 'список «Исполнитель — Название»' },
-  { id: 'deezer', name: 'Deezer', hint: 'ссылка на плейлист читается напрямую' },
-  { id: 'youtube', name: 'YouTube Music', hint: 'список треков из описания' },
+  { id: 'spotify', name: 'Spotify', hint: 'Exportify CSV или треклист текстом', en: 'Exportify CSV or a text tracklist' },
+  { id: 'apple', name: 'Apple Music', hint: 'текст из Команд (Shortcuts)', en: 'Text from Shortcuts' },
+  { id: 'yandex', name: 'Яндекс Музыка', hint: 'скопированный треклист или JSON', en: 'Copied tracklist or JSON' },
+  { id: 'vk', name: 'VK Музыка', hint: 'список «Исполнитель — Название»', en: 'Artist and title list' },
+  { id: 'deezer', name: 'Deezer', hint: 'ссылка на плейлист читается напрямую', en: 'Direct playlist link' },
+  { id: 'youtube', name: 'YouTube Music', hint: 'список треков из описания', en: 'Tracklist from description' },
 ];
 
 export function ImportScreen({
@@ -326,28 +326,17 @@ export function ImportScreen({
           <div className="section__head">
             <h2 className="h2">{t('Откуда переносим', 'Where from')}</h2>
           </div>
-          <div className="grid" style={{ gap: 8 }}>
+          <div className="import-platforms">
             {PLATFORMS.map((platform) => (
-              <div className="list-item" key={platform.id} style={{ padding: '10px 0' }}>
-                <div
-                  style={{
-                    width: 38,
-                    height: 38,
-                    borderRadius: 13,
-                    background: gradientFor(platform.id),
-                    color: '#0b0b0b',
-                    display: 'grid',
-                    placeItems: 'center',
-                    boxShadow: 'inset 0 1px 0 rgba(255,255,255,.45)',
-                  }}
-                >
-                  <Icon name="globe" size={17} />
+              <div className="import-platform" key={platform.id}>
+                <div className="import-platform__head">
+                  <span className="import-platform__mark" style={{ background: gradientFor(platform.id) }} aria-hidden="true">
+                    <Icon name={platform.id === 'deezer' ? 'link' : 'music'} size={19} />
+                  </span>
+                  <span className="import-platform__name">{platform.name}</span>
                 </div>
-                <div className="list-item__text">
-                  <div className="list-item__title">{platform.name}</div>
-                  <div className="list-item__sub">{platform.hint}</div>
-                </div>
-                <span className={`badge ${platform.id === 'deezer' ? 'badge--exact' : ''}`}>
+                <div className="import-platform__hint">{t(platform.hint, platform.en)}</div>
+                <span className={`badge import-platform__badge ${platform.id === 'deezer' ? 'badge--exact' : ''}`}>
                   {platform.id === 'deezer' ? t('ссылка', 'link') : t('файл/текст', 'file/text')}
                 </span>
               </div>
