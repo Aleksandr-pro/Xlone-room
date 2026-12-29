@@ -106,7 +106,7 @@ export interface Movement {
 
 export interface Settings {
   orgName: string;
-  currency: string; // ₸ ₽ $ €
+  currency: string; // всегда '₸' — приложение для Казахстана
   defaultMarkupPct: number; // наценка по умолчанию, %
   hidePrices: boolean;
   theme: 'dark' | 'light' | 'system';
@@ -150,7 +150,7 @@ export const STORAGE_KEY = 'xlone1c_state_v1';
 
 export const UNIT_PRESETS = ['шт', 'м', 'пог. м', 'см', 'мм', 'кг', 'г', 'л', 'компл', 'пар', 'рулон', 'кор', 'упак'];
 
-export const CURRENCIES = ['₸', '₽', '$', '€'];
+export const CURRENCIES = ['₸']; // только тенге
 
 export function uid(prefix = 'id'): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;

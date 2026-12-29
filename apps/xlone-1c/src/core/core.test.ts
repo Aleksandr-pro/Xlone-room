@@ -201,6 +201,12 @@ describe('настройки: новые модули, дефолты и мин�
     expect(merged.catalogView).toBe('cards');
   });
 
+  it('валюта всегда тенге, даже если в импортированном бэкапе другая', () => {
+    const st = importBackupJson(JSON.stringify({ items: [], categories: [], fields: [], settings: { currency: '₽' } }));
+    expect(st.settings.currency).toBe('₸');
+    expect(createEmptyState(false).settings.currency).toBe('₸');
+  });
+
   it('остаток в минус запрещён по умолчанию и разрешён настройкой', () => {
     const s = createEmptyState(false);
     const item = addItem(s, { ...blankItemDraft(s.categories[0].id), name: 'Труба', qty: 3, unit: 'шт' });

@@ -448,10 +448,8 @@ pub fn from_json(text: &str) -> Result<Inventory, String> {
         if !org.is_empty() {
             settings.org_name = org;
         }
-        let cur = as_str(obj_get(st, "currency"));
-        if !cur.is_empty() {
-            settings.currency = cur;
-        }
+        // Валюта только тенге: приложение для Казахстана, чужие валюты не поддерживаем.
+        settings.currency = "₸".to_string();
         settings.default_markup_pct = as_f64(obj_get(st, "defaultMarkupPct"));
         settings.hide_prices = as_bool(obj_get(st, "hidePrices"));
         settings.confirm_delete = as_bool(obj_get(st, "confirmDelete"));

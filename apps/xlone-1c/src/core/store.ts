@@ -608,6 +608,7 @@ export function importBackupJson(text: string): AppState {
   state.version = STATE_VERSION;
   state.movements = Array.isArray(state.movements) ? state.movements : [];
   state.settings = { ...defaultSettings(), ...(state.settings ?? {}) };
+  state.settings.currency = '₸'; // только тенге, даже если в бэкапе была другая валюта
   state.clients = Array.isArray(state.clients) ? state.clients : [];
   normalizeItemPhotos(state);
   return state;
@@ -631,6 +632,7 @@ export function loadState(): AppState | null {
     const parsed = JSON.parse(raw) as AppState;
     if (!Array.isArray(parsed.items)) return null;
     parsed.settings = { ...defaultSettings(), ...(parsed.settings ?? {}) };
+    parsed.settings.currency = '₸'; // только тенге
     parsed.clients = Array.isArray(parsed.clients) ? parsed.clients : [];
     normalizeItemPhotos(parsed);
     return parsed;

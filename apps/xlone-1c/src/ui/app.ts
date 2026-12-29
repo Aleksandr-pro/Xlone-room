@@ -23,7 +23,7 @@ import { renderCatalog, unmountCatalog } from './catalog';
 import { renderHome, unmountHome } from './home';
 import { renderMovements, unmountMovements } from './movements';
 import { checkForUpdates, CURRENT_TAG, type UpdateInfo } from '../core/updates';
-import { CURRENCIES, UNIT_PRESETS } from '../core/types';
+import { UNIT_PRESETS } from '../core/types';
 
 
 type View = 'home' | 'items' | 'movements' | 'settings' | 'editor';
@@ -668,9 +668,8 @@ function settingsHtml(): string {
       <label class="flabel" for="set-org">Название склада / организации</label>
       <input id="set-org" type="text" value="${esc(s.orgName)}" placeholder="Мой склад" />
       <label class="flabel" for="set-currency">Валюта</label>
-      <select id="set-currency" data-action-change="currency">
-        ${CURRENCIES.map((c) => `<option value="${esc(c)}" ${c === s.currency ? 'selected' : ''}>${esc(c)}</option>`).join('')}
-      </select>
+      <input id="set-currency" type="text" value="Тенге (₸)" disabled />
+      <div class="hint-text">Приложение для Казахстана — цены всегда в тенге.</div>
       <label class="flabel" for="set-markup">Наценка по умолчанию, %</label>
       <input id="set-markup" type="number" inputmode="decimal" step="any" min="0" value="${s.defaultMarkupPct}" />
       <div class="hint-text">Подставляется в карточку товара одной кнопкой «Применить к цене продажи».</div>
@@ -1875,8 +1874,7 @@ function onChange(ev: Event): void {
     return;
   }
   const actionChange = sel.dataset.actionChange;
-  if (actionChange === 'currency') { state.settings.currency = sel.value; persist(); render(); showToast('Валюта изменена'); }
-  else if (actionChange === 'theme') { state.settings.theme = sel.value as 'dark' | 'light' | 'system'; persist(); render(); }
+  if (actionChange === 'theme') { state.settings.theme = sel.value as 'dark' | 'light' | 'system'; persist(); render(); }
   else if (actionChange === 'density') { state.settings.density = sel.value as 'comfort' | 'compact'; persist(); render(); }
   else if (actionChange === 'catalog-view') { state.settings.catalogView = sel.value as 'cards' | 'rows'; listMode = state.settings.catalogView; persist(); showToast('Вид каталога по умолчанию сохранён'); }
   else if (actionChange === 'default-sort') { state.settings.defaultSort = sel.value as SortKey; persist(); showToast('Сортировка по умолчанию сохранена'); }
