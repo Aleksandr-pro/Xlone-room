@@ -1,7 +1,7 @@
 // Xlone 1C — мобильный интерфейс (OpenUI-стиль: нижняя навигация, листы, крупные кнопки).
 // Экраны: Главная (дашборд), Товары, Движения, Настройки + редактор товара с любыми полями.
 
-import type { AppState, FieldDef, FieldType, Item, MovementType, SortKey } from '../core/types';
+import type { AppState, FieldDef, FieldType, Item, Movement, MovementType, SortKey } from '../core/types';
 import { emptyFieldValue } from '../core/types';
 import {
   addCategory, addField, addItem, applyDemoData, applyMovement, blankItemDraft,
@@ -20,6 +20,8 @@ import { FIELD_LIBRARY, FIELD_TYPE_LABELS, fieldsForItem, makeFieldDef } from '.
 import { appVersionNative, downloadUpdate, saveFileToDevice, stampNow, toastNative } from '../core/fileBridge';
 import { CATEGORY_ICON_KEYS, categoryIcon, icon, normalizeCategoryIcon } from './icons';
 import { renderCatalog, unmountCatalog } from './catalog';
+import { renderHome, unmountHome } from './home';
+import { renderMovements, unmountMovements } from './movements';
 import { checkForUpdates, CURRENT_TAG, type UpdateInfo } from '../core/updates';
 import { CURRENCIES, UNIT_PRESETS } from '../core/types';
 
@@ -166,6 +168,8 @@ function render(preserveFocusId?: string): void {
     if (el) { el.focus(); const v = el.value; el.value = ''; el.value = v; }
   }
   if (view === 'items') syncCatalog(); else unmountCatalog();
+  if (view === 'home') syncHome(); else unmountHome();
+  if (view === 'movements') syncMovements(); else unmountMovements();
   if (modal?.kind === 'scanner') window.setTimeout(startScanner, 60);
 }
 
@@ -205,85 +209,52 @@ function bottomNavHtml(): string {
 // ---------------- Главная ----------------
 
 function homeHtml(): string {
+  // Главная — React-«остров» на OpenUI (syncHome ниже).
+  return '<div id="home-root"></div>';
+}
+
+function syncHome(): void {
+  const container = rootEl?.querySelector<HTMLElement>('#home-root');
+  if (!container) return;
   const stats = computeStats(state);
-  const cur = state.settings.currency;
   const lowItems = state.items.filter((i) => !i.archived && stockStatus(i).level !== 'ok');
-  const maxCatTotal = Math.max(1, ...stats.byCategory.map((c) => c.sellTotal));
-  const recent = state.movements.slice(0, 5);
-  if (state.items.length === 0) {
-    return `
-  <div class="view-enter">
-    <h2 class="screen-title">Привет!</h2>
-    <p class="screen-sub">${esc(state.settings.orgName)} • ${new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-    ${pendingUpdate ? `<button class="update-banner" data-action="open-update">${icon('package-check', 20)}<span><b>Вышло обновление ${esc(pendingUpdate.tag.replace('xlone1c-v', 'v'))}</b><small>Нажмите, чтобы посмотреть и установить. Данные не пострадают.</small></span>${icon('chevron-right', 18)}</button>` : ''}
-    <div class="card">
-      <h3>${icon('package-plus', 20)} Склад пока пуст — и это правильно</h3>
-      <p class="hint-text" style="margin-top:6px">Категории и поля уже настроены под сантехнику. Осталось только добавить свои настоящие товары:</p>
-      <ol class="welcome-steps">
-        <li>Нажмите «Добавить товар» ниже — или плюс на нижнем экране</li>
-        <li>Укажите остаток, цены и штуки в коробке, если товар в упаковках</li>
-        <li>Нужны другие характеристики — диаметр, резьба, материал, давление? Это в Настройки → Поля товара</li>
-      </ol>
-      <div class="btnrow">
-        <button class="btn primary" data-action="add-item">${icon('plus', 18)} Добавить товар</button>
-        <button class="btn" data-action="goto" data-view="settings">${icon('settings', 18)} Категории и поля</button>
-      </div>
-    </div>
-  </div>`;
-  }
-  return `
-  <div class="view-enter">
-    <h2 class="screen-title">Привет!</h2>
-    <p class="screen-sub">${esc(state.settings.orgName)} • ${new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-    ${pendingUpdate ? `<button class="update-banner" data-action="open-update">${icon('package-check', 20)}<span><b>Вышло обновление ${esc(pendingUpdate.tag.replace('xlone1c-v', 'v'))}</b><small>Нажмите, чтобы посмотреть и установить. Данные не пострадают.</small></span>${icon('chevron-right', 18)}</button>` : ''}
-
-    <div class="stats-grid">
-      <div class="stat-card"><div class="k">Позиций</div><div class="v">${stats.skuCount}</div><div class="hint">избранных: ${stats.favCount}</div></div>
-      <div class="stat-card accent"><div class="k">Единиц на складе</div><div class="v">${fmtQty(stats.totalUnits)}</div><div class="hint">всех товаров суммарно</div></div>
-      <div class="stat-card"><div class="k">Сумма по закупке</div><div class="v">${state.settings.hidePrices ? '•••' : fmtMoney(stats.buyTotal, cur)}</div><div class="hint">затраты на товар</div></div>
-      <div class="stat-card good"><div class="k">Сумма по продаже</div><div class="v">${state.settings.hidePrices ? '•••' : fmtMoney(stats.sellTotal, cur)}</div><div class="hint">потенциальная прибыль: ${state.settings.hidePrices ? '•••' : fmtMoney(stats.profitTotal, cur)}${state.settings.discountsEnabled && stats.discountTotal > 0 ? ` • скидок дадено: ${state.settings.hidePrices ? '•••' : fmtMoney(stats.discountTotal, cur)}` : ''}</div></div>
-    </div>
-
-    <div class="btnrow" style="margin-bottom:14px">
-      <button class="btn primary" data-action="add-item">${icon('plus', 18)} Товар</button>
-      <button class="btn" data-action="export-csv">${icon('download', 18)} Экспорт CSV</button>
-    </div>
-    <div class="btnrow" style="margin-bottom:16px">
-      <button class="btn" data-action="goto" data-view="items">${icon('package', 18)} К товарам</button>
-      <button class="btn" data-action="backup">${icon('database', 18)} Бэкап</button>
-    </div>
-
-    ${lowItems.length ? `
-    <div class="card">
-      <h3>${icon('info', 18)} Заканчивается / нет в наличии <span class="muted">(${lowItems.length})</span></h3>
-      ${lowItems.slice(0, 6).map((i) => `
-        <div class="mini-list-item" data-action="open-item" data-id="${i.id}" style="cursor:pointer">
-          <span><span class="status-dot ${stockStatus(i).level}"></span></span>
-          <div class="grow"><div class="t">${esc(i.name)}</div><div class="d">остаток ${fmtQty(i.qty)} ${esc(i.unit)} • мин. ${fmtQty(i.minQty)}</div></div>
-          <span>›</span>
-        </div>`).join('')}
-    </div>` : ''}
-
-    ${stats.byCategory.length ? `
-    <div class="card">
-      <h3>По категориям <span class="muted">сумма по продаже</span></h3>
-      ${stats.byCategory.map((c) => `
-        <div class="bar-row">
-          <div class="lbl"><span><span class="inline-ic" style="color:${esc(c.category?.color ?? '#94a3b8')}">${categoryIcon(c.category?.icon, 16)}</span> ${esc(c.category?.name ?? 'Без категории')}</span><span>${c.count} поз. • ${state.settings.hidePrices ? '•••' : fmtMoney(c.sellTotal, cur)}</span></div>
-          <div class="bar-track"><div class="bar-fill" style="width:${Math.round((c.sellTotal / maxCatTotal) * 100)}%;background:${esc(c.category?.color ?? '#0B5FFF')}"></div></div>
-        </div>`).join('')}
-    </div>` : ''}
-
-    <div class="card">
-      <h3>Последние движения <button class="small-btn" style="float:right" data-action="goto" data-view="movements">Все ›</button></h3>
-      ${recent.length ? recent.map(movementRowHtml).join('') : '<div class="hint-text">Движений пока нет. Приход, расход и инвентаризация появятся здесь.</div>'}
-    </div>
-
-    <div class="card">
-      <h3>${icon('lightbulb', 18)} Совет</h3>
-      <div class="hint-text">Для товара можно включить любые поля: диаметр DN, резьбу, материал, штуки в коробке и многое другое — в <b>Настройки → Поля товара</b>. Там же каталог готовых полей под сантехнику.</div>
-    </div>
-  </div>`;
+  renderHome(container, {
+    orgName: state.settings.orgName || 'Мой склад',
+    dateLine: new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }),
+    hasItems: state.items.length > 0,
+    hidePrices: state.settings.hidePrices,
+    currency: state.settings.currency,
+    discountsEnabled: state.settings.discountsEnabled,
+    pendingUpdateTag: pendingUpdate?.tag ?? null,
+    stats: {
+      skuCount: stats.skuCount,
+      totalUnits: stats.totalUnits,
+      buyTotal: stats.buyTotal,
+      sellTotal: stats.sellTotal,
+      profitTotal: stats.profitTotal,
+      favCount: stats.favCount,
+      discountTotal: stats.discountTotal,
+    },
+    lowItems,
+    categories: stats.byCategory.map((c) => ({
+      id: c.category?.id ?? 'none',
+      name: c.category?.name ?? 'Без категории',
+      color: c.category?.color ?? '#94a3b8',
+      icon: normalizeCategoryIcon(c.category?.icon ?? 'package'),
+      count: c.count,
+      sellTotal: c.sellTotal,
+    })),
+    recent: state.movements.slice(0, 5),
+    theme: resolveTheme(),
+    onAddItem: () => openEditor(),
+    onOpenItem: (id) => openEditor(id),
+    onExportCsv: () => doExportCsv(),
+    onBackup: () => doBackup(),
+    onGotoItems: () => { view = 'items'; editor = null; render(); },
+    onGotoMovements: () => { view = 'movements'; editor = null; render(); },
+    onGotoSettings: () => { view = 'settings'; editor = null; render(); },
+    onOpenUpdate: () => { modal = { kind: 'update' }; render(); },
+  });
 }
 
 // ---------------- Товары ----------------
@@ -352,51 +323,34 @@ function sortOptionsHtml(cur: SortKey): string {
 
 // ---------------- Движения ----------------
 
-function movementRowHtml(m: import('../core/types').Movement): string {
-  const icons: Record<string, string> = { in: 'arrow-down-to-line', out: 'arrow-up-from-line', adjust: 'clipboard-check', writeoff: 'trash' };
-  const labels: Record<string, string> = { in: 'Приход', out: 'Расход', adjust: 'Инвентаризация', writeoff: 'Списание' };
-  const deltaTxt = m.qtyDelta > 0 ? `+${fmtQty(m.qtyDelta)}` : fmtQty(m.qtyDelta);
-  return `
-  <div class="mov-row">
-    <div class="mov-ic ${m.type}">${icon(icons[m.type] ?? 'package', 20)}</div>
-    <div class="grow">
-      <div class="n">${esc(m.itemName)}</div>
-      <div class="m">${labels[m.type] ?? m.type}${m.reason ? ` • ${esc(m.reason)}` : ''} • осталось ${fmtQty(m.qtyAfter)} ${esc(m.unit)}</div>
-      ${m.discountAmount && m.discountAmount > 0 ? `<div class="m">${icon('badge-percent', 13)} Скидка −${money(m.discountAmount)}${m.discountPct ? ` (${fmtQty(m.discountPct)}%)` : ''}${m.clientName ? ` • ${esc(m.clientName)}` : ''}</div>` : (m.clientName ? `<div class="m">${icon('users', 13)} ${esc(m.clientName)}</div>` : '')}
-      ${m.note ? `<div class="m">${esc(m.note)}</div>` : ''}
-    </div>
-    <div class="delta ${m.qtyDelta >= 0 ? 'pos' : 'neg'}">${deltaTxt}</div>
-  </div>`;
+function movementsHtml(): string {
+  // Журнал движений — React-«остров» на OpenUI (syncMovements ниже).
+  return '<div id="movements-root"></div>';
 }
 
-function movementsHtml(): string {
+function syncMovements(): void {
+  const container = rootEl?.querySelector<HTMLElement>('#movements-root');
+  if (!container) return;
   let list = state.movements;
   if (movementItemFilter) list = list.filter((m) => m.itemId === movementItemFilter);
   if (movementTypeFilter !== 'all') list = list.filter((m) => m.type === movementTypeFilter);
   const filteredItem = movementItemFilter ? itemById(state, movementItemFilter) : undefined;
-  // Группировка по дням
-  const groups = new Map<string, typeof list>();
-  for (const m of list) {
-    const key = new Date(m.date).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key)!.push(m);
-  }
-  const typeChip = (v: string, label: string) =>
-    `<button class="chip ${movementTypeFilter === v ? 'active' : ''}" data-action="mov-type-filter" data-v="${v}">${label}</button>`;
-  return `
-  <div class="view-enter">
-    <h2 class="screen-title">Движения склада</h2>
-    <p class="screen-sub">История приходов, расходов, списаний и инвентаризаций</p>
-    ${filteredItem ? `<div class="card" style="display:flex;align-items:center;gap:8px"><span>Товар: <b>${esc(filteredItem.name)}</b></span><span style="flex:1"></span><button class="small-btn" data-action="mov-clear-item">${icon('x', 15)} Сбросить</button></div>` : ''}
-    <div class="chips">
-      ${typeChip('all', 'Все')}${typeChip('in', 'Приход')}${typeChip('out', 'Расход')}${typeChip('adjust', 'Инвентар.')}${typeChip('writeoff', 'Списание')}
-    </div>
-    ${state.movements.length ? `<button class="btn" data-action="undo-movement" style="margin-bottom:12px">${icon('undo-2', 17)} Отменить последнее движение</button>` : ''}
-    ${list.length === 0 ? `<div class="empty"><div class="big">${icon('arrow-left-right', 52)}</div><h3>Пока тихо</h3><p>Движения появятся, когда вы сделаете приход или расход товара.</p></div>` :
-      [...groups.entries()].map(([day, items]) => `
-        <div class="day-head">${esc(day)}</div>
-        ${items.map(movementRowHtml).join('')}`).join('')}
-  </div>`;
+  renderMovements(container, {
+    movements: list,
+    typeFilter: movementTypeFilter,
+    filteredItemName: filteredItem?.name,
+    hasAny: state.movements.length > 0,
+    hidePrices: state.settings.hidePrices,
+    currency: state.settings.currency,
+    theme: resolveTheme(),
+    onTypeFilter: (t) => { movementTypeFilter = t; syncMovements(); },
+    onUndo: () => {
+      const mv = undoLastMovement(state);
+      persist(); render();
+      showToast(mv ? `Отменено: ${mv.itemName}` : 'Нечего отменять');
+    },
+    onClearItemFilter: () => { movementItemFilter = null; syncMovements(); },
+  });
 }
 
 // ---------------- Редактор товара ----------------
@@ -567,6 +521,26 @@ function editorHtml(): string {
       <button class="btn" data-action="editor-back">Отмена</button>
       <button class="btn primary" data-action="item-save" style="flex:1">${isNew ? `${icon('plus', 18)} Добавить товар` : `${icon('save', 18)} Сохранить`}</button>
     </div>
+  </div>`;
+}
+
+function movementRowHtml(m: Movement): string {
+  const ic = { in: 'arrow-down-to-line', out: 'arrow-up-from-line', adjust: 'clipboard-check', writeoff: 'trash' }[m.type];
+  const deltaTxt = m.qtyDelta > 0 ? `+${fmtQty(m.qtyDelta)}` : fmtQty(m.qtyDelta);
+  const discLine = m.discountAmount && m.discountAmount > 0
+    ? `<div class="m">${icon('user', 13)} Скидка −${money(m.discountAmount!)}${m.discountPct ? ` (${fmtQty(m.discountPct)}%)` : ''}${m.clientName ? ` • ${esc(m.clientName)}` : ''}</div>`
+    : m.clientName
+      ? `<div class="m">${icon('user', 13)} ${esc(m.clientName)}</div>`
+      : '';
+  return `<div class="mov-row">
+    <div class="mov-ic ${m.type}">${icon(ic, 18)}</div>
+    <div class="mov-main">
+      <div class="n">${esc(m.itemName)}</div>
+      <div class="m">${esc(({ in: 'Приход', out: 'Расход', adjust: 'Инвентаризация', writeoff: 'Списание' } as Record<string, string>)[m.type] ?? m.type)}${m.reason ? ` • ${esc(m.reason)}` : ''} • осталось ${fmtQty(m.qtyAfter)} ${esc(m.unit)}</div>
+      ${discLine}
+      ${m.note ? `<div class="m">${esc(m.note)}</div>` : ''}
+    </div>
+    <div class="delta ${m.qtyDelta >= 0 ? 'pos' : 'neg'}">${deltaTxt}</div>
   </div>`;
 }
 

@@ -14,6 +14,7 @@ import { Chips } from '../../node_modules/@openuidev/react-components/dist/compo
 import { IconButton } from '../../node_modules/@openuidev/react-components/dist/components/IconButton/IconButton.mjs';
 import { Input } from '../../node_modules/@openuidev/react-components/dist/components/Input/Input.mjs';
 import { ThemeProvider } from '../../node_modules/@openuidev/react-components/dist/components/ThemeProvider/ThemeProvider.mjs';
+import { OPENUI_DARK, OPENUI_LIGHT } from './openuiTheme';
 // Lucide — по одному файлу иконки (root-импорт тянет все ~1600 иконок в бандл).
 import Bath from 'lucide-react/dist/esm/icons/bath.mjs';
 import Boxes from 'lucide-react/dist/esm/icons/boxes.mjs';
@@ -315,7 +316,7 @@ function Catalog(props: CatalogProps) {
   };
 
   return (
-    <ThemeProvider mode={props.theme}>
+    <ThemeProvider mode={props.theme} darkTheme={OPENUI_DARK} lightTheme={OPENUI_LIGHT}>
       <div className="xl1c-catalog">
         <div>
           <h2 className="catalog-title">Товары</h2>
