@@ -22,8 +22,15 @@ const TYPES = {
 
 const server = createServer(async (request, response) => {
   try {
-    const url = new URL(request.url, 'http://localhost');
-    let path = normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, '');
+    // Путь разбираем сами: request.url вида "//" ломает new URL.
+    const pathname = (request.url || '/').split(/[?#]/)[0] || '/';
+    // Проверка живости для предпросмотра: отвечаем, не трогая файлы.
+    if (pathname === '/healthz') {
+      response.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+      response.end('ok');
+      return;
+    }
+    let path = normalize(decodeURIComponent(pathname)).replace(/^([/\\])+/, '');
     if (path === '' || path.endsWith('/')) path = join(path, 'index.html');
     // В исходниках ядро лежит в web/vendor, а в собранном приложении — в vendor.
     if (path.startsWith('vendor/')) path = join('web', path);
@@ -39,8 +46,10 @@ const server = createServer(async (request, response) => {
     response.writeHead(200, {
       'content-type': TYPES[extname(file)] || 'application/octet-stream',
       'cache-control': 'no-store',
-      'cross-origin-opener-policy': 'same-origin',
-      'cross-origin-embedder-policy': 'require-corp',
+      // Приложение не использует SharedArrayBuffer, поэтому строгая изоляция
+      // (COOP/COEP) не нужна, а вот встроенному предпросмотру она мешает:
+      // отдаём статику как обычный ресурс, доступный для встраивания.
+      'cross-origin-resource-policy': 'cross-origin',
     });
     response.end(body);
   } catch (error) {
