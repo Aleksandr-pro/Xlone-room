@@ -51,6 +51,11 @@ export class MapView {
     this.draft = null;
     this.hover = null;
     this.selectedId = options.selectedId || null;
+    this.history = [cloneMarks(this.marks)];
+    this.historyIndex = 0;
+    this.historyKey = '';
+    this.historyAt = 0;
+    this.onHistoryChange = options.onHistoryChange || (() => {});
     this.size = { width: 0, height: 0 };
     this.dpr = 1;
     this.ctx = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
@@ -71,7 +76,66 @@ export class MapView {
   setMarks(marks) {
     this.marks = marks || [];
     if (this.selectedId && !this.marks.some((mark) => mark.id === this.selectedId)) this.selectedId = null;
+    this.history = [cloneMarks(this.marks)];
+    this.historyIndex = 0;
+    this.#notifyHistory();
     this.draw();
+  }
+
+  canUndo() {
+    return this.historyIndex > 0;
+  }
+
+  canRedo() {
+    return this.historyIndex < this.history.length - 1;
+  }
+
+  undo() {
+    if (!this.canUndo()) return false;
+    this.historyIndex -= 1;
+    this.#applyHistory();
+    return true;
+  }
+
+  redo() {
+    if (!this.canRedo()) return false;
+    this.historyIndex += 1;
+    this.#applyHistory();
+    return true;
+  }
+
+  #applyHistory() {
+    this.marks = cloneMarks(this.history[this.historyIndex]);
+    this.selectedId = null;
+    this.draft = null;
+    this.#notifyHistory();
+    this.draw();
+    this.onMarksChange(this.marks);
+    this.onSelect(null);
+    this.onDraftChange(null);
+  }
+
+  #notifyHistory() {
+    this.onHistoryChange({ canUndo: this.canUndo(), canRedo: this.canRedo() });
+  }
+
+  /** Снимок для отмены. Частые правки одного поля склеиваются в один шаг. */
+  #pushHistory(key = '') {
+    const now = Date.now();
+    const snapshot = cloneMarks(this.marks);
+    const mergeable =
+      key && key === this.historyKey && now - this.historyAt < 900 && this.historyIndex === this.history.length - 1;
+    if (mergeable) {
+      this.history[this.historyIndex] = snapshot;
+    } else {
+      this.history = this.history.slice(0, this.historyIndex + 1);
+      this.history.push(snapshot);
+      if (this.history.length > 40) this.history.shift();
+      this.historyIndex = this.history.length - 1;
+    }
+    this.historyKey = key;
+    this.historyAt = now;
+    this.#notifyHistory();
   }
 
   setSign(sign) {
@@ -741,6 +805,21 @@ export class MapView {
     this.drag = { kind: 'draft-draw', start: point, moved: false, freehand: false };
     this.onDraftChange(this.getDraft());
     this.draw();
+
+    // Долгое нажатие на готовой линии или области открывает её для правки —
+    // рисование в этот момент отменяется. Точки сюда не входят: они правятся
+    // обычным касанием в режиме точек.
+    const pressHit = drawKind === 'point' ? null : this.hitTest(point.x, point.y);
+    if (pressHit && pressHit.kind !== 'point') {
+      this.pressTimer = setTimeout(() => {
+        this.pressTimer = null;
+        if (this.drag?.kind === 'draft-draw' && !this.drag.moved) {
+          this.drag = null;
+          this.cancelDraft();
+          this.select(pressHit.id);
+        }
+      }, 450);
+    }
   }
 
   #onPointerMove(event) {
@@ -804,6 +883,10 @@ export class MapView {
 
     if (drag.kind === 'draft-draw') {
       if (!moved && !drag.moved) return;
+      if (this.pressTimer) {
+        clearTimeout(this.pressTimer);
+        this.pressTimer = null;
+      }
       drag.moved = true;
       drag.freehand = true;
       const normalized = this.fromScreen(point.x, point.y);
@@ -823,6 +906,10 @@ export class MapView {
 
   #onPointerUp(event) {
     if (this.destroyed) return;
+    if (this.pressTimer) {
+      clearTimeout(this.pressTimer);
+      this.pressTimer = null;
+    }
     const point = this.#localPoint(event);
     this.pointers.delete(event.pointerId);
     if (this.pointers.size < 2) this.pinch = null;
@@ -859,6 +946,7 @@ export class MapView {
 
     if (drag.kind === 'move') {
       if (drag.moved) {
+        this.#pushHistory(`move:${drag.id}`);
         this.draw();
         this.onMarksChange(this.marks);
         this.select(drag.id);
@@ -914,6 +1002,7 @@ export class MapView {
     const mark = this.markById(id);
     if (!mark) return null;
     Object.assign(mark, patch);
+    this.#pushHistory(`edit:${id}:${Object.keys(patch).sort().join(',')}`);
     this.draw();
     if (!silent) this.onMarksChange(this.marks);
     return mark;
@@ -927,6 +1016,7 @@ export class MapView {
     const before = this.marks.length;
     this.marks = this.marks.filter((mark) => mark.id !== id);
     if (this.marks.length === before) return;
+    this.#pushHistory(`remove:${id}`);
     if (this.selectedId === id) {
       this.selectedId = null;
       this.onSelect(null);
@@ -953,12 +1043,17 @@ export class MapView {
       createdAt: new Date().toISOString(),
     };
     this.marks = [...this.marks, mark];
+    this.#pushHistory(`add:${mark.id}`);
     this.selectedId = mark.id;
     this.draw();
     this.onMarksChange(this.marks);
     this.onSelect(mark, { created: true });
     return mark;
   }
+}
+
+function cloneMarks(marks) {
+  return (marks || []).map((mark) => ({ ...mark, points: mark.points.map(([x, y]) => [x, y]) }));
 }
 
 /** Толщина линии по ступени 1–3. */

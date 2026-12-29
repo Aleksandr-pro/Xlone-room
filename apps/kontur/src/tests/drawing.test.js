@@ -133,8 +133,10 @@ test('ластик удаляет метку, а «Отменить» убира
   taps.tap(0.25, 0.25);
   assert.equal(student.mapView.marks.length, 1, 'ластик удалил метку');
 
-  document.querySelector('[aria-label="Отменить последнюю метку"]').click();
-  assert.equal(student.mapView.marks.length, 0);
+  document.querySelector('[aria-label="Отменить действие"]').click();
+  assert.equal(student.mapView.marks.length, 2, 'отмена вернула стёртую метку');
+  document.querySelector('[aria-label="Повторить действие"]').click();
+  assert.equal(student.mapView.marks.length, 1, 'повтор снова убрал метку');
 });
 
 test('свой знак-линия с пунктиром сохраняется в палитре', async () => {
@@ -189,4 +191,44 @@ test('строка легенды выделяет метку для правк�
   const input = taps.labelInput();
   assert.equal(input.value, 'Конырат');
   assert.equal(student.mapView.selectedId, student.mapView.marks[0].id);
+});
+
+test('история: отмена возвращает удалённую линию, повтор убирает её снова', async () => {
+  const { student, taps } = await openEditorMap();
+  taps.clickLabel('Линии');
+  taps.clickLabel('Река');
+  taps.tap(0.2, 0.3);
+  taps.tap(0.5, 0.6);
+  taps.clickLabel('Готово (2)');
+  assert.equal(student.mapView.marks.length, 1);
+  assert.equal(student.mapView.canUndo(), true);
+  assert.equal(student.mapView.canRedo(), false);
+
+  document.querySelector('[aria-label="Отменить действие"]').click();
+  assert.equal(student.mapView.marks.length, 0, 'отмена убрала линию');
+  assert.equal(student.mapView.canRedo(), true);
+
+  document.querySelector('[aria-label="Повторить действие"]').click();
+  assert.equal(student.mapView.marks.length, 1, 'повтор вернул линию');
+  assert.equal(student.mapView.canRedo(), false);
+});
+
+test('долгое нажатие на готовой линии открывает её для правки', async () => {
+  const { student, taps } = await openEditorMap();
+  const { canvas } = taps;
+  taps.clickLabel('Линии');
+  taps.clickLabel('Река');
+  taps.tap(0.2, 0.3);
+  taps.tap(0.6, 0.5);
+  taps.clickLabel('Готово (2)');
+  const line = student.mapView.marks.at(-1);
+
+  // Держим палец на середине линии: черновик отменяется, открывается правка.
+  dispatchPointer(canvas, 'pointerdown', ...taps.at(0.4, 0.4));
+  await new Promise((resolve) => setTimeout(resolve, 520));
+  assert.equal(student.mapView.getDraft(), null, 'черновик отменён');
+  assert.equal(student.mapView.selectedId, line.id, 'линия выбрана');
+  assert.equal(student.mapView.marks.length, 1, 'лишняя метка не появилась');
+  dispatchPointer(canvas, 'pointerup', ...taps.at(0.4, 0.4));
+  assert.equal(student.mapView.marks.length, 1);
 });

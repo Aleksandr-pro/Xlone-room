@@ -7,16 +7,17 @@ import { MapView } from '../mapview.js';
 /**
  * Экран работы над заданием.
  *
- * Ученик выбирает тип знака (точки, линии, области), берёт обозначение,
- * ставит его на карту и подписывает объект. Линии и области рисуются
- * касаниями (ломанная, прямая) или протяжкой от руки. Легенда складывается
- * из меток сама, а любую метку можно переподписать, перекрасить или удалить.
+ * Панель внизу всегда под рукой: тип знака (точки, линии, области), сами знаки,
+ * цвет, штрих и толщина. Рисование идёт прямо по карте — касания ставят
+ * вершины, протяжка рисует от руки, «Готово» завершает. Выбранная метка или
+ * черновик показываются отдельной карточкой над картой, поэтому палитра не
+ * пропадает. Легенда собирается из меток сама, любую метку можно поправить.
  */
 
 const KIND_TABS = [
-  { id: 'point', title: 'Точки', hint: 'Коснитесь карты — знак появится там же' },
-  { id: 'line', title: 'Линии', hint: 'Касания — вершины линии, протяжка — линия от руки' },
-  { id: 'area', title: 'Области', hint: 'Три касания и «Готово» или протяжка по контуру' },
+  { id: 'point', title: 'Точки', hint: 'Коснитесь карты — знак появится там же. Протяжка двигает карту.' },
+  { id: 'line', title: 'Линии', hint: 'Касания — вершины линии, протяжка — линия от руки, «Готово» завершает.' },
+  { id: 'area', title: 'Области', hint: 'Обведите контур касаниями или протяжкой, затем «Готово».' },
 ];
 
 const DASHES = [
@@ -34,6 +35,8 @@ const WEIGHTS = [
 
 const CUSTOM_KEY = 'kontur.customSigns.v2';
 
+const KIND_NAME = { point: 'точка', line: 'линия', area: 'область' };
+
 export function editorScreen(app, assignmentId) {
   const detail = app.kontur.call('assignment_detail', { assignmentId });
   const assignment = detail.assignment;
@@ -45,21 +48,23 @@ export function editorScreen(app, assignmentId) {
   let sign = firstSign('point');
   let tool = 'draw';
   let selected = null;
+  let history = { canUndo: false, canRedo: false };
   let saveTimer = 0;
   let dirty = false;
   let selectionNode = null;
   let keepFocus = false;
 
   const root = h('div.editor');
-  const dock = h('div.editor__dock');
+  const stage = h('div.editor__stage');
   const canvas = h('canvas.editor__canvas');
-  const stage = h('div.editor__stage', {}, canvas);
-  const tabsBar = h('div.segmented.editor__tabs');
+  const dock = h('div.editor__dock');
+  const tabsBar = h('div.segmented');
+  const tabHint = h('p.editor__tab-hint');
   const paletteBar = h('div.editor__palette');
   const colorsBar = h('div.editor__colors');
   const extrasBar = h('div.editor__extras');
-  const draftBar = h('div.editor__draft');
-  const selectionBar = h('div.editor__selection');
+  const draftBar = h('div.editor__float.editor__draft');
+  const selectionBar = h('div.editor__float.editor__selection');
   const legendList = h('div.editor__legend');
   const hintBar = h('div.editor__hint', {},
     h('span', { text: (assignment.instruction || '').trim() || 'Выполните задание на карте.' }),
@@ -79,6 +84,10 @@ export function editorScreen(app, assignmentId) {
       scheduleSave();
     },
     onDraftChange: () => renderDock(),
+    onHistoryChange: (state) => {
+      history = state;
+      renderTools();
+    },
     onSelect: (mark, info) => {
       selected = mark;
       keepFocus = Boolean(info?.created) && !readOnly;
@@ -120,7 +129,7 @@ export function editorScreen(app, assignmentId) {
       letter: item.letter || '',
       color: item.color || '#1f2933',
       dash: item.dash || 'solid',
-      weight: item.kind === 'point' ? 2 : 2,
+      weight: 2,
       hint: item.hint || '',
     }));
   }
@@ -145,9 +154,9 @@ export function editorScreen(app, assignmentId) {
   }
 
   function useKind(kind) {
+    if (mapView.hasDraft()) return;
     kindTab = kind;
-    const next = signsOfKind(kind)[0] || null;
-    sign = next;
+    sign = signsOfKind(kind)[0] || null;
     selected = null;
     mapView.setSelected(null);
     mapView.setSign(sign);
@@ -155,19 +164,15 @@ export function editorScreen(app, assignmentId) {
     renderDock();
   }
 
-  // --- отрисовка панели ---------------------------------------------------
+  // --- отрисовка ---------------------------------------------------------
 
   function renderDock() {
-    const draft = mapView.getDraft();
-    const drawing = Boolean(draft);
-    root.dataset.mode = drawing ? 'draft' : selected ? 'selection' : 'palette';
-
-    renderTabs(drawing || Boolean(selected));
-    renderDraft(draft);
+    renderTabs();
+    renderDraft();
     renderSelection();
-    renderPalette(drawing || Boolean(selected));
-    renderColors(drawing || Boolean(selected));
-    renderExtras(drawing || Boolean(selected));
+    renderPalette();
+    renderColors();
+    renderExtras();
     renderLegend();
     renderMarksCount();
   }
@@ -176,8 +181,9 @@ export function editorScreen(app, assignmentId) {
     legendCount.textContent = `${marks.length} ${plural(marks.length, 'метка', 'метки', 'меток')}`;
   }
 
-  function renderTabs(disabled) {
-    tabsBar.hidden = readOnly || disabled;
+  function renderTabs() {
+    tabsBar.hidden = readOnly;
+    const draft = mapView.getDraft();
     tabsBar.replaceChildren(
       ...KIND_TABS.map((tab) =>
         h(
@@ -185,28 +191,32 @@ export function editorScreen(app, assignmentId) {
           {
             type: 'button',
             'aria-pressed': kindTab === tab.id ? 'true' : 'false',
+            disabled: Boolean(draft) && kindTab !== tab.id,
             onclick: () => useKind(tab.id),
           },
           tab.title,
         ),
       ),
     );
+    const active = KIND_TABS.find((item) => item.id === kindTab);
+    tabHint.textContent = active ? active.hint : '';
   }
 
-  function renderDraft(draft) {
+  function renderDraft() {
+    const draft = mapView.getDraft();
     draftBar.hidden = !draft;
     if (!draft) {
       draftBar.replaceChildren();
       return;
     }
-    const tab = KIND_TABS.find((item) => item.id === kindTab);
     const enough = draft.points.length >= (draft.kind === 'area' ? 3 : 2);
     draftBar.replaceChildren(
-      h('div.editor__draft-info', {},
+      h('div.editor__float-head', {},
         h('strong', { text: `${draft.points.length} ${plural(draft.points.length, 'точка', 'точки', 'точек')}` }),
-        h('span.small.muted', { text: tab ? tab.hint : '' }),
+        h('div.spacer'),
+        h('span.small.muted', { text: draft.kind === 'area' ? 'область' : 'линия' }),
       ),
-      h('div.row', {},
+      h('div.row.editor__float-actions', {},
         h('button.btn.btn--quiet.btn--small', {
           type: 'button',
           onclick: () => {
@@ -250,7 +260,6 @@ export function editorScreen(app, assignmentId) {
     }
     const isLine = selected.kind === 'line' || selected.kind === 'area';
     if (!changed) {
-      // Метка та же: обновляем только подпись, чтобы не сбить курсор в поле.
       if (!keepFocus) labelInput.value = selected.label || '';
       return;
     }
@@ -258,9 +267,9 @@ export function editorScreen(app, assignmentId) {
     labelInput.value = selected.label || '';
 
     selectionBar.replaceChildren(
-      h('div.editor__selection-head', {},
+      h('div.editor__float-head', {},
         signBadge(selected),
-        h('div.editor__selection-text', {},
+        h('div.editor__float-text', {},
           h('strong', { text: selected.title || 'Метка' }),
           h('span.small.muted', {
             text: isLine
@@ -269,7 +278,7 @@ export function editorScreen(app, assignmentId) {
           }),
         ),
         h('div.spacer'),
-        h('button.btn.btn--quiet.btn--small', {
+        h('button.btn.btn--small', {
           type: 'button',
           onclick: () => {
             mapView.setSelected(null);
@@ -278,38 +287,7 @@ export function editorScreen(app, assignmentId) {
           },
         }, 'Готово'),
       ),
-      labelField,
-      isLine
-        ? h('div.editor__chips', {},
-          ...DASHES.map((dash) =>
-            h(
-              `button.chip${selected.dash === dash.id ? '.chip--active' : ''}`,
-              { type: 'button', onclick: () => updateSelected({ dash: dash.id }) },
-              dash.title,
-            ),
-          ),
-        )
-        : null,
-      isLine
-        ? h('div.editor__chips', {},
-          ...WEIGHTS.map((weight) =>
-            h(
-              `button.chip${(selected.weight || 2) === weight.id ? '.chip--active' : ''}`,
-              { type: 'button', onclick: () => updateSelected({ weight: weight.id }) },
-              weight.title,
-            ),
-          ),
-        )
-        : null,
-      h('div.editor__colors', {}, ...(app.kontur.palette || []).map((color) =>
-        h(`button.swatch${selected.color === color.hex ? '.swatch--active' : ''}`, {
-          type: 'button',
-          'aria-label': color.title,
-          title: color.title,
-          style: { background: color.hex },
-          onclick: () => updateSelected({ color: color.hex }),
-        }),
-      )),
+      labelInput,
       h('div.row', {},
         h('button.btn.btn--quiet.btn--small', {
           type: 'button',
@@ -330,7 +308,7 @@ export function editorScreen(app, assignmentId) {
           }),
         }, 'Сменить знак'),
         h('div.spacer'),
-        h('button.btn.btn--quiet.btn--small', {
+        h('button.btn.btn--quiet.btn--small.btn--danger', {
           type: 'button',
           onclick: () => {
             const id = selected.id;
@@ -361,7 +339,6 @@ export function editorScreen(app, assignmentId) {
       scheduleSave();
     },
   });
-  const labelField = h('div.field', {}, labelInput);
 
   function updateSelected(patch) {
     if (!selected) return;
@@ -371,17 +348,31 @@ export function editorScreen(app, assignmentId) {
     renderDock();
   }
 
-  function renderPalette(disabled) {
-    paletteBar.hidden = disabled;
-    if (disabled) {
-      paletteBar.replaceChildren();
+  /** Цвет, штрих и толщина относятся к выбранной метке или к текущему знаку. */
+  function applyStyle(patch) {
+    if (selected) {
+      updateSelected(patch);
       return;
     }
+    if (!sign) return;
+    sign = { ...sign, ...patch };
+    mapView.setSign(sign);
+    renderColors();
+    renderExtras();
+    renderPalette();
+  }
+
+  function styleOf() {
+    return selected || sign || {};
+  }
+
+  function renderPalette() {
+    paletteBar.hidden = readOnly;
     const list = signsOfKind(kindTab);
     paletteBar.replaceChildren(
       ...list.map((item) =>
         h(
-          `button.palette-chip${sign && sign.key === item.key ? '.palette-chip--active' : ''}`,
+          `button.palette-chip${sign && sign.key === item.key && !selected ? '.palette-chip--active' : ''}`,
           {
             type: 'button',
             title: `${item.title}${item.hint ? ` — ${item.hint}` : ''}`,
@@ -406,54 +397,50 @@ export function editorScreen(app, assignmentId) {
       }, '＋ Свой знак'),
       h('button.palette-chip.palette-chip--more', {
         type: 'button',
-        onclick: () => openAllSigns(app),
+        onclick: () => openAllSigns(),
       }, 'Все знаки'),
     );
   }
 
-  function renderColors(disabled) {
-    colorsBar.hidden = disabled;
-    if (disabled) {
-      colorsBar.replaceChildren();
-      return;
-    }
+  function renderColors() {
+    colorsBar.hidden = readOnly;
+    const active = styleOf().color;
     colorsBar.replaceChildren(
+      h('span.editor__row-label', { text: 'Цвет' }),
       ...(app.kontur.palette || []).map((color) =>
-        h(`button.swatch${sign && sign.color === color.hex ? '.swatch--active' : ''}`, {
+        h(`button.swatch${active === color.hex ? '.swatch--active' : ''}`, {
           type: 'button',
           'aria-label': color.title,
           title: color.title,
           style: { background: color.hex },
-          onclick: () => {
-            if (!sign) return;
-            sign = { ...sign, color: color.hex };
-            mapView.setSign(sign);
-            renderDock();
-          },
+          onclick: () => applyStyle({ color: color.hex }),
         }),
       ),
     );
   }
 
-  function renderExtras(disabled) {
-    extrasBar.hidden = disabled || kindTab === 'point';
-    if (extrasBar.hidden || !sign) {
+  function renderExtras() {
+    const showDashes = kindTab !== 'point';
+    extrasBar.hidden = readOnly || !showDashes;
+    if (extrasBar.hidden) {
       extrasBar.replaceChildren();
       return;
     }
+    const style = styleOf();
     extrasBar.replaceChildren(
+      h('span.editor__row-label', { text: 'Штрих' }),
       ...DASHES.map((dash) =>
         h(
-          `button.chip${(sign.dash || 'solid') === dash.id ? '.chip--active' : ''}`,
-          { type: 'button', onclick: () => { sign = { ...sign, dash: dash.id }; mapView.setSign(sign); renderDock(); } },
+          `button.chip${(style.dash || 'solid') === dash.id ? '.chip--active' : ''}`,
+          { type: 'button', onclick: () => applyStyle({ dash: dash.id }) },
           dash.title,
         ),
       ),
       h('span.editor__divider'),
       ...WEIGHTS.map((weight) =>
         h(
-          `button.chip${(sign.weight || 2) === weight.id ? '.chip--active' : ''}`,
-          { type: 'button', onclick: () => { sign = { ...sign, weight: weight.id }; mapView.setSign(sign); renderDock(); } },
+          `button.chip${(style.weight || 2) === weight.id ? '.chip--active' : ''}`,
+          { type: 'button', onclick: () => applyStyle({ weight: weight.id }) },
           weight.title,
         ),
       ),
@@ -465,22 +452,33 @@ export function editorScreen(app, assignmentId) {
     if (!legend.length) {
       legendList.replaceChildren(
         h('span.small.muted', {
-          text: readOnly ? 'Меток нет.' : 'Легенда соберётся сама: выберите знак и поставьте его на карту.',
+          text: readOnly ? 'Меток нет.' : 'Пока пусто: выберите знак и коснитесь карты.',
         }),
       );
       return;
     }
     legendList.replaceChildren(
-      ...legend.map((item) =>
-        h('button.legend-row', { type: 'button', onclick: () => selectLegendMark(item) },
+      ...legend.map((item) => {
+        const active =
+          selected &&
+          selected.symbol === item.symbol &&
+          selected.color === item.color &&
+          selected.shape === item.shape &&
+          (selected.dash || 'solid') === (item.dash || 'solid') &&
+          (selected.weight || 2) === (item.weight || 2);
+        return h(
+          `button.legend-row${active ? '.legend-row--active' : ''}`,
+          { type: 'button', onclick: () => selectLegendMark(item) },
           signBadge(item),
           h('div.legend-row__text', {},
             h('div.legend-row__title', { text: item.title }),
-            h('div.small.muted', { text: item.labels.length ? item.labels.join(', ') : `${item.count} шт.` }),
+            h('div.small.muted', {
+              text: item.labels.length ? item.labels.join(', ') : KIND_NAME[item.kind] || 'знак',
+            }),
           ),
-          h('span.small.muted', { text: String(item.count) }),
-        ),
-      ),
+          h('span.legend-row__count', { text: String(item.count) }),
+        );
+      }),
     );
   }
 
@@ -497,18 +495,17 @@ export function editorScreen(app, assignmentId) {
     tool = 'draw';
     mapView.setTool('draw');
     renderTools();
-    mapView.select(mark.id);
     selected = mark;
     selectionNode = null;
     keepFocus = false;
+    mapView.select(mark.id);
     renderDock();
-    dock.scrollTop = 0;
   }
 
   // --- вспомогательные листы ---------------------------------------------
 
-  function openAllSigns(appInstance) {
-    const groups = (appInstance.kontur.designations || []).map((group) => ({
+  function openAllSigns() {
+    const groups = (app.kontur.designations || []).map((group) => ({
       title: group.title,
       items: (group.items || []).map((item) => ({
         key: item.code,
@@ -523,7 +520,7 @@ export function editorScreen(app, assignmentId) {
         hint: item.hint || '',
       })),
     }));
-    const sheet = openSheet(appInstance, {
+    const sheet = openSheet(app, {
       title: 'Все знаки',
       body: h('div.stack', {},
         h('p.small.muted', { text: 'Выберите знак — он станет текущим. Точка, линия или область определяется самим знаком.' }),
@@ -580,9 +577,9 @@ export function editorScreen(app, assignmentId) {
           type: 'button',
           onclick: () => {
             sheet.close();
-            openCustomSheet(appInstance, {
-              palette: appInstance.kontur.palette || [],
-              shapes: appInstance.kontur.shapes || [],
+            openCustomSheet(app, {
+              palette: app.kontur.palette || [],
+              shapes: app.kontur.shapes || [],
               kind: kindTab,
               onCreate: (created) => {
                 customSigns = [...customSigns, created];
@@ -646,6 +643,24 @@ export function editorScreen(app, assignmentId) {
     h('button.icon-btn', { type: 'button', 'aria-label': 'Отдалить', onclick: () => mapView.zoomBy(1 / 1.3) }, '−'),
     h('button.icon-btn', { type: 'button', 'aria-label': 'Вся карта', onclick: () => mapView.fit() }, '⤢'),
   );
+  const undoBtn = h('button.icon-btn', { type: 'button', title: 'Отменить', 'aria-label': 'Отменить действие' }, '↺');
+  const redoBtn = h('button.icon-btn', { type: 'button', title: 'Повторить', 'aria-label': 'Повторить действие' }, '↻');
+
+  function undo() {
+    if (mapView.hasDraft()) {
+      if (!mapView.undoDraftPoint()) app.toast('Точек больше нет');
+      renderDock();
+      return;
+    }
+    if (!mapView.undo()) app.toast('Отменять нечего');
+  }
+
+  function redo() {
+    if (!mapView.redo()) app.toast('Повторять нечего');
+  }
+
+  undoBtn.addEventListener('click', undo);
+  redoBtn.addEventListener('click', redo);
 
   function renderTools() {
     const items = [
@@ -653,6 +668,8 @@ export function editorScreen(app, assignmentId) {
       { id: 'draw', icon: '✎', label: 'Рисовать' },
       { id: 'erase', icon: '⌫', label: 'Стереть метку' },
     ];
+    undoBtn.disabled = !history.canUndo;
+    redoBtn.disabled = !history.canRedo;
     toolsRail.replaceChildren(
       ...items.map((item) =>
         h(
@@ -675,26 +692,32 @@ export function editorScreen(app, assignmentId) {
           item.icon,
         ),
       ),
-      h('button.icon-btn', {
-        type: 'button',
-        title: 'Отменить последнюю метку',
-        'aria-label': 'Отменить последнюю метку',
-        onclick: () => {
-          if (!marks.length) {
-            app.toast('Меток пока нет');
-            return;
-          }
-          const last = marks[marks.length - 1];
-          selected = null;
-          selectionNode = null;
-          mapView.removeMark(last.id);
-          renderDock();
-        },
-      }, '↺'),
+      h('span.editor__tools-divider'),
+      undoBtn,
+      redoBtn,
     );
   }
 
   // --- сборка экрана ------------------------------------------------------
+
+  stage.append(canvas);
+  if (!readOnly) stage.append(toolsRail);
+  stage.append(zoomRail, draftBar, selectionBar);
+
+  dock.append(
+    hintBar,
+    tabsBar,
+    tabHint,
+    paletteBar,
+    colorsBar,
+    extrasBar,
+    h('div.editor__dock-head', {},
+      h('span.editor__dock-title', { text: 'Легенда' }),
+      h('div.spacer'),
+      h('span.small.muted', { text: 'собирается сама' }),
+    ),
+    legendList,
+  );
 
   root.append(
     h('div.editor__top', {},
@@ -706,26 +729,7 @@ export function editorScreen(app, assignmentId) {
       submitBtn,
     ),
     stage,
-    zoomRail,
-    readOnly ? null : toolsRail,
-    dock,
-  );
-  if (!readOnly) stage.append(toolsRail);
-
-  dock.append(
-    hintBar,
-    tabsBar,
-    draftBar,
-    selectionBar,
-    paletteBar,
-    colorsBar,
-    extrasBar,
-    h('div.editor__dock-head', {},
-      h('span.editor__dock-title', { text: 'Легенда' }),
-      h('div.spacer'),
-      h('span.small.muted', { text: 'собирается сама' }),
-    ),
-    legendList,
+    readOnly ? null : dock,
   );
 
   renderTools();
@@ -834,13 +838,12 @@ function openCustomSheet(app, { palette, shapes, kind = 'point', onCreate }) {
 
   const name = field({ label: 'Название знака', placeholder: 'Например: рудный район', maxlength: 24 });
   const letter = field({ label: 'Буква внутри', placeholder: 'Р', maxlength: 2 });
-  const preview = h('div.row');
+  const preview = h('div.editor__preview');
   const kindRow = h('div.chips');
   const shapeRow = h('div.chips');
   const dashRow = h('div.chips');
   const weightRow = h('div.chips');
   const colorRow = h('div.swatches');
-  const letterField = letter;
 
   function draftSign() {
     return {
@@ -946,7 +949,7 @@ function openCustomSheet(app, { palette, shapes, kind = 'point', onCreate }) {
     renderDashes();
     renderWeights();
     renderColors();
-    letterField.hidden = currentKind !== 'point';
+    letter.hidden = currentKind !== 'point';
     renderPreview();
   }
 
@@ -961,7 +964,7 @@ function openCustomSheet(app, { palette, shapes, kind = 'point', onCreate }) {
       h('span.field__label', { text: 'Что обозначаем' }),
       kindRow,
       name,
-      letterField,
+      letter,
       h('span.field__label', { text: 'Форма' }),
       shapeRow,
       h('span.field__label', { text: 'Линия' }),
