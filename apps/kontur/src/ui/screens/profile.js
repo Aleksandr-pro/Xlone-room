@@ -9,7 +9,7 @@ const ROLE_TITLE = { admin: 'Администратор', teacher: 'Учител
 export function profileScreen(app) {
   const me = app.kontur.me;
   const user = app.kontur.state?.users?.find((item) => item.id === me?.userId);
-  const root = h('div', { style: { display: 'flex', flexDirection: 'column', flex: '1' } });
+  const root = h('div.screen');
 
   const homeRoute =
     me?.role === 'admin'

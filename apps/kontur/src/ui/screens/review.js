@@ -13,7 +13,7 @@ export function reviewScreen(app, options = {}) {
   if (!data) return h('div', {}, header({ title: 'Работа', onBack: () => app.go({ name: 'student' }) }));
 
   const { submission, assignment } = data;
-  const root = h('div', { style: { display: 'flex', flexDirection: 'column', flex: '1' } });
+  const root = h('div.screen');
   const canvas = h('canvas.editor__canvas');
   const stage = h('div.editor__stage', { style: { minHeight: '320px', borderRadius: 'var(--radius)', overflow: 'hidden', border: '1px solid var(--line)' } }, canvas);
 

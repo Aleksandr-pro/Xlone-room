@@ -35,13 +35,21 @@ export function assignmentFormScreen(app, assignmentId = null) {
     classes: new Set(existing?.classIds || overview.classes.map((klass) => klass.id)),
   };
 
-  const topic = field({ label: 'Тема задания', placeholder: 'Рельеф Казахстана', value: existing?.topic || '', maxlength: 90 });
+  const topic = field({
+    label: 'Тема задания',
+    placeholder: 'Рельеф Казахстана',
+    value: existing?.topic || '',
+    maxlength: 90,
+    required: true,
+    hint: 'Коротко: о чём работа. Ученик увидит тему на карточке.',
+  });
   const instruction = field({
     label: 'Пояснение для ученика',
     as: 'textarea',
     placeholder: 'Например: подпишите горы на востоке, крупные реки и областные центры',
     value: existing?.instruction || '',
     maxlength: 400,
+    hint: 'Словами опишите, что отметить. Список объектов выбирать не нужно — ученик подберёт знаки сам.',
   });
   const publish = field({ label: 'Когда выдать', type: 'date', value: toDateInput(existing?.publishAt, 0) });
   const due = field({ label: 'Срок сдачи', type: 'date', value: toDateInput(existing?.dueAt, 7) });
@@ -56,6 +64,7 @@ export function assignmentFormScreen(app, assignmentId = null) {
           `button.chip${state.map === map.code ? '.chip--active' : ''}`,
           {
             type: 'button',
+            'aria-pressed': state.map === map.code ? 'true' : 'false',
             onclick: () => {
               state.map = map.code;
               renderMaps();
@@ -78,6 +87,7 @@ export function assignmentFormScreen(app, assignmentId = null) {
           `button.chip${state.classes.has(klass.id) ? '.chip--active' : ''}`,
           {
             type: 'button',
+            'aria-pressed': state.classes.has(klass.id) ? 'true' : 'false',
             onclick: () => {
               if (state.classes.has(klass.id)) state.classes.delete(klass.id);
               else state.classes.add(klass.id);
@@ -124,29 +134,36 @@ export function assignmentFormScreen(app, assignmentId = null) {
     }
   });
 
-  return h('div', { style: { display: 'flex', flexDirection: 'column', flex: '1' } },
+  return h('div.screen',
+    {},
     header({
       title: existing ? 'Правка задания' : 'Новое задание',
       subtitle: 'Ученик видит карту и пояснение, знаки выбирает сам',
       onBack: () => app.go({ name: 'teacher', tab: 'assignments' }),
     }),
-    h('main.main', {},
-      h('div.card.stack', {}, topic, instruction,
-        h('p.small.muted', { text: 'Напишите словами, что отметить: горы, реки, руды, границы областей. Список объектов выбирать не нужно — ученик подберёт знаки сам.' }),
+    h('main.main.form',
+      {},
+      h('section.form-section', {},
+        h('h2.section-title', { text: 'Задание' }),
+        topic,
+        instruction,
       ),
-      h('div.card.stack', {},
-        h('span.field__label', { text: 'Контурная карта' }),
+      h('section.form-section', {},
+        h('h2.section-title', { text: 'Контурная карта' }),
         mapChips,
         h('p.small.muted', { text: 'На карте уже есть контуры стран и областей, крупные реки, озёра и подписи — ученику остаётся расставить знаки.' }),
       ),
-      h('div.card.stack', {},
-        h('span.field__label', { text: 'Классы' }),
+      h('section.form-section', {},
+        h('h2.section-title', { text: 'Классы' }),
         classChips,
       ),
-      h('div.card.stack', {}, publish, due),
-      h('p.small.muted', { text: 'Ученик сам выберет знаки и подпишет объекты — легенда карты соберётся из его меток. Вы увидите её при проверке.' }),
-      save,
+      h('section.form-section', {},
+        h('h2.section-title', { text: 'Сроки' }),
+        h('div.form-grid', {}, publish, due),
+      ),
+      h('p.small.muted.form-note', { text: 'Легенда карты соберётся из меток ученика — вы увидите её при проверке.' }),
     ),
+    h('div.form-footer', {}, save),
   );
 }
 

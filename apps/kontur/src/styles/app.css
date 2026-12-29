@@ -67,23 +67,44 @@ body {
   z-index: 5;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 12px var(--pad) 8px;
-  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  gap: 10px;
+  padding: 12px var(--pad) 10px;
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
   backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--line);
+}
+
+.header__text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.header__line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
 .header__title {
   margin: 0;
-  font-size: 20px;
+  font-size: 19px;
   font-weight: 650;
   letter-spacing: -0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .header__sub {
-  margin: 2px 0 0;
-  font-size: 13px;
+  margin: 0;
+  font-size: 12.5px;
   color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .header__spacer {
@@ -179,12 +200,42 @@ body {
 }
 
 .empty {
-  padding: 28px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 26px 18px;
   text-align: center;
   color: var(--muted);
   border: 1px dashed var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-sm);
   background: transparent;
+}
+
+.empty__mark {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.empty__text {
+  font-size: 13.5px;
+  line-height: 1.45;
+  max-width: 34ch;
+}
+
+.empty--compact {
+  padding: 14px;
+  border-style: solid;
+}
+
+.empty__action {
+  margin-top: 2px;
 }
 
 /* --- кнопки --- */
@@ -272,12 +323,57 @@ body {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 
 .field__label {
-  font-size: 13px;
+  font-size: 11.5px;
   color: var(--muted);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.field__label--required::after {
+  content: " *";
+  color: var(--danger);
+}
+
+.field__hint {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.field__error {
+  font-size: 12px;
+  color: var(--danger);
   font-weight: 600;
+}
+
+.field--error .input,
+.field--error .textarea,
+.field--error .select {
+  border-color: var(--danger);
+}
+
+.select-wrap {
+  position: relative;
+  display: flex;
+}
+
+.select-wrap__mark {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.select {
+  appearance: none;
+  padding-right: 34px;
 }
 
 .input,
@@ -365,10 +461,12 @@ body {
 
 .tabs {
   display: flex;
-  gap: 6px;
-  padding: 0 var(--pad) 6px;
+  gap: 18px;
+  padding: 0 var(--pad);
+  border-bottom: 1px solid var(--line);
   overflow-x: auto;
   scrollbar-width: none;
+  background: var(--surface);
 }
 
 .tabs::-webkit-scrollbar {
@@ -376,21 +474,37 @@ body {
 }
 
 .tab {
-  border: 1px solid transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--muted);
   font: inherit;
+  font-size: 14px;
   font-weight: 600;
-  border-radius: var(--radius-sm);
-  padding: 8px 12px;
+  border-radius: 0;
+  padding: 10px 0 9px;
+  margin-bottom: -1px;
   white-space: nowrap;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .tab--active {
-  background: var(--surface);
-  border-color: var(--line);
   color: var(--ink);
+  border-bottom-color: var(--accent);
+}
+
+.tab__count {
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 3px;
+  padding: 1px 5px;
+  line-height: 1.5;
 }
 
 /* --- вьюер и редактор карты --- */
@@ -857,6 +971,345 @@ body {
 }
 
 
+/* --- Кабинеты учителя и администратора ------------------------------------ */
+
+.screen {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+/* Сводка: три числа в ряд, тонкие линии вместо карточек. */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.stat {
+  padding: 11px var(--pad) 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.stat + .stat {
+  border-left: 1px solid var(--line);
+}
+
+.stat__value {
+  font-size: 21px;
+  font-weight: 650;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.stat--warn .stat__value {
+  color: var(--warn);
+}
+
+.stat__label {
+  font-size: 11.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Панель действий над списком. */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
+.toolbar--wrap {
+  flex-wrap: wrap;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.section-head .section-title {
+  margin: 0;
+}
+
+.section-head__count {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Карточка задания. */
+.card__text-block {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.card__row--tight {
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.card__chevron {
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  padding-left: 2px;
+}
+
+.card--tap[role="button"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.card--sheet {
+  gap: 6px;
+}
+
+/* Полоска выполнения: тонкая линия, без «таблетки». */
+.progress {
+  height: 4px;
+  background: var(--surface-2);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.progress__bar {
+  height: 100%;
+  background: var(--accent);
+}
+
+/* Поиск и фильтры. */
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  padding: 0 8px 0 10px;
+}
+
+.search__mark {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.search__input {
+  border: none;
+  background: transparent;
+  padding: 10px 0;
+  min-height: 42px;
+  flex: 1;
+  min-width: 0;
+}
+
+.search__input:focus {
+  outline: none;
+}
+
+.search:focus-within {
+  border-color: var(--accent);
+}
+
+.search__clear {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  flex: none;
+}
+
+.chips--filters {
+  gap: 6px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.chips--filters::-webkit-scrollbar {
+  display: none;
+}
+
+.chip__count {
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: var(--surface-2);
+  color: var(--muted);
+  border-radius: 3px;
+  padding: 1px 5px;
+}
+
+.chip--active .chip__count {
+  background: var(--surface);
+  color: var(--accent);
+}
+
+/* Детали в листе задания. */
+.detail-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.detail-list__row {
+  display: flex;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13.5px;
+}
+
+.detail-list__row:last-child {
+  border-bottom: none;
+}
+
+.detail-list dt {
+  color: var(--muted);
+  min-width: 82px;
+  flex: none;
+}
+
+.detail-list dd {
+  margin: 0;
+  min-width: 0;
+}
+
+/* Значок роли и метка класса. */
+.badge--role {
+  background: var(--ink);
+  color: var(--surface);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 10.5px;
+}
+
+.avatar--lg {
+  width: 42px;
+  height: 42px;
+  font-size: 14px;
+}
+
+.class-mark {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface-2);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.icon-btn--danger {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 25%, var(--line));
+  font-size: 13px;
+}
+
+.btn--danger-solid {
+  background: var(--danger);
+  color: #fff;
+  border-color: var(--danger);
+}
+
+.stack--tight {
+  gap: 8px;
+}
+
+/* Живой отклик на касание для строк и кнопок. */
+.list__item--tap:active,
+.btn:active,
+.icon-btn:active {
+  transform: translateY(1px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .list__item--tap:active,
+  .btn:active,
+  .icon-btn:active {
+    transform: none;
+  }
+}
+
+/* --- Форма задания -------------------------------------------------------- */
+
+.form {
+  gap: 14px;
+}
+
+.form-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.form-section .section-title {
+  margin: 0;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.form-note {
+  padding: 0 2px;
+}
+
+.form-footer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: 8px;
+  padding: 10px var(--pad) calc(10px + env(safe-area-inset-bottom));
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  backdrop-filter: blur(8px);
+  border-top: 1px solid var(--line);
+}
+
+.form-footer .btn {
+  flex: 1;
+}
+
+@media (max-width: 380px) {
+  .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* --- Знаки ----------------------------------------------------------------- */
 
 .sign {
@@ -1068,7 +1521,7 @@ body {
   width: 100%;
   max-width: 620px;
   max-height: 88vh;
-  overflow-y: auto;
+  overflow: hidden;
   background: var(--surface);
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   padding: 18px var(--pad) calc(20px + env(safe-area-inset-bottom));
@@ -1077,10 +1530,74 @@ body {
   gap: 12px;
 }
 
+.sheet__panel {
+  position: relative;
+  box-shadow: 0 -8px 24px rgba(22, 32, 42, 0.12);
+}
+
+.sheet__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.sheet__head-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+}
+
 .sheet__title {
   margin: 0;
   font-size: 17px;
   font-weight: 650;
+  line-height: 1.3;
+}
+
+.sheet__hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.sheet__close {
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  font-size: 14px;
+  flex: none;
+}
+
+.sheet__body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.sheet__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  flex: none;
+}
+
+@media (hover: hover) {
+  .list__item--tap:hover,
+  .card--tap:hover {
+    border-color: var(--accent);
+  }
+
+  .tab:hover {
+    color: var(--ink);
+  }
 }
 
 .swatches {
@@ -1141,7 +1658,7 @@ body {
 .list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1151,10 +1668,74 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
+  width: 100%;
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface);
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  min-width: 0;
+}
+
+.list__item--tap {
+  cursor: pointer;
+}
+
+.list__item--tap:active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.list__text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+}
+
+.list__title {
+  font-size: 14.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list__meta {
+  font-size: 12.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list__tail {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.list__tail-inner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.list--inside {
+  gap: 2px;
+  margin-top: 2px;
+}
+
+.list--inside .list__item {
+  border: none;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  padding: 8px 2px;
+  background: transparent;
 }
 
 .avatar {

@@ -12,7 +12,7 @@ const STATUS = {
 
 export function studentScreen(app) {
   const overview = app.kontur.call('student_overview');
-  const screen = h('div', { style: { display: 'flex', flexDirection: 'column', flex: '1' } });
+  const screen = h('div.screen');
 
   screen.append(
     header({

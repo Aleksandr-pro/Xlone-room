@@ -4,7 +4,7 @@ import { h, field, header } from '../components.js';
 
 export function authScreen(app, mode = 'welcome') {
   const kontur = app.kontur;
-  const screen = h('div', { style: { display: 'flex', flexDirection: 'column', flex: '1' } });
+  const screen = h('div.screen');
 
   if (!kontur.hasUsers() && mode === 'welcome') {
     screen.append(

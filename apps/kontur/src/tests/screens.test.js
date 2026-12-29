@@ -167,3 +167,99 @@ test('ученик видит подсказку и не может войти �
   assert.match(document.getElementById('toast').textContent, /пароль|Логин|неверн/i);
   assert.equal(app.kontur.role, null);
 });
+
+test('администратор ищет учеников и видит сводку по школе', async () => {
+  await setupDom();
+  const app = await createSchool(new MemoryStorage());
+
+  // Данные готовим через ядро: интерфейс проверяем на списках ниже.
+  const teacher = app.kontur.call('admin_add_teacher', { name: 'Серик Жумабаевич', login: 'serik', password: 'teacher12' });
+  const a = app.kontur.call('admin_add_class', { name: '7А', grade: 7, teacherId: teacher.userId });
+  const b = app.kontur.call('admin_add_class', { name: '8Б', grade: 8, teacherId: teacher.userId });
+  app.kontur.call('admin_add_student', { name: 'Дана Кенжебай', login: 'dana', password: 'dana1234', classId: a.classId });
+  app.kontur.call('admin_add_student', { name: 'Алишер Тулеу', login: 'alisher', password: 'ali12345', classId: b.classId });
+  app.refresh();
+
+  // Сводка: учителя, классы, ученики.
+  const stats = [...document.querySelectorAll('.stat')].map((node) => text(node));
+  assert.equal(stats.length, 3, 'три плитки сводки');
+  assert.match(stats[0], /1\s*учитель/);
+  assert.match(stats[1], /2\s*класса/);
+  assert.match(stats[2], /2\s*ученика/);
+
+  // Все списки кабинета: учитель, классы, ученики.
+  const all = [...document.querySelectorAll('.list__item')].filter((row) => !row.hidden);
+  assert.equal(all.length, 5, 'строка учителя, два класса и два ученика');
+
+  const search = document.querySelector('.section--students .search__input');
+  assert.ok(search, 'поле поиска на месте');
+
+  const studentRows = () =>
+    [...document.querySelectorAll('.section--students .list__item')].filter((row) => !row.hidden);
+  assert.equal(studentRows().length, 2, 'в списке учеников двое');
+
+  fill(search, 'дана');
+  assert.equal(studentRows().length, 1, 'поиск оставил одного ученика');
+  assert.match(text(studentRows()[0]), /Дана Кенжебай/);
+  assert.match(text(document.querySelector('.section--students .section-head')), /1 из 2/);
+
+  fill(search, '8Б');
+  assert.equal(studentRows().length, 1, 'поиск по классу');
+  assert.match(text(studentRows()[0]), /Алишер Тулеу/);
+
+  fill(search, 'Иван');
+  assert.equal(studentRows().length, 0, 'ничего не найдено');
+  assert.equal(document.querySelector('.section--students .empty--compact').hidden, false, 'подсказка «никого не нашли»');
+
+  const clear = document.querySelector('.section--students .search__clear');
+  click(clear);
+  assert.equal(studentRows().length, 2, 'очистка вернула всех');
+});
+
+test('учитель фильтрует работы и видит счётчики на вкладках', async () => {
+  await setupDom();
+  const school = await createSchool(new MemoryStorage());
+  const teacher = school.kontur.call('admin_add_teacher', { name: 'Серик Жумабаевич', login: 'serik', password: 'teacher12' });
+  const klass = school.kontur.call('admin_add_class', { name: '7А', grade: 7, teacherId: teacher.userId });
+
+  // Дальше школа работает как учитель — задание создаёт уже он.
+  school.kontur.call('logout');
+  school.kontur.call('login', { login: 'serik', password: 'teacher12' });
+  const assignment = school.kontur.call('assignment_create', {
+    topic: 'Рельеф',
+    map: 'kz',
+    classIds: [klass.classId],
+    instruction: 'Покажите горы.',
+  });
+  const code = school.kontur.call('assignment_export', { assignmentId: assignment.assignmentId }).code;
+
+  // Ученик на своём устройстве сдаёт пустую работу — она нужна для проверки.
+  const student = await newApp(new MemoryStorage());
+  student.kontur.call('student_join', { name: 'Дана Кенжебай', password: 'dana1234', className: '7А' });
+  const imported = student.kontur.call('assignment_import', { code });
+  student.kontur.call('submission_submit', {
+    assignmentId: imported.assignmentId,
+    marks: [{ id: 'm1', kind: 'point', symbol: 'city', points: [[0.5, 0.5]], label: 'Астана' }],
+  });
+  const work = student.kontur.call('submission_export', { assignmentId: imported.assignmentId }).code;
+
+  school.kontur.call('submission_import', { code: work });
+  school.go({ name: 'teacher', tab: 'reviews' });
+
+  const tabText = text(document.querySelector('.tab--active'));
+  assert.match(tabText, /Работы/);
+  assert.match(tabText, /1/, 'на вкладке счётчик работ на проверку');
+
+  const rows = () => [...document.querySelectorAll('.list__item')].filter((row) => !row.hidden);
+  assert.equal(rows().length, 1);
+
+  clickText('Оценено', document.getElementById('app'));
+  assert.equal(rows().length, 0, 'в «Оценено» пока пусто');
+  assert.equal(document.querySelector('.empty--compact').hidden, false, 'подсказка о пустой группе');
+
+  clickText('На проверку', document.getElementById('app'));
+  assert.equal(rows().length, 1, 'в «На проверку» одна работа');
+
+  clickText('Все', document.getElementById('app'));
+  assert.equal(rows().length, 1);
+});
