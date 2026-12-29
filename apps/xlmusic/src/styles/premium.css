@@ -356,11 +356,12 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 5px;
   color: var(--text); background: #202530; border: 1px solid var(--hair-soft);
 }
-.share-option--week { --story-accent: #b4a4ff; }
-.share-option--month { --story-accent: #79e2cd; }
-.share-option--year { --story-accent: #ff9674; }
-.share-option--artists { --story-accent: #c6adff; }
-.share-option--totals { --story-accent: #ffd66d; }
+.share-option--day { --story-accent: #e9b778; }
+.share-option--week { --story-accent: #b7a9d7; }
+.share-option--month { --story-accent: #94c8bd; }
+.share-option--year { --story-accent: #e5ad83; }
+.share-option--artists { --story-accent: #c5adde; }
+.share-option--totals { --story-accent: #e6be84; }
 .share-option--on { border-color: var(--story-accent); background: linear-gradient(145deg, #32323a, #1d222b); box-shadow: inset 0 0 0 1px #ffffff0c; }
 .share-option__dot { width: 8px; height: 8px; background: var(--story-accent); box-shadow: none; }
 .share-option--on .share-option__dot { background: var(--story-accent); box-shadow: 0 0 0 3px #ffffff12; }

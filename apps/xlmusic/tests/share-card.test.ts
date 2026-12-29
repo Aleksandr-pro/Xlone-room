@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Blob as NodeBlob } from 'node:buffer';
-import { humanSeconds, storyTheme, wrapStoryText } from '../src/lib/share-card';
+import { humanSeconds, storyDuration, storyTheme, wrapStoryText } from '../src/lib/share-card';
 import { shareStoryPng, type ShareCardData } from '../src/lib/platform';
 
 const card: ShareCardData = { kind: 'track', period: 'week', label: 'Song of the week', locale: 'en', title: 'Demo' };
@@ -16,6 +16,13 @@ describe('Listening Editions', () => {
     expect(humanSeconds(62, 'en')).toBe('1 min 2 s');
     expect(humanSeconds(-1)).toBe('0 с');
     expect(humanSeconds(Infinity, 'en')).toBe('0 s');
+  });
+  it('only labels actual track duration when it is known', () => {
+    expect(storyDuration(181000)).toBe('3:01');
+    expect(storyDuration(3699999)).toBe('61:39');
+    expect(storyDuration(undefined)).toBe('');
+    expect(storyDuration(-5)).toBe('');
+    expect(storyDuration(Infinity)).toBe('');
   });
   it('chooses a distinct theme even for legacy period labels', () => {
     expect(storyTheme(card)).toBe('week');

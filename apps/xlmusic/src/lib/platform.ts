@@ -1129,6 +1129,8 @@ export interface ShareCardData {
   title?: string;
   artist?: string;
   art?: string;
+  /** Source track duration, not cumulative time listened. */
+  durationMs?: number;
   seconds?: number;
   plays?: number;
   caption?: string;

@@ -158,6 +158,7 @@ export function StatsScreen({ onBack }: { onBack: () => void }) {
         title: entry?.title ?? label,
         artist: entry?.artist ?? '',
         art: entry?.art ?? '',
+        durationMs: entry?.durationMs,
         seconds: entry?.seconds ?? 0,
         plays: entry?.plays ?? 0,
         caption: entry ? `«${entry.title}» — ${entry.artist}. ${t('Слушаю в XLMusic','Listening on XLMusic')}` : t('Слушаю в XLMusic','Listening on XLMusic'),
