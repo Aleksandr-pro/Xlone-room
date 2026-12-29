@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useT } from '../lib/i18n';
-import { core, exportFile, isNative, onNativeEvent, openUrl, pickFile, platformInfo, storageWrite, toast } from '../lib/platform';
+import { exportFile, isNative, onNativeEvent, openUrl, pickFile, platformInfo, storageWrite, toast } from '../lib/platform';
 import { allTracks, updateSettings, useApp, restoreLibrary } from '../lib/store';
 import { formatLongDuration, trackCountLabel } from '../lib/format';
-import { Icon, Sheet, Toggle, gradientFor } from '../ui/kit';
+import { Icon, Toggle, gradientFor } from '../ui/kit';
 import { CatalogPanel } from '../ui/CatalogPanel';
 
 export function SettingsScreen() {
@@ -11,8 +11,6 @@ export function SettingsScreen() {
   const app = useApp();
   const settings = app.library.settings;
   const tracks = allTracks(app);
-  const [about, setAbout] = useState(false);
-  const [coreInfo, setCoreInfo] = useState<string>('');
   const shell = platformInfo();
   // «Восстановить»: файл выбирается системным диалогом, содержимое приходит событием.
   const restorePending = useRef(false);
@@ -105,8 +103,8 @@ export function SettingsScreen() {
         </div>
         <div className="muted small" style={{ lineHeight: 1.6 }}>
           {t(
-            '1. Долгое нажатие на свободном месте рабочего стола.\n2. «Виджеты» → найдите XLMusic.\n3. Перетащите нужный виджет на экран. Кнопки ⏮ ⏯ ⏭ работают прямо с домашнего экрана.',
-            '1. Long-press an empty spot on the home screen.\n2. "Widgets" → find XLMusic.\n3. Drag the widget you want. ⏮ ⏯ ⏭ buttons work right from the home screen.',
+            '1. Долгое нажатие на свободном месте рабочего стола.\n2. «Виджеты» → найдите XLMusic.\n3. Перетащите нужный виджет на экран. Кнопки «предыдущий», «плей/пауза» и «следующий» работают прямо с домашнего экрана.',
+            '1. Long-press an empty spot on the home screen.\n2. "Widgets" → find XLMusic.\n3. Drag the widget you want. Previous, play/pause and next buttons work right from the home screen.',
           )
             .split('\n')
             .map((line) => (
@@ -168,32 +166,12 @@ export function SettingsScreen() {
         <h2 className="h2">{t('О приложении', 'About')}</h2>
       </div>
       <div className="card">
-        <div className="row row--between">
-          <div>
-            <div className="switch__label">XLMusic</div>
-            <div className="switch__hint">
-              {t('версия', 'version')} 1.0.0 · {isNative ? t('нативное ядро Rust', 'native Rust core') : t('веб-превью', 'web preview')}
-            </div>
-          </div>
-          <button
-            className="chip"
-            onClick={() => {
-              const info = core('core.version', {});
-              setCoreInfo(JSON.stringify(info));
-              setAbout(true);
-            }}
-          >
-            {t('Проверить ядро', 'Test core')}
-          </button>
-        </div>
-        <div className="divider" />
         <div className="switch">
           <div>
-            <div className="switch__label">XLMusic {shell.version ? `v${shell.version}` : ''}</div>
+            <div className="switch__label">XLMusic{shell.version ? ` ${shell.version}` : ''}</div>
             <div className="switch__hint">
-              {shell.coreVersion ? `${t('ядро', 'core')} ${shell.coreVersion}` : t('ядро на Rust', 'Rust core')}
+              {isNative ? t('полные треки · без подписок', 'full tracks · no subscriptions') : t('веб-превью', 'web preview')}
               {shell.versionCode ? ` · build ${shell.versionCode}` : ''}
-              {shell.device ? ` · ${shell.device}` : ''}
             </div>
           </div>
         </div>
@@ -213,16 +191,11 @@ export function SettingsScreen() {
 
       <div className="muted small" style={{ marginTop: 18, lineHeight: 1.6 }}>
         {t(
-          'Аудио воспроизводится из открытых каталогов (Audius, Internet Archive) и превью iTunes. Приложение не хранит музыку на серверах — только вашу библиотеку на устройстве.',
-          'Audio streams from open catalogues (Audius, Internet Archive) and iTunes previews. The app keeps no music on servers — only your library on the device.',
+          'Музыку играет SeFon — полные треки, без превью. Библиотека, плейлисты и итоги хранятся только на этом телефоне.',
+          'Playback comes from SeFon — full tracks, no previews. Library, playlists and recap stay on this phone.',
         )}
       </div>
 
-      <Sheet open={about} title={t('Ядро XLMusic', 'XLMusic core')} onClose={() => setAbout(false)}>
-        <div className="muted small" style={{ wordBreak: 'break-all', lineHeight: 1.6 }}>
-          {coreInfo || '—'}
-        </div>
-      </Sheet>
     </div>
   );
 }

@@ -29,6 +29,7 @@ export function HomeScreen({
   onGoSettings,
   onGoStats,
   onGoSearch,
+  onGoLibrary,
 }: {
   onOpenPlaylist: (id: string) => void;
   onGoImport: () => void;
@@ -36,6 +37,7 @@ export function HomeScreen({
   onGoSettings: () => void;
   onGoStats: () => void;
   onGoSearch: (query?: string) => void;
+  onGoLibrary: () => void;
 }) {
   const t = useT();
   const app = useApp();
@@ -68,7 +70,7 @@ export function HomeScreen({
           </div>
           <div>
             <div className="brand-title">XLMusic</div>
-            <div className="brand-sub">{t('Rust-ядро · нативное приложение', 'Rust core · native app')}</div>
+            <div className="brand-sub">{t('Твоя музыка', 'Your music')}</div>
           </div>
         </div>
         <div className="row" style={{ gap: 8 }}>
@@ -89,6 +91,55 @@ export function HomeScreen({
         {tracks.length
           ? `${trackCountLabel(tracks.length)} · ${formatLongDuration(totalMs)} ${t('в библиотеке', 'in library')}`
           : t('Библиотека пока пустая — начните с поиска или импорта', 'Library is empty — start with search or import')}
+      </div>
+
+      <div className="quick">
+        <button
+          className="quick__item"
+          onClick={() => {
+            if (mixTracks.length) playMix(mixTracks.map((track) => track.id));
+            else onGoMix();
+          }}
+        >
+          <span className="quick__art">
+            <Icon name="sparkles" size={20} />
+          </span>
+          <span className="quick__text">
+            <span className="quick__label">{t('Микс дня', 'Mix of the day')}</span>
+            <span className="quick__meta">
+              {mixTracks.length ? `${mixTracks.length} ${t('треков', 'tracks')}` : t('по настроению', 'by mood')}
+            </span>
+          </span>
+        </button>
+        <button className="quick__item" onClick={onGoStats}>
+          <span className="quick__art quick__art--stats">
+            <Icon name="chart" size={20} />
+          </span>
+          <span className="quick__text">
+            <span className="quick__label">{t('Итоги', 'Recap')}</span>
+            <span className="quick__meta">
+              {recap ? formatListened(recap.week.seconds) : t('секунды и топы', 'seconds and charts')}
+            </span>
+          </span>
+        </button>
+        <button className="quick__item" onClick={onGoLibrary}>
+          <span className="quick__art quick__art--library">
+            <Icon name="library" size={20} />
+          </span>
+          <span className="quick__text">
+            <span className="quick__label">{t('Библиотека', 'Library')}</span>
+            <span className="quick__meta">{trackCountLabel(tracks.length)}</span>
+          </span>
+        </button>
+        <button className="quick__item" onClick={onGoImport}>
+          <span className="quick__art quick__art--import">
+            <Icon name="import" size={20} />
+          </span>
+          <span className="quick__text">
+            <span className="quick__label">{t('Перенос музыки', 'Move music')}</span>
+            <span className="quick__meta">{t('плейлист или файл', 'playlist or file')}</span>
+          </span>
+        </button>
       </div>
 
       {recap && (recap.today > 0 || recap.week.seconds > 0) ? (
@@ -116,7 +167,7 @@ export function HomeScreen({
         </button>
       ) : null}
 
-      <div className="hero">
+      <div className={mixTracks.length >= 2 ? 'hero hero--art' : 'hero'}>
         <div className="hero__title">{t('Быстрый микс', 'Quick mix')}</div>
         <div className="hero__sub">
           {mixTracks.length
@@ -126,6 +177,13 @@ export function HomeScreen({
               )
             : t('Соберите библиотеку: поиск, импорт или лайки — и микс появится', 'Build your library: search, import or like tracks to unlock mixes')}
         </div>
+        {mixTracks.length >= 2 ? (
+          <div className="hero__stack" aria-hidden>
+            {mixTracks.slice(0, 2).map((track) => (
+              <Cover key={track.id} url={track.artworkUrl} label={track.artist || track.title} />
+            ))}
+          </div>
+        ) : null}
         <div className="hero__actions">
           <button
             className="chip chip--solid"
@@ -208,7 +266,7 @@ export function HomeScreen({
                 <Icon name="import" size={18} />
               </span>
               <div className="card__title">{t('Перенести музыку', 'Move your music')}</div>
-              <div className="card__hint">{t('Spotify · Apple · Яндекс · VK', 'Spotify · Apple · Yandex · VK')}</div>
+              <div className="card__hint">{t('плейлист, файл или текст', 'playlist, file or text')}</div>
             </button>
             <button className="card card--action" onClick={onGoMix}>
               <span className="card__glyph">

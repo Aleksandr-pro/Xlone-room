@@ -140,18 +140,18 @@ export function SearchScreen({ initialQuery = '', onOpenSettings }: { initialQue
             setError(
               dead
                 ? t(
-                    'Каталоги не ответили — похоже, сеть недоступна. Попробуйте ещё раз через минуту.',
+                    'Сеть не ответила. Попробуйте ещё раз через минуту.',
                     'Catalogues did not respond — the network looks down. Try again in a minute.',
                   )
                 : t(
-                    'Ни один каталог не дал совпадений. Попробуйте латиницу, часть названия или имя исполнителя.',
+                    'Ничего не нашлось. Попробуйте латиницу, часть названия или имя исполнителя.',
                     'No catalogue returned a match. Try Latin spelling, part of the title, or the artist name.',
                   ),
             );
           }
         })
         .catch(() =>
-          setError(t('Каталоги не отвечают — проверьте подключение', 'Catalogues are not responding — check your connection')),
+          setError(t('Сеть не отвечает — проверьте подключение', 'Network is not responding — check your connection')),
         )
         .finally(() => {
           if (requestId.current === id) setLoading(false);
@@ -197,8 +197,8 @@ export function SearchScreen({ initialQuery = '', onOpenSettings }: { initialQue
       <h1 className="h1">{t('Поиск', 'Search')}</h1>
       <div className="muted small" style={{ marginBottom: 14 }}>
         {t(
-          'Поиск идёт по SeFon — полные треки без ключей и подписок. Ядро пробует латиницу, склеивает дубликаты и объясняет выдачу.',
-          'Searching SeFon — full tracks, no keys, no subscriptions. The core tries Latin spelling, merges duplicates and explains results.',
+          'Полные треки, без превью и подписок. Поиск понимает транслит и находит даже с опечаткой.',
+          'Full tracks, no previews, no subscriptions. Search understands transliteration and typos.',
         )}
       </div>
 
@@ -270,7 +270,7 @@ export function SearchScreen({ initialQuery = '', onOpenSettings }: { initialQue
         <div className="search-meta">
           <div className="small muted">
             {loading && !items.length
-              ? t('Слушаем каталоги…', 'Listening to catalogues…')
+              ? t('Ищем…', 'Searching…')
               : items.length
                 ? `${t('Найдено', 'Found')} ${items.length}`
                 : t('Пока пусто', 'Nothing yet')}
@@ -372,7 +372,7 @@ export function SearchScreen({ initialQuery = '', onOpenSettings }: { initialQue
           icon="search"
           title={error || t('Ничего не найдено', 'Nothing found')}
           text={t(
-            'Попробуйте другое написание, транслит (Kino вместо Кино) или перенесите плейлист целиком — ядро сопоставит треки по похожести и длительности.',
+            'Попробуйте другое написание, транслит (Kino вместо Кино) или перенесите плейлист целиком — XLMusic сопоставит треки по похожести и длительности.',
             'Try another spelling, transliteration (Kino instead of Кино), or import a whole playlist — the core matches tracks by similarity and duration.',
           )}
           action={
@@ -460,8 +460,8 @@ export function SearchScreen({ initialQuery = '', onOpenSettings }: { initialQue
                 <Icon name="globe" size={15} style={{ color: 'var(--gold)', marginTop: 2 }} />
                 <div className="small muted">
                   {t(
-                    'Один открытый каталог — SeFon: полные треки, без ключей, подписок и 30-секундных превью.',
-                    'One open catalogue — SeFon: full tracks, no keys, no subscriptions, no 30-second previews.',
+                    'SeFon отдаёт целые треки — без 30-секундных обрезков. Всё, что видно в выдаче, играет.',
+                    'One catalogue — SeFon. Full tracks, no 30-second cuts: everything you see plays.',
                   )}
                 </div>
               </div>
@@ -478,7 +478,7 @@ export function SearchScreen({ initialQuery = '', onOpenSettings }: { initialQue
                 <Icon name="layers" size={15} style={{ color: 'var(--gold)', marginTop: 2 }} />
                 <div className="small muted">
                   {t(
-                    'Дубликаты из разных каталогов склеиваются в один трек, а плашки объясняют, почему он в выдаче.',
+                    'Дубликаты склеиваются в один трек, а плашки объясняют, почему он в выдаче.',
                     'Duplicates across catalogues merge into one track, and tags explain why it is in the results.',
                   )}
                 </div>

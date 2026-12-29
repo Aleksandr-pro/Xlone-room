@@ -148,6 +148,10 @@ export function App() {
               setTab('search');
               scrollToTop();
             }}
+            onGoLibrary={() => {
+              setTab('library');
+              scrollToTop();
+            }}
           />
         ) : tab === 'search' ? (
           <SearchScreen initialQuery={searchSeed} onOpenSettings={() => setSettingsOpen(true)} />

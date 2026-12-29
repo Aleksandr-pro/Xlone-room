@@ -1,15 +1,10 @@
 import { useMemo, useState } from 'react';
-import { Button } from '@openuidev/react-ui/Button';
-import { Card } from '@openuidev/react-ui/Card';
-import { Chips } from '@openuidev/react-ui/Chips';
-import { Separator } from '@openuidev/react-ui/Separator';
-import { Tag } from '@openuidev/react-ui/Tag';
 import { useT } from '../lib/i18n';
 import { toast } from '../lib/platform';
 import { allTracks, createPlaylist, playTracks, smartMixIds, useApp } from '../lib/store';
 import { formatLongDuration, trackCountLabel } from '../lib/format';
 import type { Track } from '../lib/types';
-import { Cover, Empty, Icon, TrackRow, type IconName } from '../ui/kit';
+import { Cover, Empty, Icon, Section, TrackRow, type IconName } from '../ui/kit';
 
 const MOODS = [
   { id: 'energy', ru: 'Энергия', en: 'Energy', icon: 'bolt' as IconName },
@@ -43,8 +38,7 @@ export function MixScreen({ onOpenPlaylist }: { onOpenPlaylist: (id: string) => 
       toast(t('Сначала добавьте треки в библиотеку', 'Add tracks to your library first'));
       return;
     }
-    const generated = smartMixIds({ count: Math.min(40, moodTracks.length) });
-    setIds(generated);
+    setIds(smartMixIds({ count: Math.min(40, moodTracks.length) }));
   };
 
   const mixTracks = ids.map((id) => app.library.tracks[id]).filter(Boolean) as Track[];
@@ -52,144 +46,157 @@ export function MixScreen({ onOpenPlaylist }: { onOpenPlaylist: (id: string) => 
   const topArtist = useMemo(() => {
     const counts = new Map<string, number>();
     mixTracks.forEach((track) => counts.set(track.artist, (counts.get(track.artist) ?? 0) + 1));
-    return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '—';
+    return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
   }, [mixTracks]);
 
   const moodMeta = MOODS.find((item) => item.id === mood)!;
+  const moodLabel = t(moodMeta.ru, moodMeta.en);
+
+  const saveMix = () => {
+    const playlist = createPlaylist(`${t('Микс', 'Mix')} · ${moodLabel}`, {
+      trackIds: mixTracks.map((track) => track.id),
+      kind: 'smart',
+      description: t('Собрано XLMusic под настроение', 'Built by XLMusic for the mood'),
+    });
+    toast(t('Микс сохранён в плейлисты', 'Mix saved to playlists'));
+    onOpenPlaylist(playlist.id);
+  };
 
   return (
     <div>
-      <h1 className="h1">{t('Генеративный микс', 'Generative mix')}</h1>
-      <div className="muted small" style={{ marginBottom: 16 }}>
+      <h1 className="h1">{t('Микс', 'Mix')}</h1>
+      <div className="muted small" style={{ marginBottom: 14 }}>
         {t(
-          'OpenUI собирает экран микса из компонентов, а Rust-ядро решает, какие треки попадут внутрь: без повторов, без недавнего, с балансом исполнителей.',
-          'OpenUI assembles the mix screen from components, while the Rust core decides which tracks get in: no repeats, nothing recent, balanced artists.',
+          'Треки под настроение: без повторов и недавнего, с балансом исполнителей.',
+          'Tracks for the mood: no repeats, nothing recent, balanced artists.',
         )}
       </div>
 
-      <div style={{ marginBottom: 14 }}>
-        <Chips
-          items={MOODS.map((item) => ({ value: item.id, label: `${t(item.ru, item.en)}` }))}
-          selected={[mood]}
-          type="single"
-          onToggle={(value) => {
-            if (!value) return;
-            setMood(value);
-            setIds([]);
-            setSeed(Math.floor(Math.random() * 100000));
-          }}
-        />
+      <div className="chip-row" style={{ marginBottom: 16 }}>
+        {MOODS.map((item) => (
+          <button
+            key={item.id}
+            className={`chip ${mood === item.id ? 'chip--active' : ''}`}
+            onClick={() => {
+              setMood(item.id);
+              setIds([]);
+              setSeed(Math.floor(Math.random() * 100000));
+            }}
+          >
+            <Icon name={item.icon} size={14} />
+            {t(item.ru, item.en)}
+          </button>
+        ))}
       </div>
-
-      <Card variant="card" width="full">
-        <div className="row row--between" style={{ alignItems: 'flex-start' }}>
-          <div>
-            <div className="genui-title">
-              <Icon name={moodMeta.icon} size={14} /> {t('Микс', 'Mix')} · {t(moodMeta.ru, moodMeta.en)}
-            </div>
-            <div className="small" style={{ opacity: 0.65, marginTop: 4 }}>
-              {trackCountLabel(mixTracks.length)} · {formatLongDuration(totalMs)}
-            </div>
-          </div>
-          <Tag variant="info" size="sm" text={t('Rust + OpenUI', 'Rust + OpenUI')} />
-        </div>
-
-        <Separator />
-
-        {mixTracks.length ? (
-          <>
-            <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-              <Tag variant="neutral" size="sm" text={`${t('Топ-артист', 'Top artist')}: ${topArtist}`} />
-              <Tag variant="neutral" size="sm" text={`${t('Источников', 'Sources')}: ${new Set(mixTracks.map((track) => track.source)).size}`} />
-              <Tag variant="neutral" size="sm" text={`${t('Сид', 'Seed')}: ${seed}`} />
-            </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <Button variant="primary" size="small" onClick={() => playTracks(mixTracks, 0)}>
-                {t('Слушать', 'Play')}
-              </Button>
-              <Button
-                variant="secondary"
-                size="small"
-                onClick={() => {
-                  const playlist = createPlaylist(`${t('Микс', 'Mix')} · ${t(moodMeta.ru, moodMeta.en)}`, {
-                    trackIds: mixTracks.map((track) => track.id),
-                    kind: 'smart',
-                    description: t('Сгенерировано ядром XLMusic', 'Generated by the XLMusic core'),
-                  });
-                  toast(t('Микс сохранён в плейлисты', 'Mix saved to playlists'));
-                  onOpenPlaylist(playlist.id);
-                }}
-              >
-                {t('Сохранить', 'Save')}
-              </Button>
-              <Button
-                variant="tertiary"
-                size="small"
-                onClick={() => {
-                  setSeed(Math.floor(Math.random() * 100000));
-                  setIds([]);
-                  generate();
-                }}
-              >
-                {t('Обновить', 'Refresh')}
-              </Button>
-            </div>
-          </>
-        ) : (
-          <div style={{ padding: '6px 0' }}>
-            <div className="small" style={{ opacity: 0.7, marginBottom: 12 }}>
-              {tracks.length
-                ? t('Нажмите «Собрать микс», ядро подберёт треки под настроение.', 'Press "Build mix" and the core will pick tracks for the mood.')
-                : t('Библиотека пуста: добавьте треки из поиска или импортируйте плейлист.', 'Library is empty: add tracks from search or import a playlist.')}
-            </div>
-            <Button variant="primary" size="medium" onClick={() => generate()} disabled={!tracks.length}>
-              {t('Собрать микс', 'Build mix')}
-            </Button>
-          </div>
-        )}
-      </Card>
 
       {mixTracks.length ? (
-        <div style={{ marginTop: 18 }}>
-          <div className="section__head">
-            <h2 className="h2">{t('Трек-лист микса', 'Mix tracklist')}</h2>
-            <span className="muted small">{t('порядок задаёт ядро', 'order set by the core')}</span>
+        <div className="mix-hero card">
+          <div className="mix-hero__stack" aria-hidden>
+            {mixTracks.slice(0, 3).map((track) => (
+              <Cover key={track.id} url={track.artworkUrl} label={track.artist || track.title} />
+            ))}
           </div>
-          {mixTracks.map((track, index) => (
-            <TrackRow
-              key={track.id}
-              track={track}
-              index={index}
-              active={app.player.track?.id === track.id}
-              playing={app.player.playing && app.player.track?.id === track.id}
-              onPlay={() => playTracks(mixTracks, index)}
-              liked={app.library.liked.includes(track.id)}
-            />
-          ))}
+          <div className="mix-hero__body">
+            <div className="mix-hero__kicker">{t('Микс', 'Mix')}</div>
+            <div className="mix-hero__title">{moodLabel}</div>
+            <div className="mix-hero__meta">
+              {trackCountLabel(mixTracks.length)} · {formatLongDuration(totalMs)}
+            </div>
+            {topArtist ? (
+              <div className="mix-hero__tags">
+                <span className="badge">{t('чаще всех', 'most of all')}: {topArtist}</span>
+              </div>
+            ) : null}
+          </div>
+          <div className="mix-hero__actions">
+            <button className="chip chip--solid" onClick={() => playTracks(mixTracks, 0)}>
+              <Icon name="play" filled size={14} />
+              {t('Слушать', 'Play')}
+            </button>
+            <button className="chip" onClick={saveMix}>
+              <Icon name="plus" size={14} />
+              {t('Сохранить', 'Save')}
+            </button>
+            <button
+              className="chip"
+              onClick={() => {
+                setSeed(Math.floor(Math.random() * 100000));
+                setIds([]);
+                generate();
+              }}
+            >
+              <Icon name="refresh" size={14} />
+              {t('Обновить', 'Refresh')}
+            </button>
+          </div>
         </div>
+      ) : (
+        <div className="mix-hero card">
+          <div className="mix-hero__stack mix-hero__stack--empty" aria-hidden>
+            <span className="mix-hero__glyph">
+              <Icon name={moodMeta.icon} size={26} />
+            </span>
+          </div>
+          <div className="mix-hero__body">
+            <div className="mix-hero__kicker">{t('Микс', 'Mix')}</div>
+            <div className="mix-hero__title">{moodLabel}</div>
+            <div className="mix-hero__meta">
+              {tracks.length
+                ? t('Готов собрать подборку', 'Ready to build a selection')
+                : t('Библиотека пуста', 'Library is empty')}
+            </div>
+          </div>
+          <div className="mix-hero__actions">
+            <button className="chip chip--solid" onClick={() => generate()} disabled={!tracks.length}>
+              <Icon name="wand" size={14} />
+              {t('Собрать микс', 'Build mix')}
+            </button>
+            {!tracks.length ? (
+              <span className="mix-hero__hint">
+                {t('Добавьте треки из поиска или импортируйте плейлист', 'Add tracks from search or import a playlist')}
+              </span>
+            ) : null}
+          </div>
+        </div>
+      )}
+
+      {mixTracks.length ? (
+        <Section title={t('Трек-лист', 'Tracklist')} action={<span className="section__link">{formatLongDuration(totalMs)}</span>}>
+          <div className="card" style={{ padding: 6 }}>
+            {mixTracks.map((track, index) => (
+              <TrackRow
+                key={track.id}
+                track={track}
+                index={index}
+                active={app.player.track?.id === track.id}
+                playing={app.player.playing && app.player.track?.id === track.id}
+                onPlay={() => playTracks(mixTracks, index)}
+                liked={app.library.liked.includes(track.id)}
+              />
+            ))}
+          </div>
+        </Section>
       ) : (
         <div style={{ marginTop: 18 }}>
           <Empty
             icon="wand"
             title={t('Микс появится здесь', 'Your mix will appear here')}
             text={t(
-              'Ядро учитывает лайки, историю прослушиваний и разнообразие исполнителей — каждый микс уникален.',
-              'The core considers likes, listening history and artist diversity — every mix is unique.',
+              'Учитываются лайки, история прослушиваний и разнообразие исполнителей — каждый микс получается свой.',
+              'Likes, listening history and artist diversity are taken into account — every mix turns out different.',
             )}
           />
         </div>
       )}
 
-      <div className="grid grid--2" style={{ marginTop: 18 }}>
-        <div className="card">
-          <Icon name="heart" size={18} />
-          <div style={{ fontWeight: 750, marginTop: 8 }}>{app.library.liked.length}</div>
-          <div className="muted small">{t('лайков в основе', 'likes behind it')}</div>
+      <div className="grid grid--2" style={{ marginTop: 16 }}>
+        <div className="stat">
+          <div className="stat__value">{app.library.liked.length}</div>
+          <div className="stat__label">{t('лайков в основе', 'likes behind it')}</div>
         </div>
-        <div className="card">
-          <Icon name="clock" size={18} />
-          <div style={{ fontWeight: 750, marginTop: 8 }}>{app.library.history.length}</div>
-          <div className="muted small">{t('прослушиваний', 'plays recorded')}</div>
+        <div className="stat">
+          <div className="stat__value">{app.library.history.length}</div>
+          <div className="stat__label">{t('прослушиваний', 'plays recorded')}</div>
         </div>
       </div>
     </div>

@@ -49,7 +49,7 @@ export function CatalogPanel() {
       const results = await probeCatalogues(availableSources());
       setProbe(results);
       const live = results.filter((result) => result.ok && result.count > 0).length;
-      toast(live ? `${t('Ответили каталогов', 'Catalogues responding')}: ${live}/${results.length}` : t('Ни один каталог не ответил', 'No catalogue responded'));
+      toast(live ? `${t('Источников ответило', 'Sources responding')}: ${live}/${results.length}` : t('Ни один источник не ответил', 'No source responded'));
     } finally {
       setProbing(false);
     }
@@ -79,11 +79,11 @@ export function CatalogPanel() {
   return (
     <>
       <div className="section__head" style={{ marginTop: 22 }}>
-        <h2 className="h2">{t('Каталоги поиска', 'Search catalogues')}</h2>
+        <h2 className="h2">{t('Источник музыки', 'Music source')}</h2>
       </div>
       <div className="muted small" style={{ marginBottom: 10 }}>
         {t(
-          'Каталог один — SeFon: полные mp3 до 320, без ключей и подписок. Превью не играют никогда: только целые треки.',
+          'SeFon — полные треки без подписок. Превью не играют никогда: только целые записи.',
           'One catalogue — SeFon: full mp3 up to 320, no keys, no subscriptions. Previews never play: complete tracks only.',
         )}
       </div>
@@ -112,7 +112,7 @@ export function CatalogPanel() {
       <div className="row" style={{ gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
         <button className="btn btn--ghost" onClick={runProbe} disabled={probing}>
           <Icon name={probing ? 'refresh' : 'signal'} size={15} />
-          {probing ? t('Проверяю…', 'Checking…') : t('Проверить каталоги', 'Test catalogues')}
+          {probing ? t('Проверяю…', 'Checking…') : t('Проверить источник', 'Test source')}
         </button>
         {network ? <span className="muted small">{network}</span> : null}
       </div>

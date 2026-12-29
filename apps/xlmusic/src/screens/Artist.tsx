@@ -108,7 +108,7 @@ export function ArtistScreen({ artist, onBack, onSearch }: { artist: string; onB
             {artist}
           </h1>
           <div className="muted small">
-            {t('в библиотеке', 'in library')}: {libraryTracks.length} · {t('в каталогах', 'in catalogues')}: {open.length}
+            {t('в библиотеке', 'in library')}: {libraryTracks.length} · {t('в сети', 'online')}: {open.length}
             {previews ? ` (${previews} · 30 c)` : ''}
           </div>
           {aliasExtra.length ? (
@@ -173,7 +173,7 @@ export function ArtistScreen({ artist, onBack, onSearch }: { artist: string; onB
       ) : null}
 
       <Section
-        title={t('Открытые каталоги', 'Open catalogues')}
+        title={t('Ещё треки', 'More tracks')}
         action={
           open.length ? (
             <button className="section__link" onClick={() => addTracks(open)}>
@@ -213,12 +213,12 @@ export function ArtistScreen({ artist, onBack, onSearch }: { artist: string; onB
         ) : (
           <Empty
             icon={failed ? 'globe' : 'disc'}
-            title={failed ? t('Каталоги не ответили', 'Catalogues did not respond') : t('В каталогах пока пусто', 'Nothing in catalogues yet')}
+            title={failed ? t('Сеть не отвечает', 'Network is not responding') : t('Больше ничего нет', 'Nothing else yet')}
             text={
               failed
                 ? t('Проверьте сеть и повторите — имя исполнителя останется тем же.', 'Check the network and retry — the artist stays the same.')
                 : t(
-                    'Открытые каталоги знают не всех. Сохранённые треки и импорт работают и без сети.',
+                    'В сети есть не всё. Сохранённые треки и импорт работают и без сети.',
                     'Open catalogues do not know everyone. Saved tracks and import work offline.',
                   )
             }

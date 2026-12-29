@@ -177,8 +177,8 @@ export function ImportScreen({
       <h1 className="h1">{t('Перенос музыки', 'Move your music')}</h1>
       <div className="muted small" style={{ marginBottom: 16 }}>
         {t(
-          'Rust-ядро сопоставит треки из Spotify, Apple Music, Яндекс Музыки, VK и Deezer с открытыми каталогами — с учётом транслитерации, ремастеров и длительности.',
-          'The Rust core matches tracks from Spotify, Apple Music, Yandex Music, VK and Deezer against open catalogues — accounting for transliteration, remasters and duration.',
+          'Вставьте треклист или CSV — XLMusic найдёт эти треки и сохранит порядок. Транслит, ремастеры и длительность учитываются.',
+          'Paste a tracklist or CSV — XLMusic finds those tracks and keeps the order. Transliteration, remasters and duration are accounted for.',
         )}
       </div>
 
@@ -287,7 +287,7 @@ export function ImportScreen({
       {stage === 'loading' ? (
         <div className="card" style={{ textAlign: 'center', padding: 26 }}>
           <div className="spinner" style={{ margin: '0 auto 14px' }} />
-          <div style={{ fontWeight: 700 }}>{t('Подбираем треки в открытых каталогах', 'Matching tracks in open catalogues')}</div>
+          <div style={{ fontWeight: 700 }}>{t('Подбираем треки', 'Matching tracks')}</div>
           <div className="muted small" style={{ marginTop: 6 }}>
             {progress.done} / {progress.total}
           </div>
@@ -453,7 +453,7 @@ export function ImportScreen({
               <Empty
                 icon="layers"
                 title={t('Кандидатов нет', 'No candidates')}
-                text={t('Этот трек отсутствует в открытых каталогах. Можно пропустить его и сохранить остальные.', 'This track is not in open catalogues. Skip it and keep the rest.')}
+                text={t('Этого трека нет в сети. Можно пропустить его и сохранить остальные.', 'This track is not in open catalogues. Skip it and keep the rest.')}
               />
             )}
           </div>
@@ -463,7 +463,7 @@ export function ImportScreen({
       {!app.library.settings.providers.length ? (
         <div className="hint-box" style={{ marginTop: 14 }}>
           <Icon name="globe" size={18} />
-          <div>{t('Включите хотя бы один каталог в настройках.', 'Enable at least one catalogue in settings.')}</div>
+          <div>{t('Включите источник музыки в настройках.', 'Enable a music source in settings.')}</div>
         </div>
       ) : null}
     </div>
