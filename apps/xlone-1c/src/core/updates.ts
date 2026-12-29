@@ -11,7 +11,7 @@ export interface UpdateInfo {
   pageUrl: string;
 }
 
-export const CURRENT_TAG = 'xlone1c-v1.0.23';
+export const CURRENT_TAG = 'xlone1c-v1.0.25';
 export const RELEASES_API = 'https://api.github.com/repos/Aleksandr-pro/Xlone-room/releases?per_page=30';
 export const RELEASES_PAGE = 'https://github.com/Aleksandr-pro/Xlone-room/releases';
 
