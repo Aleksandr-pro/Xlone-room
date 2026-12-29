@@ -260,7 +260,7 @@ impl Inventory {
     }
 
     /// Валидация перед сохранением: возвращает человеческие ошибки.
-    pub fn validate_item(&self, draft: &Item, self_id: Option<&str>) -> Vec<String> {
+    pub fn validate_item(&self, draft: &Item, _self_id: Option<&str>) -> Vec<String> {
         let mut errors = Vec::new();
         if draft.name.trim().is_empty() {
             errors.push("Укажите название товара".to_string());
