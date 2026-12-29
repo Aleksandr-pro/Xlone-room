@@ -386,9 +386,11 @@ export function Sheet({
   title,
   onClose,
   children,
+  className = '',
 }: {
   open: boolean;
   title?: string;
+  className?: string;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -397,7 +399,7 @@ export function Sheet({
   return (
     <>
       <div className="sheet-backdrop" onClick={onClose} />
-      <div className="sheet" role="dialog" aria-modal="true" aria-label={title || t('Действия', 'Actions')}>
+      <div className={`sheet ${className}`} role="dialog" aria-modal="true" aria-label={title || t('Действия', 'Actions')}>
         <div className="sheet__handle" />
         <div className="sheet__heading">
           {title ? <h3 className="sheet__title">{title}</h3> : <span />}

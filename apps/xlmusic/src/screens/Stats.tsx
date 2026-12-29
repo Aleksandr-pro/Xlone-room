@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useT } from '../lib/i18n';
+import { useLocale, useT } from '../lib/i18n';
 import { formatListened, dayLabel } from '../lib/format';
 import {
   listeningStats,
@@ -10,7 +10,7 @@ import {
   type StatsEntry,
   type StatsPeriod,
 } from '../lib/platform';
-import { humanSeconds, shareCard, type ShareCardData } from '../lib/share-card';
+import { shareCard, shareCardBlob, storyTheme, type ShareCardData } from '../lib/share-card';
 import { playTracks } from '../lib/store';
 import type { Track } from '../lib/types';
 import { Cover, Empty, Icon, Segmented, Sheet } from '../ui/kit';
@@ -91,60 +91,25 @@ function RecapCard({
   );
 }
 
-/** Мини-превью карточки 9:16 — как она будет выглядеть в сторис. */
-function SharePreview({ card }: { card: ShareCardData }) {
+/** Exact preview: the very same Blob is handed to the platform share sheet. */
+function SharePreview({ card, url, error, onRetry }: { card: ShareCardData; url?: string; error?: boolean; onRetry: () => void }) {
+  const t = useT();
   return (
-    <div className="share-preview">
-      <div className="share-preview__card">
-        <div className="share-preview__head">
-          <span className="share-preview__brand">XLMusic</span>
-          <span className="share-preview__tag">{card.label}</span>
-        </div>
-        {card.kind === 'track' ? (
-          <>
-            <div className="share-preview__cover">
-              <Cover url={card.art} label={card.artist || card.title || 'XL'} radius={16} />
-            </div>
-            <div className="share-preview__title">{card.title}</div>
-            <div className="share-preview__artist">{card.artist}</div>
-            <div className="share-preview__time">{humanSeconds(card.seconds ?? 0)}</div>
-          </>
-        ) : card.kind === 'artists' ? (
-          <>
-            <div className="share-preview__h2">Топ артистов</div>
-            <div className="share-preview__rows">
-              {(card.artists ?? []).slice(0, 3).map((artist, index) => (
-                <div className="share-preview__row" key={artist.name}>
-                  <Cover url={artist.art} label={artist.name} size={26} radius={9} />
-                  <span className="share-preview__row-name">
-                    {index + 1}. {artist.name}
-                  </span>
-                  <span className="share-preview__row-time">{humanSeconds(artist.seconds)}</span>
-                </div>
-              ))}
-            </div>
-          </>
+    <div className="share-preview share-preview--poster" aria-busy={!url && !error}>
+      <div className="share-preview__frame">
+        {url ? (
+          <img className="share-preview__image" src={url} alt={`${card.label} — XLMusic`} />
         ) : (
-          <>
-            <div className="share-preview__eyebrow">прослушано всего</div>
-            <div className="share-preview__huge">{humanSeconds(card.seconds ?? 0)}</div>
-            <div className="share-preview__rows">
-              <div className="share-preview__row">
-                <span className="share-preview__row-name">сегодня</span>
-                <span className="share-preview__row-time">{humanSeconds(card.today ?? 0)}</span>
-              </div>
-              <div className="share-preview__row">
-                <span className="share-preview__row-name">за неделю</span>
-                <span className="share-preview__row-time">{humanSeconds(card.week ?? 0)}</span>
-              </div>
-              <div className="share-preview__row">
-                <span className="share-preview__row-name">за месяц</span>
-                <span className="share-preview__row-time">{humanSeconds(card.month ?? 0)}</span>
-              </div>
-            </div>
-          </>
+          <div className="share-preview__placeholder">
+            {error ? <Icon name="alert" size={30} /> : <span className="spinner" />}
+            <span>{error ? t('Не удалось создать постер', 'Could not create poster') : t('Создаём твой постер…', 'Creating your poster…')}</span>
+            {error ? <button className="chip" onClick={onRetry}>{t('Повторить', 'Retry')}</button> : null}
+          </div>
         )}
-        <div className="share-preview__foot">Слушаю в XLMusic</div>
+      </div>
+      <div className="share-preview__meta">
+        <span><Icon name="checkCircle" size={14} />{url ? t('Точный предпросмотр', 'Exact preview') : t('Постер для сторис','Story poster')}</span>
+        <span>1080 × 1920 · PNG</span>
       </div>
     </div>
   );
@@ -152,6 +117,7 @@ function SharePreview({ card }: { card: ShareCardData }) {
 
 export function StatsScreen({ onBack }: { onBack: () => void }) {
   const t = useT();
+  const locale = useLocale();
   const [data, setData] = useState<ListeningStats | null>(null);
   const [period, setPeriod] = useState<PeriodKey>('week');
   const [loading, setLoading] = useState(true);
@@ -177,7 +143,7 @@ export function StatsScreen({ onBack }: { onBack: () => void }) {
   const shareTargets = useMemo<Array<{ key: string; hint: string; card: ShareCardData }>>(() => {
     if (!data) return [];
     const target = (
-      key: string,
+      key: 'day' | 'week' | 'month' | 'year',
       label: string,
       hint: string,
       entry: StatsEntry | undefined,
@@ -186,34 +152,38 @@ export function StatsScreen({ onBack }: { onBack: () => void }) {
       hint,
       card: {
         kind: 'track',
+        period: key,
+        locale,
         label,
         title: entry?.title ?? label,
         artist: entry?.artist ?? '',
         art: entry?.art ?? '',
         seconds: entry?.seconds ?? 0,
         plays: entry?.plays ?? 0,
-        caption: entry ? `«${entry.title}» — ${entry.artist}. Слушаю в XLMusic` : 'Слушаю в XLMusic',
+        caption: entry ? `«${entry.title}» — ${entry.artist}. ${t('Слушаю в XLMusic','Listening on XLMusic')}` : t('Слушаю в XLMusic','Listening on XLMusic'),
       },
     });
     const list: Array<{ key: string; hint: string; card: ShareCardData }> = [];
-    if (data.day.tracks[0]) list.push(target('day', 'Песня дня', t('сторис · 1080×1920', 'story · 1080×1920'), data.day.tracks[0]));
-    if (data.week.tracks[0]) list.push(target('week', 'Песня недели', t('сторис · 1080×1920', 'story · 1080×1920'), data.week.tracks[0]));
-    if (data.month.tracks[0]) list.push(target('month', 'Песня месяца', t('сторис · 1080×1920', 'story · 1080×1920'), data.month.tracks[0]));
-    if (data.year.tracks[0]) list.push(target('year', 'Песня года', t('сторис · 1080×1920', 'story · 1080×1920'), data.year.tracks[0]));
+    if (data.day.tracks[0]) list.push(target('day', t('Песня дня', 'Song of the day'), t('сторис · 1080×1920', 'story · 1080×1920'), data.day.tracks[0]));
+    if (data.week.tracks[0]) list.push(target('week', t('Песня недели', 'Song of the week'), t('сторис · 1080×1920', 'story · 1080×1920'), data.week.tracks[0]));
+    if (data.month.tracks[0]) list.push(target('month', t('Песня месяца', 'Song of the month'), t('сторис · 1080×1920', 'story · 1080×1920'), data.month.tracks[0]));
+    if (data.year.tracks[0]) list.push(target('year', t('Песня года', 'Song of the year'), t('сторис · 1080×1920', 'story · 1080×1920'), data.year.tracks[0]));
     if (data.month.artists.length) {
       list.push({
         key: 'artists',
         hint: t('топ-3 артиста месяца', 'top 3 artists of the month'),
         card: {
           kind: 'artists',
-          label: 'Топ артистов',
+          period: 'artists',
+          locale,
+          label: t('Топ артистов', 'Top artists'),
           seconds: data.month.seconds,
           artists: data.month.artists.slice(0, 3).map((artist) => ({
             name: artist.name,
             seconds: artist.seconds,
             art: artist.art,
           })),
-          caption: 'Мои топ-артисты в XLMusic',
+          caption: t('Мои топ-артисты в XLMusic', 'My top artists on XLMusic'),
         },
       });
     }
@@ -222,19 +192,40 @@ export function StatsScreen({ onBack }: { onBack: () => void }) {
       hint: t('всего прослушано', 'all listening'),
       card: {
         kind: 'totals',
-        label: 'Мои итоги',
+        period: 'totals',
+        locale,
+        label: t('Мои итоги','My recap'),
         seconds: data.totalSeconds,
         today: data.today,
         week: data.week.seconds,
         month: data.month.seconds,
         tracks: data.trackCount,
-        caption: 'Мои итоги в XLMusic',
+        caption: t('Мои итоги в XLMusic','My recap on XLMusic'),
       },
     });
     return list;
-  }, [data, t]);
+  }, [data, t, locale]);
 
   const shareSelected = shareTargets.find((item) => item.key === shareKey) ?? shareTargets[0];
+
+  const [prepared, setPrepared] = useState<{ card: ShareCardData; blob: Blob; url: string } | null>(null);
+  const [previewError, setPreviewError] = useState(false);
+  const [previewRetry, setPreviewRetry] = useState(0);
+  const activeCard = shareSelected?.card;
+  useEffect(() => {
+    setPrepared(null);
+    setPreviewError(false);
+    if (!shareOpen || !activeCard) return;
+    let alive = true;
+    let url = '';
+    void shareCardBlob(activeCard).then((blob) => {
+      if (!alive) return;
+      url = URL.createObjectURL(blob);
+      setPrepared({ card: activeCard, blob, url });
+    }).catch(() => { if (alive) setPreviewError(true); });
+    return () => { alive = false; if (url) URL.revokeObjectURL(url); };
+  }, [shareOpen, activeCard, previewRetry]);
+  const readyPoster = prepared && prepared.card === activeCard ? prepared : null;
 
   const openShare = (key: string) => {
     setShareKey(key);
@@ -242,9 +233,9 @@ export function StatsScreen({ onBack }: { onBack: () => void }) {
   };
 
   const runShare = async () => {
-    if (!shareSelected || shareBusy) return;
+    if (!shareSelected || !readyPoster || shareBusy) return;
     setShareBusy(true);
-    const result = await shareCard(shareSelected.card);
+    const result = await shareCard(shareSelected.card, readyPoster.blob);
     setShareBusy(false);
     if (!result.ok) return;
     setShareOpen(false);
@@ -468,38 +459,43 @@ export function StatsScreen({ onBack }: { onBack: () => void }) {
           <Sheet
             open={shareOpen}
             title={t('Карточка для соцсетей', 'Social card')}
+            className="share-story-sheet"
             onClose={() => setShareOpen(false)}
           >
             {shareSelected ? (
               <div className="share-sheet">
-                <SharePreview card={shareSelected.card} />
-                <div className="share-sheet__options">
+                <div className="share-sheet__options" aria-label={t('Выбор постера','Choose poster')}>
                   {shareTargets.map((item) => (
                     <button
                       key={item.key}
-                      className={`share-option ${item.key === shareSelected.key ? 'share-option--on' : ''}`}
+                      className={`share-option share-option--${storyTheme(item.card)} ${item.key === shareSelected.key ? 'share-option--on' : ''}`}
                       onClick={() => setShareKey(item.key)}
+                      aria-pressed={item.key === shareSelected.key}
+                      disabled={shareBusy}
                     >
                       <span className="share-option__dot" />
                       <span className="share-option__text">
                         <span className="share-option__title">{item.card.label}</span>
-                        <span className="share-option__hint">{item.hint}</span>
+                        <span className="share-option__hint">{item.key === 'artists' || item.key === 'totals' ? item.hint : t('Постер', 'Poster')}</span>
                       </span>
                       {item.key === shareSelected.key ? <Icon name="check" size={15} /> : null}
                     </button>
                   ))}
                 </div>
+                <SharePreview card={shareSelected.card} url={readyPoster?.url} error={previewError} onRetry={() => setPreviewRetry((n) => n + 1)} />
+                <div className="share-sheet__footer">
                 <div className="share-sheet__note">
                   <Icon name="info" size={13} />
                   {t(
-                    'PNG 1080×1920 без сжатия: Telegram, Instagram, VK, TikTok. В приложении откроется «Поделиться», копия останется в Галерее.',
-                    'Uncompressed 1080×1920 PNG: Telegram, Instagram, VK, TikTok. The app opens Share, a copy stays in Gallery.',
+                    'Готовый PNG откроется в меню «Поделиться»; на Android 10+ копия сохраняется в Галерее.',
+                    'The PNG opens in Share; Android 10+ also saves a Gallery copy.',
                   )}
                 </div>
-                <button className="btn btn--primary share-sheet__go" onClick={() => void runShare()} disabled={shareBusy}>
+                <button className="btn btn--primary share-sheet__go" onClick={() => void runShare()} disabled={shareBusy || !readyPoster}>
                   <Icon name="share" size={16} />
-                  {shareBusy ? t('Собираю карточку…', 'Building card…') : t('Поделиться', 'Share')}
+                  {shareBusy ? t('Сохраняю постер…', 'Saving poster…') : t('Поделиться постером', 'Share poster')}
                 </button>
+                </div>
               </div>
             ) : null}
           </Sheet>

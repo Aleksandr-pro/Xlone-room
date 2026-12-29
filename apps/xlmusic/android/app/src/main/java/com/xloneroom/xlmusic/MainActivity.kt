@@ -397,6 +397,11 @@ class MainActivity : Activity() {
                             )
                         }
                         "shareStory" -> ShareCard.share(this@MainActivity, payload)
+                        "storyArtwork" -> ShareCard.posterArtwork(payload)
+                        "storyPngStart" -> ShareCard.startPrepared(this@MainActivity, payload)
+                        "storyPngChunk" -> ShareCard.appendPrepared(payload)
+                        "storyPngFinish" -> ShareCard.finishPrepared(this@MainActivity, payload)
+                        "storyPngCancel" -> ShareCard.cancelPrepared(payload)
                         "stats" -> {
                             Stats.attach(this@MainActivity)
                             Stats.snapshot()

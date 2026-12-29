@@ -1124,6 +1124,8 @@ export interface ShareArtist {
 export interface ShareCardData {
   kind: 'track' | 'artists' | 'totals';
   label: string;
+  period?: 'day' | 'week' | 'month' | 'year' | 'artists' | 'totals';
+  locale?: 'ru' | 'en';
   title?: string;
   artist?: string;
   art?: string;
@@ -1146,6 +1148,62 @@ export async function shareStory(card: ShareCardData): Promise<{ ok: boolean; er
     return { ok: Boolean(payload?.ok), error: payload?.error, path: payload?.path };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : 'share failed' };
+  }
+}
+
+/** Обложка для canvas без CORS. Native возвращает ограниченный JPEG, не музыкальный поток. */
+export async function storyArtwork(url: string): Promise<string | null> {
+  if (!url || !hasAsyncBridge()) return null;
+  try {
+    const raw = await nativeAsync('storyArtwork', JSON.stringify({ url }), 15_000);
+    const result = JSON.parse(raw) as { ok?: boolean; data?: string };
+    return result.ok && typeof result.data === 'string' && result.data.startsWith('data:image/jpeg;base64,') ? result.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export interface StoryShareResult { ok: boolean; error?: string; path?: string }
+
+/** Отправляет именно PNG, который пользователь видел в предпросмотре.
+ * Небольшие блоки избегают больших строк в Android JS-мосте; нативный слой
+ * проверяет размер и формат файла перед открытием системной шторки.
+ */
+export async function shareStoryPng(blob: Blob, card: ShareCardData): Promise<StoryShareResult> {
+  if (!hasAsyncBridge()) return { ok: false, error: 'native-only' };
+  let token = '';
+  const call = async (method: string, body: object): Promise<any> =>
+    JSON.parse(await nativeAsync(method, JSON.stringify(body), 20_000));
+  try {
+    if (blob.type !== 'image/png' || blob.size < 100 || blob.size > 12_000_000) {
+      return { ok: false, error: 'invalid PNG size' };
+    }
+    const start = await call('storyPngStart', { kind: card.kind, caption: card.caption || 'XLMusic', size: blob.size });
+    if (!start.ok || typeof start.token !== 'string') throw new Error(start.error || 'share start failed');
+    token = start.token;
+    const chunkSize = 96 * 1024;
+    for (let offset = 0, index = 0; offset < blob.size; offset += chunkSize, index += 1) {
+      const part = blob.slice(offset, offset + chunkSize);
+      const buffer = typeof part.arrayBuffer === 'function' ? await part.arrayBuffer() : await new Promise<ArrayBuffer>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as ArrayBuffer);
+        reader.onerror = () => reject(reader.error || new Error('PNG read failed'));
+        reader.readAsArrayBuffer(part);
+      });
+      const bytes = new Uint8Array(buffer);
+      let binary = '';
+      for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+      const ack = await call('storyPngChunk', { token, index, data: btoa(binary) });
+      if (!ack.ok) throw new Error(ack.error || 'share upload failed');
+    }
+    const result = await call('storyPngFinish', { token });
+    if (!result.ok) throw new Error(result.error || 'share failed');
+    token = '';
+    return { ok: true, path: result.path };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'share failed' };
+  } finally {
+    if (token) void call('storyPngCancel', { token }).catch(() => undefined);
   }
 }
 

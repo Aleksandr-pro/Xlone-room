@@ -19,10 +19,12 @@ import android.graphics.Typeface
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.util.Base64
 import androidx.core.content.FileProvider
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.ByteArrayOutputStream
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -30,6 +32,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.Random
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Карточки для соцсетей: 1080×1920 рисуются нативно, поэтому обложка не
@@ -49,6 +53,138 @@ object ShareCard {
     private val GOLD = Color.parseColor("#FFD968")
     private val INK = Color.parseColor("#FFF8E8")
     private val MUTED = Color.parseColor("#B9AE95")
+
+    // The new editorial renderer is shared by the WebView preview and PNG.
+    // These methods only transfer that prepared image, never render a different
+    // design behind the user's back. Bounded chunks keep the JS bridge small.
+    private const val MAX_PNG = 12_000_000L
+    private const val MAX_CHUNK_BASE64 = 140_000
+    private const val UPLOAD_TTL = 10 * 60 * 1000L
+
+    private data class PreparedUpload(
+        val file: File,
+        val expected: Long,
+        val kind: String,
+        val caption: String,
+        val created: Long,
+        var written: Long = 0,
+        var next: Int = 0,
+    )
+    private val prepared = ConcurrentHashMap<String, PreparedUpload>()
+
+    fun posterArtwork(payloadJson: String): String {
+        val url = JSONObject(payloadJson).optString("url", "")
+        if (!url.startsWith("https://") && !url.startsWith("http://")) return errorJson("нет обложки")
+        val bitmap = download(url) ?: return errorJson("обложка недоступна")
+        return try {
+            val out = ByteArrayOutputStream()
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+            if (out.size() > 300_000) {
+                out.reset()
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 74, out)
+            }
+            if (out.size() > 350_000) {
+                out.reset()
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 60, out)
+            }
+            if (out.size() > 400_000) return errorJson("обложка слишком большая")
+            val encoded = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+            JSONObject().put("ok", true).put("data", "data:image/jpeg;base64,$encoded").toString()
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    fun startPrepared(context: Context, payloadJson: String): String {
+        val payload = JSONObject(payloadJson)
+        val size = payload.optLong("size", -1L)
+        if (size !in 100L..MAX_PNG) return errorJson("неверный размер PNG")
+        val kind = payload.optString("kind", "")
+        if (kind !in setOf("track", "artists", "totals")) return errorJson("неверная карточка")
+        val now = System.currentTimeMillis()
+        prepared.entries.toList().forEach { (token, upload) ->
+            if (now - upload.created > UPLOAD_TTL && prepared.remove(token, upload)) synchronized(upload) { upload.file.delete() }
+        }
+        if (prepared.size >= 3) return errorJson("слишком много карточек")
+        val dir = File(context.cacheDir, "stories")
+        if (!dir.isDirectory && !dir.mkdirs()) return errorJson("не удалось создать папку")
+        dir.listFiles()?.filter { it.name.startsWith("prepared-") && it.name.endsWith(".part") && now - it.lastModified() > UPLOAD_TTL }
+            ?.forEach { it.delete() }
+        val token = UUID.randomUUID().toString()
+        val file = File(dir, "prepared-$token.part")
+        if (!file.createNewFile()) return errorJson("не удалось создать файл")
+        prepared[token] = PreparedUpload(file, size, kind, payload.optString("caption", "XLMusic").take(2000), now)
+        return JSONObject().put("ok", true).put("token", token).toString()
+    }
+
+    fun appendPrepared(payloadJson: String): String {
+        val payload = JSONObject(payloadJson)
+        val token = payload.optString("token", "")
+        val upload = prepared[token] ?: return errorJson("карточка не начата")
+        val data = payload.optString("data", "")
+        if (data.isEmpty() || data.length > MAX_CHUNK_BASE64) return errorJson("неверный блок")
+        val bytes = try { Base64.decode(data, Base64.NO_WRAP) } catch (_: Throwable) { return errorJson("неверный PNG") }
+        synchronized(upload) {
+            if (prepared[token] !== upload || payload.optInt("index", -1) != upload.next ||
+                upload.written + bytes.size > upload.expected) return errorJson("неверный порядок блоков")
+            FileOutputStream(upload.file, true).use { it.write(bytes) }
+            upload.written += bytes.size
+            upload.next += 1
+        }
+        return JSONObject().put("ok", true).toString()
+    }
+
+    fun finishPrepared(context: Context, payloadJson: String): String {
+        val token = JSONObject(payloadJson).optString("token", "")
+        val upload = prepared.remove(token) ?: return errorJson("карточка не найдена")
+        synchronized(upload) {
+            if (upload.written != upload.expected || upload.file.length() != upload.expected) {
+                upload.file.delete()
+                return errorJson("неполный PNG")
+            }
+            val signature = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+            val actual = ByteArray(8)
+            val count = upload.file.inputStream().use { it.read(actual) }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(upload.file.absolutePath, bounds)
+            if (count != 8 || !actual.contentEquals(signature) || bounds.outWidth != W || bounds.outHeight != H ||
+                bounds.outMimeType != "image/png") {
+                upload.file.delete()
+                return errorJson("ожидался PNG 1080×1920")
+            }
+            val file = File(upload.file.parentFile, "xlmusic-${upload.kind}-${System.currentTimeMillis()}-${token.take(8)}.png")
+            if (!upload.file.renameTo(file)) {
+                upload.file.delete()
+                return errorJson("не удалось сохранить карточку")
+            }
+            return publishPrepared(context, file, upload.caption)
+        }
+    }
+
+    fun cancelPrepared(payloadJson: String): String {
+        val token = JSONObject(payloadJson).optString("token", "")
+        prepared.remove(token)?.let { upload -> synchronized(upload) { upload.file.delete() } }
+        return JSONObject().put("ok", true).toString()
+    }
+
+    private fun publishPrepared(context: Context, file: File, caption: String): String {
+        saveToGallery(context, file)
+        return try {
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_TEXT, caption)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(send, "Поделиться карточкой")
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            android.os.Handler(android.os.Looper.getMainLooper()).post { context.startActivity(chooser) }
+            JSONObject().put("ok", true).put("path", file.absolutePath).toString()
+        } catch (t: Throwable) {
+            errorJson(t.message ?: "нет приложения для отправки")
+        }
+    }
 
     fun share(context: Context, payloadJson: String): String {
         val payload = try {
@@ -70,23 +206,8 @@ object ShareCard {
         } catch (t: Throwable) {
             return errorJson(t.message ?: "не удалось сохранить")
         }
-        saveToGallery(context, file)
-        return try {
-            val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
-            val send = Intent(Intent.ACTION_SEND).apply {
-                type = "image/png"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_TEXT, payload.optString("caption", "XLMusic"))
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            val chooser = Intent.createChooser(send, "Поделиться карточкой")
-            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            // Мост зовёт нас из фонового пула — показываем шторку на главном потоке.
-            android.os.Handler(android.os.Looper.getMainLooper()).post { context.startActivity(chooser) }
-            JSONObject().put("ok", true).put("path", file.absolutePath).toString()
-        } catch (t: Throwable) {
-            errorJson(t.message ?: "нет приложения для отправки")
-        }
+        bitmap.recycle()
+        return publishPrepared(context, file, payload.optString("caption", "XLMusic"))
     }
 
     private fun errorJson(message: String): String =
@@ -605,25 +726,42 @@ object ShareCard {
     }
 
     private fun download(url: String): Bitmap? {
-        if (url.isEmpty()) return null
+        if (!url.startsWith("https://") && !url.startsWith("http://")) return null
+        var connection: HttpURLConnection? = null
         return try {
-            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 8_000
-                readTimeout = 10_000
+            connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 4_000
+                readTimeout = 5_000
+                instanceFollowRedirects = true
                 setRequestProperty("User-Agent", BROWSER_USER_AGENT)
                 setRequestProperty("Accept", "image/*")
                 if (url.contains("sefon.pro")) setRequestProperty("Referer", "https://sefon.pro/")
             }
-            if (connection.responseCode !in 200..299) return null
-            val bytes = connection.inputStream.use { it.readBytes() }
+            if (connection.responseCode !in 200..299 || connection.contentLength > 6_000_000) return null
+            val out = ByteArrayOutputStream()
+            val buffer = ByteArray(16 * 1024)
+            connection.inputStream.use { stream ->
+                var total = 0
+                while (true) {
+                    val read = stream.read(buffer)
+                    if (read <= 0) break
+                    total += read
+                    if (total > 6_000_000) return null
+                    out.write(buffer, 0, read)
+                }
+            }
+            val bytes = out.toByteArray()
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
             var sample = 1
-            while (bounds.outWidth / (sample * 2) >= 900) sample *= 2
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 900) sample *= 2
             val options = BitmapFactory.Options().apply { inSampleSize = sample }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-        } catch (t: Throwable) {
+        } catch (_: Throwable) {
             null
+        } finally {
+            connection?.disconnect()
         }
     }
 
