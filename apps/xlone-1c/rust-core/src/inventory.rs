@@ -233,8 +233,6 @@ impl Inventory {
             item.id = self.fresh_id("itm");
         }
         item.name = item.name.trim().to_string();
-        item.sku = item.sku.trim().to_string();
-        item.barcode = item.barcode.trim().to_string();
         self.items.push(item.clone());
         item
     }
@@ -257,10 +255,6 @@ impl Inventory {
         let mut copy = src;
         copy.id = self.fresh_id("itm");
         copy.name = format!("{} (копия)", copy.name);
-        if !copy.sku.is_empty() {
-            copy.sku = format!("{}-2", copy.sku);
-        }
-        copy.barcode = String::new();
         self.items.push(copy.clone());
         Some(copy)
     }
@@ -276,22 +270,6 @@ impl Inventory {
         }
         if draft.qty < 0.0 {
             errors.push("Остаток не может быть отрицательным".to_string());
-        }
-        let sku = draft.sku.trim().to_lowercase();
-        if !sku.is_empty() {
-            for other in &self.items {
-                if Some(other.id.as_str()) == self_id {
-                    continue;
-                }
-                if other.sku.trim().to_lowercase() == sku {
-                    errors.push(format!(
-                        "Артикул «{}» уже есть у товара «{}»",
-                        draft.sku.trim(),
-                        other.name
-                    ));
-                    break;
-                }
-            }
         }
         for f in self.fields_for(&draft.category_id) {
             if !f.required {
@@ -419,8 +397,6 @@ impl Inventory {
         }
         let mut hay: Vec<String> = vec![
             item.name.clone(),
-            item.sku.clone(),
-            item.barcode.clone(),
             item.brand.clone(),
             item.location.clone(),
             item.supplier.clone(),

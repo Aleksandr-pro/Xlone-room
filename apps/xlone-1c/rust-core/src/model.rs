@@ -173,8 +173,6 @@ pub struct Category {
 pub struct Item {
     pub id: String,
     pub name: String,
-    pub sku: String,
-    pub barcode: String,
     pub brand: String,
     pub category_id: String,
     /// Остаток в основных единицах (шт, м, кг...).
@@ -203,8 +201,6 @@ impl Item {
         Item {
             id: String::new(),
             name: name.to_string(),
-            sku: String::new(),
-            barcode: String::new(),
             brand: String::new(),
             category_id: String::new(),
             qty: 0.0,
@@ -295,12 +291,10 @@ pub struct Settings {
     // Расширенные настройки интерфейса и модулей (зеркало TS Settings)
     pub catalog_view: String,
     pub show_stock: bool,
-    pub barcode_scanner: bool,
     pub packs_enabled: bool,
     pub photos_enabled: bool,
     pub movements_tab: bool,
     pub favorites_enabled: bool,
-    pub auto_barcode: bool,
     pub allow_negative_stock: bool,
     pub auto_check_updates: bool,
     pub discounts_enabled: bool,
@@ -317,12 +311,10 @@ impl Default for Settings {
             show_archived: false,
             catalog_view: "cards".to_string(),
             show_stock: true,
-            barcode_scanner: true,
             packs_enabled: true,
             photos_enabled: true,
             movements_tab: true,
             favorites_enabled: true,
-            auto_barcode: false,
             allow_negative_stock: false,
             auto_check_updates: true,
             discounts_enabled: true,

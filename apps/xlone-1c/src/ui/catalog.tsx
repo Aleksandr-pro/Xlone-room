@@ -36,7 +36,6 @@ import Pencil from 'lucide-react/dist/esm/icons/pencil.mjs';
 import Plus from 'lucide-react/dist/esm/icons/plus.mjs';
 import RotateCcw from 'lucide-react/dist/esm/icons/rotate-ccw.mjs';
 import Ruler from 'lucide-react/dist/esm/icons/ruler.mjs';
-import ScanBarcode from 'lucide-react/dist/esm/icons/scan-barcode.mjs';
 import Search from 'lucide-react/dist/esm/icons/search.mjs';
 import ShowerHead from 'lucide-react/dist/esm/icons/shower-head.mjs';
 import SlidersHorizontal from 'lucide-react/dist/esm/icons/sliders-horizontal.mjs';
@@ -100,14 +99,12 @@ export interface CatalogProps {
   hidePrices: boolean;
   // Модули из настроек: что показывать в каталоге
   showStock: boolean;
-  barcodeScanner: boolean;
   packsEnabled: boolean;
   photosEnabled: boolean;
   favoritesEnabled: boolean;
   onOpenItem: (id: string) => void;
   onToggleFav: (id: string) => void;
   onMovement: (id: string, type: 'in' | 'out') => void;
-  onScanSearch: () => void;
   onOpenFilter: () => void;
   onCategory: (categoryId: string) => void;
   onSort: (sort: ItemFilter['sort']) => void;
@@ -131,7 +128,7 @@ function itemMatchesLocal(item: Item, categories: Category[], q: string): boolea
   const query = q.trim().toLowerCase();
   if (!query) return true;
   const catName = categories.find((c) => c.id === item.categoryId)?.name ?? '';
-  const parts = [item.name, item.sku, item.barcode, item.brand, item.location, item.supplier, item.note, catName];
+  const parts = [item.name, item.brand, item.location, item.supplier, item.note, catName];
   for (const v of Object.values(item.fields)) parts.push(String(v));
   return parts.join(' ').toLowerCase().includes(query);
 }
@@ -207,7 +204,7 @@ function Catalog(props: CatalogProps) {
     const cat = catById(item.categoryId);
     const margin = marginPct(item.priceBuy, item.priceSell);
     const chips = fieldChips(item, props.fields);
-    const sub = [item.sku ? `Арт. ${item.sku}` : '', item.brand, item.barcode].filter(Boolean).join(' · ');
+    const sub = [item.brand].filter(Boolean).join(' · ');
     const pl = props.packsEnabled ? packLabel(item) : '';
     return (
       <Card key={item.id} variant="card" width="full" className={`product-card ${st.level}`}>
@@ -287,7 +284,7 @@ function Catalog(props: CatalogProps) {
   const renderRow = (item: Item) => {
     const st = stockStatus(item);
     const cat = catById(item.categoryId);
-    const sub = [item.sku, item.brand, cat?.name].filter(Boolean).join(' · ');
+    const sub = [item.brand, cat?.name].filter(Boolean).join(' · ');
     return (
       <Card key={item.id} variant="card" width="full" className={`product-row-card ${st.level} ${st.level === 'out' ? 'out' : ''}`}
         onClick={() => props.onOpenItem(item.id)}>
@@ -327,14 +324,9 @@ function Catalog(props: CatalogProps) {
 
         <div className="catalog-search">
           <span className="search-ic"><Search size={20} /></span>
-          <Input size="large" type="search" placeholder="Название, артикул, штрихкод, бренд..."
+          <Input size="large" type="search" placeholder="Название, бренд, категория..."
             value={q} autoComplete="off"
             onChange={(e) => handleQuery(e.target.value)} />
-          {props.barcodeScanner && (
-            <IconButton variant="tertiary" size="medium" className="scan-btn"
-              icon={<ScanBarcode size={21} />} aria-label="Сканировать штрихкод"
-              onClick={props.onScanSearch} />
-          )}
         </div>
 
         <div className="catalog-chips">

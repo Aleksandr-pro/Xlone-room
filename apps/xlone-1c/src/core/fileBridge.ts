@@ -7,7 +7,6 @@ declare global {
       saveBase64File(fileName: string, mimeType: string, base64Data: string): void;
       showToast(message: string): void;
       getAppVersion(): string;
-      requestCamera?(): void;
       downloadUpdate?(url: string): void;
     };
   }

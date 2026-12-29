@@ -47,7 +47,6 @@ import RotateCcw from 'lucide/dist/esm/icons/rotate-ccw.mjs';
 import RefreshCw from 'lucide/dist/esm/icons/refresh-cw.mjs';
 import Ruler from 'lucide/dist/esm/icons/ruler.mjs';
 import Save from 'lucide/dist/esm/icons/save.mjs';
-import ScanBarcode from 'lucide/dist/esm/icons/scan-barcode.mjs';
 import Search from 'lucide/dist/esm/icons/search.mjs';
 import Settings from 'lucide/dist/esm/icons/settings.mjs';
 import Share2 from 'lucide/dist/esm/icons/share-2.mjs';
@@ -111,7 +110,6 @@ const REGISTRY: Record<string, IconNode> = {
   'rotate-ccw': RotateCcw as IconNode,
   ruler: Ruler as IconNode,
   save: Save as IconNode,
-  'scan-barcode': ScanBarcode as IconNode,
   search: Search as IconNode,
   settings: Settings as IconNode,
   'share-2': Share2 as IconNode,

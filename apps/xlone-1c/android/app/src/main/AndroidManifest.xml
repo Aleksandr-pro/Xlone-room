@@ -7,7 +7,7 @@
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
-    <!-- Камера нужна только сканеру штрихкодов; разрешение спрашиваем при открытии сканера -->
+    <!-- Камера — для фотографий товаров -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature
         android:name="android.hardware.camera"

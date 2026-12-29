@@ -111,11 +111,9 @@ pub fn to_json(inv: &Inventory) -> String {
                 ));
             }
             format!(
-                "{{\"id\":{},\"name\":{},\"sku\":{},\"barcode\":{},\"brand\":{},\"categoryId\":{},\"qty\":{},\"unit\":{},\"perPack\":{},\"priceBuy\":{},\"priceSell\":{},\"minQty\":{},\"location\":{},\"supplier\":{},\"note\":{},\"photo\":{},\"photos\":{},\"favorite\":{},\"archived\":{},\"fields\":{{{}}},\"createdAt\":{},\"updatedAt\":{}}}",
+                "{{\"id\":{},\"name\":{},\"brand\":{},\"categoryId\":{},\"qty\":{},\"unit\":{},\"perPack\":{},\"priceBuy\":{},\"priceSell\":{},\"minQty\":{},\"location\":{},\"supplier\":{},\"note\":{},\"photo\":{},\"photos\":{},\"favorite\":{},\"archived\":{},\"fields\":{{{}}},\"createdAt\":{},\"updatedAt\":{}}}",
                 esc_str(&it.id),
                 esc_str(&it.name),
-                esc_str(&it.sku),
-                esc_str(&it.barcode),
                 esc_str(&it.brand),
                 esc_str(&it.category_id),
                 num_str(it.qty),
@@ -182,7 +180,7 @@ pub fn to_json(inv: &Inventory) -> String {
     let clients_joined = clients_json.join(",");
     let st = &inv.settings;
     s.push_str(&format!(
-        "],\"clients\":[{}],\"settings\":{{\"orgName\":{},\"currency\":{},\"defaultMarkupPct\":{},\"hidePrices\":{},\"confirmDelete\":{},\"showArchived\":{},\"catalogView\":{},\"showStock\":{},\"barcodeScanner\":{},\"packsEnabled\":{},\"photosEnabled\":{},\"movementsTab\":{},\"favoritesEnabled\":{},\"autoBarcode\":{},\"allowNegativeStock\":{},\"autoCheckUpdates\":{},\"discountsEnabled\":{},\"defaultSort\":{}}}}}",
+        "],\"clients\":[{}],\"settings\":{{\"orgName\":{},\"currency\":{},\"defaultMarkupPct\":{},\"hidePrices\":{},\"confirmDelete\":{},\"showArchived\":{},\"catalogView\":{},\"showStock\":{},\"packsEnabled\":{},\"photosEnabled\":{},\"movementsTab\":{},\"favoritesEnabled\":{},\"allowNegativeStock\":{},\"autoCheckUpdates\":{},\"discountsEnabled\":{},\"defaultSort\":{}}}}}",
         clients_joined,
         esc_str(&st.org_name),
         esc_str(&st.currency),
@@ -192,12 +190,10 @@ pub fn to_json(inv: &Inventory) -> String {
         st.show_archived,
         esc_str(&st.catalog_view),
         st.show_stock,
-        st.barcode_scanner,
         st.packs_enabled,
         st.photos_enabled,
         st.movements_tab,
         st.favorites_enabled,
-        st.auto_barcode,
         st.allow_negative_stock,
         st.auto_check_updates,
         st.discounts_enabled,
@@ -461,9 +457,6 @@ pub fn from_json(text: &str) -> Result<Inventory, String> {
         if obj_get(st, "showStock").is_some() {
             settings.show_stock = as_bool(obj_get(st, "showStock"));
         }
-        if obj_get(st, "barcodeScanner").is_some() {
-            settings.barcode_scanner = as_bool(obj_get(st, "barcodeScanner"));
-        }
         if obj_get(st, "packsEnabled").is_some() {
             settings.packs_enabled = as_bool(obj_get(st, "packsEnabled"));
         }
@@ -475,9 +468,6 @@ pub fn from_json(text: &str) -> Result<Inventory, String> {
         }
         if obj_get(st, "favoritesEnabled").is_some() {
             settings.favorites_enabled = as_bool(obj_get(st, "favoritesEnabled"));
-        }
-        if obj_get(st, "autoBarcode").is_some() {
-            settings.auto_barcode = as_bool(obj_get(st, "autoBarcode"));
         }
         if obj_get(st, "allowNegativeStock").is_some() {
             settings.allow_negative_stock = as_bool(obj_get(st, "allowNegativeStock"));
@@ -562,8 +552,6 @@ pub fn from_json(text: &str) -> Result<Inventory, String> {
         inv.items.push(Item {
             id: as_str(obj_get(&o, "id")),
             name: as_str(obj_get(&o, "name")),
-            sku: as_str(obj_get(&o, "sku")),
-            barcode: as_str(obj_get(&o, "barcode")),
             brand: as_str(obj_get(&o, "brand")),
             category_id: as_str(obj_get(&o, "categoryId")),
             qty: as_f64(obj_get(&o, "qty")),

@@ -30,23 +30,14 @@ export function defaultSettings(): Settings {
     showArchived: false,
     catalogView: 'cards',
     showStock: true,
-    barcodeScanner: true,
     packsEnabled: true,
     photosEnabled: true,
     movementsTab: true,
     favoritesEnabled: true,
-    autoBarcode: false,
     allowNegativeStock: false,
     autoCheckUpdates: true,
     discountsEnabled: true,
   };
-}
-
-/** Автогенерация штрихкода (13 цифр, префикс 79 — внутренний учёт). */
-export function genBarcode(): string {
-  const tail = String(Date.now()).slice(-8);
-  const rnd = String(Math.floor(Math.random() * 1000)).padStart(3, '0');
-  return '79' + tail + rnd;
 }
 
 export function createEmptyState(withDemo = false): AppState {
@@ -128,7 +119,7 @@ export function normalizeItemPhotos(state: AppState): void {
 
 export function blankItemDraft(categoryId = ''): ItemDraft {
   return {
-    name: '', sku: '', barcode: '', brand: '', categoryId,
+    name: '', brand: '', categoryId,
     qty: 0, unit: 'шт', perPack: 0,
     priceBuy: 0, priceSell: 0, minQty: 0,
     location: '', supplier: '', note: '',
@@ -142,8 +133,6 @@ export function addItem(state: AppState, draft: ItemDraft): Item {
     ...draft,
     id: uid('itm'),
     name: draft.name.trim(),
-    sku: draft.sku.trim(),
-    barcode: draft.barcode.trim(),
     createdAt: now,
     updatedAt: now,
   };
@@ -171,8 +160,6 @@ export function duplicateItem(state: AppState, id: string): Item | undefined {
     ...src,
     id: uid('itm'),
     name: `${src.name} (копия)`,
-    sku: src.sku ? `${src.sku}-2` : '',
-    barcode: '',
     fields: { ...src.fields },
     createdAt: now,
     updatedAt: now,
@@ -191,10 +178,6 @@ export function validateItem(state: AppState, draft: ItemDraft, selfId?: string)
   if (!draft.name.trim()) errors.push('Укажите название товара');
   if (draft.priceBuy < 0 || draft.priceSell < 0) errors.push('Цены не могут быть отрицательными');
   if (draft.qty < 0) errors.push('Остаток не может быть отрицательным');
-  if (draft.sku.trim()) {
-    const dup = state.items.find((x) => x.sku.trim().toLowerCase() === draft.sku.trim().toLowerCase() && x.id !== selfId);
-    if (dup) errors.push(`Артикул «${draft.sku}» уже есть у товара «${dup.name}»`);
-  }
   for (const f of state.fields) {
     const applies = f.categoryId === null || f.categoryId === draft.categoryId;
     if (!applies || !f.required) continue;
@@ -369,7 +352,7 @@ export function itemMatchesQuery(state: AppState, item: Item, rawQuery: string):
   const q = rawQuery.trim().toLowerCase();
   if (!q) return true;
   const hayParts: string[] = [
-    item.name, item.sku, item.barcode, item.brand,
+    item.name, item.brand,
     item.location, item.supplier, item.note,
     categoryById(state, item.categoryId)?.name ?? '',
   ];
@@ -491,7 +474,7 @@ function csvEscape(v: string | number | boolean): string {
 }
 
 export function exportCsv(state: AppState): string {
-  const headers = ['Название', 'Артикул', 'Штрихкод', 'Бренд', 'Категория', 'Остаток', 'Ед.', 'Шт в упаковке', 'Цена закупки', 'Цена продажи', 'Мин. остаток', 'Место', 'Поставщик'];
+  const headers = ['Название', 'Бренд', 'Категория', 'Остаток', 'Ед.', 'Шт в упаковке', 'Цена закупки', 'Цена продажи', 'Мин. остаток', 'Место', 'Поставщик'];
   const fieldHeaders = state.fields.filter((f) => f.inList !== false).map((f) => f.label);
   const listFields = state.fields.filter((f) => f.inList !== false);
   const lines: string[] = [];
@@ -499,7 +482,7 @@ export function exportCsv(state: AppState): string {
   const sorted = [...state.items].sort((a, b) => a.name.localeCompare(b.name, 'ru'));
   for (const item of sorted) {
     const base: Array<string | number | boolean> = [
-      item.name, item.sku, item.barcode, item.brand,
+      item.name, item.brand,
       categoryById(state, item.categoryId)?.name ?? '',
       item.qty, item.unit, item.perPack || '',
       item.priceBuy || '', item.priceSell || '', item.minQty || '',
@@ -568,8 +551,6 @@ export function importCsv(state: AppState, text: string): number {
     if (!cat && catName) cat = addCategory(state, catName);
     const draft = blankItemDraft(cat?.id ?? state.categories[0]?.id ?? '');
     draft.name = name;
-    draft.sku = r['Артикул'] ?? '';
-    draft.barcode = r['Штрихкод'] ?? '';
     draft.brand = r['Бренд'] ?? '';
     draft.qty = num(r['Остаток']);
     draft.unit = r['Ед.'] || r['Единица'] || 'шт';
@@ -581,7 +562,7 @@ export function importCsv(state: AppState, text: string): number {
     draft.supplier = r['Поставщик'] ?? '';
     // Остальные колонки пробуем сопоставить с полями товара.
     for (const [key, value] of Object.entries(r)) {
-      if (['Название', 'Артикул', 'Штрихкод', 'Бренд', 'Категория', 'Остаток', 'Ед.', 'Единица', 'Шт в упаковке', 'Цена закупки', 'Цена продажи', 'Мин. остаток', 'Место', 'Поставщик'].includes(key)) continue;
+      if (['Название', 'Артикул', 'Штрихкод', 'Бренд', 'Категория', 'Остаток', 'Ед.', 'Единица', 'Шт в упаковке', 'Цена закупки', 'Цена продажи', 'Мин. остаток', 'Место', 'Поставщик'].includes(key)) continue; // легаси-колонки Артикул/Штрихкод из старых CSV просто игнорируем
       const f = state.fields.find((x) => x.label.toLowerCase() === key.toLowerCase());
       if (!f || value === '') continue;
       draft.fields[f.id] = f.type === 'number' || f.type === 'integer' || f.type === 'price' || f.type === 'diameter'
@@ -599,6 +580,18 @@ export function exportBackupJson(state: AppState): string {
   return JSON.stringify({ app: 'xlone-1c', version: STATE_VERSION, exportedAt: new Date().toISOString(), state }, null, 2);
 }
 
+/** Вырезает легаси-поля артикула/штрихкода из загруженного состояния (совместимость со старыми бэкапами). */
+function stripLegacyCodes(state: AppState): void {
+  for (const item of state.items) {
+    const rec = item as unknown as Record<string, unknown>;
+    delete rec.sku;
+    delete rec.barcode;
+  }
+  const st = state.settings as unknown as Record<string, unknown>;
+  delete st.barcodeScanner;
+  delete st.autoBarcode;
+}
+
 export function importBackupJson(text: string): AppState {
   const parsed = JSON.parse(text) as { state?: AppState } & AppState;
   const state = (parsed.state ?? parsed) as AppState;
@@ -610,6 +603,7 @@ export function importBackupJson(text: string): AppState {
   state.settings = { ...defaultSettings(), ...(state.settings ?? {}) };
   state.settings.currency = '₸'; // только тенге, даже если в бэкапе была другая валюта
   state.clients = Array.isArray(state.clients) ? state.clients : [];
+  stripLegacyCodes(state);
   normalizeItemPhotos(state);
   return state;
 }
@@ -634,6 +628,7 @@ export function loadState(): AppState | null {
     parsed.settings = { ...defaultSettings(), ...(parsed.settings ?? {}) };
     parsed.settings.currency = '₸'; // только тенге
     parsed.clients = Array.isArray(parsed.clients) ? parsed.clients : [];
+    stripLegacyCodes(parsed);
     normalizeItemPhotos(parsed);
     return parsed;
   } catch {
@@ -672,18 +667,18 @@ export function applyDemoData(state: AppState): void {
   const fPn = fieldId('Рабочее давление');
   const fPack = fieldId('Штук в коробке');
 
-  mk({ name: 'Труба PPR PN20 20×2.8 (4 м)', sku: 'PPR-20-4', brand: 'Pro Aqua', categoryId: pipes, qty: 48, unit: 'м', perPack: 0, priceBuy: 180, priceSell: 260, minQty: 8, location: 'Стеллаж А-2', supplier: 'СантехОпт', fields: { [fDn]: 20, [fMat]: 'PPR (полипропилен)', [fPn]: 20 } });
-  mk({ name: 'Колено PPR 90° 20', sku: 'PPR-K-20', brand: 'Pro Aqua', categoryId: pipes, qty: 137, unit: 'шт', perPack: 25, priceBuy: 22, priceSell: 45, minQty: 20, location: 'Коробка К-12', fields: { [fDn]: 20, [fPack]: 25 } });
-  mk({ name: 'Тройник PPR 25×20×25', sku: 'PPR-T-252025', categoryId: pipes, qty: 3, unit: 'шт', perPack: 10, priceBuy: 38, priceSell: 79, minQty: 10, location: 'Полка Б-1', fields: { [fDn]: 25, [fPack]: 10 } });
-  mk({ name: 'Смеситель для кухни, однорычажный', sku: 'MIX-K-104', brand: 'Ledeme', categoryId: mixer, qty: 6, unit: 'шт', perPack: 10, priceBuy: 4200, priceSell: 6900, minQty: 2, location: 'Витрина', supplier: 'Ledeme KZ', favorite: true, fields: { [fMat]: 'Латунь', [fThread]: 'Накидная гайка' } });
-  mk({ name: 'Душевой гарнитур, стойка + лейка', sku: 'DUSH-01', brand: 'Ledeme', categoryId: mixer, qty: 0, unit: 'компл', priceBuy: 9800, priceSell: 14500, minQty: 1, location: 'Склад, ряд 3', fields: { [fMat]: 'Нержавеющая сталь' } });
-  mk({ name: 'Кран шаровой 1/2" ВР-ВР (DN15)', sku: 'KRAN-15', brand: 'Itap', categoryId: valve, qty: 254, unit: 'шт', perPack: 50, priceBuy: 310, priceSell: 450, minQty: 30, location: 'Коробка К-7', supplier: 'Itap', fields: { [fDn]: 15, [fThread]: 'Внутренняя', [fMat]: 'Латунь', [fPn]: 16, [fPack]: 50 } });
-  mk({ name: 'Кран шаровой 3/4" ВР-Н Р (DN20)', sku: 'KRAN-20', brand: 'Itap', categoryId: valve, qty: 41, unit: 'шт', perPack: 25, priceBuy: 430, priceSell: 620, minQty: 10, location: 'Коробка К-7', fields: { [fDn]: 20, [fThread]: 'Наружная', [fMat]: 'Латунь', [fPn]: 16 } });
-  mk({ name: 'Вентиль радиаторный 1/2" угловой', sku: 'VENT-12U', categoryId: valve, qty: 18, unit: 'шт', priceBuy: 560, priceSell: 890, minQty: 5, fields: { [fDn]: 15, [fThread]: 'Наружная' } });
-  mk({ name: 'Насос циркуляционный 25-60', sku: 'NAS-2560', brand: 'Wilo', categoryId: pumps, qty: 4, unit: 'шт', priceBuy: 18500, priceSell: 26900, minQty: 1, location: 'Склад, ряд 1', favorite: true, fields: { [fDn]: 25 } });
-  mk({ name: 'Унитаз-компакт с сиденьем', sku: 'UNI-C1', brand: 'Sanita', categoryId: ceramic, qty: 2, unit: 'шт', priceBuy: 24000, priceSell: 34900, minQty: 1, location: 'Зал', fields: { [fMat]: 'Фарфор' } });
-  mk({ name: 'Прокладка резиновая 1/2" (упак. 100 шт)', sku: 'PROK-12', categoryId: consum, qty: 1200, unit: 'шт', perPack: 100, priceBuy: 3, priceSell: 8, minQty: 200, location: 'Мелочёвка, ящик 4', fields: { [fPack]: 100 } });
-  mk({ name: 'ФУМ-лента 12 мм × 10 м', sku: 'FUM-12', categoryId: consum, qty: 85, unit: 'шт', perPack: 50, priceBuy: 45, priceSell: 90, minQty: 20, location: 'Мелочёвка, ящик 2', fields: { [fPack]: 50 } });
+  mk({ name: 'Труба PPR PN20 20×2.8 (4 м)', brand: 'Pro Aqua', categoryId: pipes, qty: 48, unit: 'м', perPack: 0, priceBuy: 180, priceSell: 260, minQty: 8, location: 'Стеллаж А-2', supplier: 'СантехОпт', fields: { [fDn]: 20, [fMat]: 'PPR (полипропилен)', [fPn]: 20 } });
+  mk({ name: 'Колено PPR 90° 20', brand: 'Pro Aqua', categoryId: pipes, qty: 137, unit: 'шт', perPack: 25, priceBuy: 22, priceSell: 45, minQty: 20, location: 'Коробка К-12', fields: { [fDn]: 20, [fPack]: 25 } });
+  mk({ name: 'Тройник PPR 25×20×25', categoryId: pipes, qty: 3, unit: 'шт', perPack: 10, priceBuy: 38, priceSell: 79, minQty: 10, location: 'Полка Б-1', fields: { [fDn]: 25, [fPack]: 10 } });
+  mk({ name: 'Смеситель для кухни, однорычажный', brand: 'Ledeme', categoryId: mixer, qty: 6, unit: 'шт', perPack: 10, priceBuy: 4200, priceSell: 6900, minQty: 2, location: 'Витрина', supplier: 'Ledeme KZ', favorite: true, fields: { [fMat]: 'Латунь', [fThread]: 'Накидная гайка' } });
+  mk({ name: 'Душевой гарнитур, стойка + лейка', brand: 'Ledeme', categoryId: mixer, qty: 0, unit: 'компл', priceBuy: 9800, priceSell: 14500, minQty: 1, location: 'Склад, ряд 3', fields: { [fMat]: 'Нержавеющая сталь' } });
+  mk({ name: 'Кран шаровой 1/2" ВР-ВР (DN15)', brand: 'Itap', categoryId: valve, qty: 254, unit: 'шт', perPack: 50, priceBuy: 310, priceSell: 450, minQty: 30, location: 'Коробка К-7', supplier: 'Itap', fields: { [fDn]: 15, [fThread]: 'Внутренняя', [fMat]: 'Латунь', [fPn]: 16, [fPack]: 50 } });
+  mk({ name: 'Кран шаровой 3/4" ВР-Н Р (DN20)', brand: 'Itap', categoryId: valve, qty: 41, unit: 'шт', perPack: 25, priceBuy: 430, priceSell: 620, minQty: 10, location: 'Коробка К-7', fields: { [fDn]: 20, [fThread]: 'Наружная', [fMat]: 'Латунь', [fPn]: 16 } });
+  mk({ name: 'Вентиль радиаторный 1/2" угловой', categoryId: valve, qty: 18, unit: 'шт', priceBuy: 560, priceSell: 890, minQty: 5, fields: { [fDn]: 15, [fThread]: 'Наружная' } });
+  mk({ name: 'Насос циркуляционный 25-60', brand: 'Wilo', categoryId: pumps, qty: 4, unit: 'шт', priceBuy: 18500, priceSell: 26900, minQty: 1, location: 'Склад, ряд 1', favorite: true, fields: { [fDn]: 25 } });
+  mk({ name: 'Унитаз-компакт с сиденьем', brand: 'Sanita', categoryId: ceramic, qty: 2, unit: 'шт', priceBuy: 24000, priceSell: 34900, minQty: 1, location: 'Зал', fields: { [fMat]: 'Фарфор' } });
+  mk({ name: 'Прокладка резиновая 1/2" (упак. 100 шт)', categoryId: consum, qty: 1200, unit: 'шт', perPack: 100, priceBuy: 3, priceSell: 8, minQty: 200, location: 'Мелочёвка, ящик 4', fields: { [fPack]: 100 } });
+  mk({ name: 'ФУМ-лента 12 мм × 10 м', categoryId: consum, qty: 85, unit: 'шт', perPack: 50, priceBuy: 45, priceSell: 90, minQty: 20, location: 'Мелочёвка, ящик 2', fields: { [fPack]: 50 } });
 
   // Несколько движений для истории на главном экране.
   const first = state.items[0];

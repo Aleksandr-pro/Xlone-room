@@ -42,8 +42,6 @@ export type FieldValue = string | number | boolean;
 export interface Item {
   id: string;
   name: string;
-  sku: string; // артикул
-  barcode: string;
   brand: string; // производитель / бренд
   categoryId: string;
   /** остаток в основных единицах (шт, м, кг...) */
@@ -117,12 +115,10 @@ export interface Settings {
   // --- Расширенные настройки интерфейса и модулей (можно отключать лишнее) ---
   catalogView: 'cards' | 'rows'; // вид каталога по умолчанию
   showStock: boolean; // показывать остаток в каталоге
-  barcodeScanner: boolean; // кнопки сканера штрихкодов
   packsEnabled: boolean; // упаковки: «штук в коробке», кнопки +коробка, калькулятор
   photosEnabled: boolean; // фото товаров
   movementsTab: boolean; // вкладка «Движения» в навигации (журнал всё равно пишется)
   favoritesEnabled: boolean; // избранное: звёздочки и фильтр
-  autoBarcode: boolean; // генерировать штрихкод при создании товара
   allowNegativeStock: boolean; // разрешать остаток ниже нуля
   autoCheckUpdates: boolean; // проверять обновления при входе
   discountsEnabled: boolean; // скидки при продаже и база клиентов

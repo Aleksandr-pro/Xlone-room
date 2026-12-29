@@ -8,8 +8,6 @@ fn sample() -> (Inventory, Item) {
     let mut inv = Inventory::with_plumbing_presets();
     let cat = inv.categories[0].id.clone();
     let mut item = Item::new("Кран шаровой 3/4 латунный");
-    item.sku = "KRAN-20".into();
-    item.barcode = "4607001".into();
     item.brand = "Itap".into();
     item.category_id = cat;
     item.qty = 41.0;
@@ -105,14 +103,14 @@ fn movements_in_out_adjust_undo() {
 }
 
 #[test]
-fn validation_duplicates_and_required() {
+fn validation_and_required() {
     let (mut inv, item) = sample();
-    // Дубликат артикула у другого товара.
-    let mut dup = Item::new("Другой кран");
-    dup.sku = "KRAN-20".into();
-    dup.category_id = item.category_id.clone();
-    let errs = inv.validate_item(&dup, None);
-    assert!(errs.iter().any(|e| e.contains("Артикул")), "{:?}", errs);
+    // Отрицательные цены запрещены.
+    let mut bad = Item::new("Брак");
+    bad.price_sell = -1.0;
+    bad.category_id = item.category_id.clone();
+    let errs = inv.validate_item(&bad, None);
+    assert!(errs.iter().any(|e| e.contains("отрицательными")), "{:?}", errs);
     // Тот же товар — дубля нет.
     assert!(inv.validate_item(&item, Some(&item.id)).is_empty());
     // Пустое имя.
@@ -137,21 +135,16 @@ fn validation_duplicates_and_required() {
 #[test]
 fn search_and_filters() {
     let (inv, _item) = sample();
-    let by_sku = inv.filter_items(&ItemFilter {
-        query: "kran-20".into(),
+    let by_name = inv.filter_items(&ItemFilter {
+        query: "кран".into(),
         ..Default::default()
     });
-    assert_eq!(by_sku.len(), 1);
+    assert_eq!(by_name.len(), 1);
     let by_field = inv.filter_items(&ItemFilter {
         query: "20".into(),
         ..Default::default()
     });
     assert!(!by_field.is_empty(), "диаметр DN20 должен находиться поиском");
-    let by_barcode = inv.filter_items(&ItemFilter {
-        query: "4607001".into(),
-        ..Default::default()
-    });
-    assert_eq!(by_barcode.len(), 1);
     let empty = inv.filter_items(&ItemFilter {
         query: "неттакого".into(),
         ..Default::default()
@@ -191,13 +184,13 @@ fn csv_roundtrip() {
     let (inv, _item) = sample();
     let csv = export_csv(&inv);
     assert!(csv.starts_with('\u{feff}'), "BOM для Excel");
-    assert!(csv.contains("Название;Артикул"), "csv={}", csv.chars().take(80).collect::<String>());
+    assert!(csv.contains("Название;Бренд"), "csv={}", csv.chars().take(80).collect::<String>());
 
     let mut fresh = Inventory::with_plumbing_presets();
     let added = import_csv(&mut fresh, &csv);
     assert_eq!(added, 1);
     let imported = &fresh.items[0];
-    assert_eq!(imported.sku, "KRAN-20");
+    assert_eq!(imported.name, "Кран шаровой 3/4 латунный");
     assert_eq!(imported.qty, 41.0);
     assert_eq!(imported.per_pack, 25.0);
     assert_eq!(imported.price_sell, 620.0);
@@ -273,13 +266,11 @@ fn json_parser_errors_and_escapes() {
 }
 
 #[test]
-fn duplicate_item_gets_fresh_id_and_sku() {
+fn duplicate_item_gets_fresh_id() {
     let (mut inv, item) = sample();
     let copy = inv.duplicate_item(&item.id).unwrap();
     assert_ne!(copy.id, item.id);
-    assert_eq!(copy.sku, "KRAN-20-2");
     assert!(copy.name.contains("копия"));
-    assert_eq!(copy.barcode, "");
 }
 
 #[test]

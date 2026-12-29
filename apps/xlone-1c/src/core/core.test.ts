@@ -5,7 +5,7 @@ import {
 } from './calc';
 import {
   addClient, addItem, applyMovement, blankItemDraft, computeStats, createEmptyState,
-  defaultFilter, defaultSettings, deleteClient, deleteField, exportBackupJson, exportCsv, filterItems, genBarcode,
+  defaultFilter, defaultSettings, deleteClient, deleteField, exportBackupJson, exportCsv, filterItems,
   importBackupJson, importCsv, itemPhotos, normalizeItemPhotos, resolveClient, undoLastMovement, validateItem,
 } from './store';
 import { fieldsForItem, FIELD_LIBRARY } from './fields';
@@ -96,15 +96,14 @@ describe('склад: товары и движения', () => {
     expect(mv?.qtyDelta).toBe(-12);
   });
 
-  it('валидация: имя обязательно, дубли артикула запрещены, обязательные поля', () => {
+  it('валидация: имя обязательно, цены не отрицательные', () => {
     const s = createEmptyState(false);
     expect(validateItem(s, blankItemDraft('')).some((e) => e.includes('название'))).toBe(true);
-    const a = { ...blankItemDraft(s.categories[0].id), name: 'Труба', sku: 'T-1' };
+    const a = { ...blankItemDraft(s.categories[0].id), name: 'Труба' };
     addItem(s, a);
-    const errs = validateItem(s, { ...a, name: 'Другая труба' }, undefined);
-    expect(errs.some((e) => e.includes('Артикул'))).toBe(true);
-    // тот же товар редактируется — дубля нет
     expect(validateItem(s, a, s.items[0].id)).toEqual([]);
+    const bad = { ...a, name: 'Другая труба', priceSell: -1 };
+    expect(validateItem(s, bad).some((e) => e.includes('Цены не могут быть отрицательными'))).toBe(true);
   });
 
   it('удаление поля чистит значения у товаров', () => {
@@ -115,10 +114,10 @@ describe('склад: товары и движения', () => {
     expect(item.fields[f.id]).toBeUndefined();
   });
 
-  it('поиск ищет по артикулу, штрихкоду и кастомным полям', () => {
+  it('поиск ищет по названию, бренду и кастомным полям', () => {
     const s = createEmptyState(true);
-    const bySku = filterItems(s, { ...defaultFilter(), query: 'kran-15' });
-    expect(bySku.length).toBeGreaterThan(0);
+    const byName = filterItems(s, { ...defaultFilter(), query: 'кран шаровой' });
+    expect(byName.length).toBeGreaterThan(0);
     const byField = filterItems(s, { ...defaultFilter(), query: 'Латунь' });
     expect(byField.length).toBeGreaterThan(0);
     const onlyOut = filterItems(s, { ...defaultFilter(), status: 'out' });
@@ -140,11 +139,11 @@ describe('CSV и бэкап', () => {
     const s = createEmptyState(true);
     const csv = exportCsv(s);
     expect(csv.startsWith('\uFEFF')).toBe(true);
-    expect(csv).toContain('Название;Артикул');
+    expect(csv).toContain('Название;Бренд');
     const fresh = createEmptyState(false);
     const added = importCsv(fresh, csv);
     expect(added).toBe(s.items.length);
-    expect(fresh.items.some((i) => i.sku === 'KRAN-15')).toBe(true);
+    expect(fresh.items.some((i) => i.name.startsWith('Кран шаровой 1/2'))).toBe(true);
   });
 
   it('JSON бэкап roundtrip', () => {
@@ -180,12 +179,10 @@ describe('настройки: новые модули, дефолты и мин�
     const s = defaultSettings();
     expect(s.catalogView).toBe('cards');
     expect(s.showStock).toBe(true);
-    expect(s.barcodeScanner).toBe(true);
     expect(s.packsEnabled).toBe(true);
     expect(s.photosEnabled).toBe(true);
     expect(s.movementsTab).toBe(true);
     expect(s.favoritesEnabled).toBe(true);
-    expect(s.autoBarcode).toBe(false);
     expect(s.allowNegativeStock).toBe(false);
     expect(s.autoCheckUpdates).toBe(true);
     expect(s.theme).toBe('dark');
@@ -207,6 +204,18 @@ describe('настройки: новые модули, дефолты и мин�
     expect(createEmptyState(false).settings.currency).toBe('₸');
   });
 
+  it('легаси артикул/штрихкод из старого бэкапа вырезаются при импорте', () => {
+    const st = importBackupJson(JSON.stringify({
+      items: [{ id: 'x', name: 'Труба', sku: 'T-1', barcode: '460', categoryId: '', qty: 1, unit: 'шт', perPack: 0, priceBuy: 0, priceSell: 0, minQty: 0, location: '', supplier: '', note: '', favorite: false, archived: false, fields: {}, createdAt: 0, updatedAt: 0 }],
+      categories: [], fields: [], settings: { barcodeScanner: true, autoBarcode: true },
+    }));
+    const item = st.items[0] as unknown as Record<string, unknown>;
+    expect(item.sku).toBeUndefined();
+    expect(item.barcode).toBeUndefined();
+    expect((st.settings as unknown as Record<string, unknown>).barcodeScanner).toBeUndefined();
+    expect((st.settings as unknown as Record<string, unknown>).autoBarcode).toBeUndefined();
+  });
+
   it('остаток в минус запрещён по умолчанию и разрешён настройкой', () => {
     const s = createEmptyState(false);
     const item = addItem(s, { ...blankItemDraft(s.categories[0].id), name: 'Труба', qty: 3, unit: 'шт' });
@@ -219,10 +228,6 @@ describe('настройки: новые модули, дефолты и мин�
     expect(mv2?.qtyAfter).toBe(-10);
   });
 
-  it('автогенерация штрихкода: 13 цифр с префиксом 79', () => {
-    expect(genBarcode()).toMatch(/^79\d{11}$/);
-    expect(genBarcode().length).toBe(13);
-  });
 });
 
 describe('обновления: сравнение версий релизов', () => {

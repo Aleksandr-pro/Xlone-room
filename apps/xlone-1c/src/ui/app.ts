@@ -7,7 +7,7 @@ import {
   addCategory, addField, addItem, applyDemoData, applyMovement, blankItemDraft,
   categoryById, computeStats, createEmptyState, defaultFilter, defaultSettings, deleteCategory, deleteField,
   deleteItem, distinctBrands, duplicateItem, exportBackupJson, exportCsv,
-  addClient, clientById, deleteClient, filterItems, findClientByName, genBarcode,
+  addClient, clientById, deleteClient, filterItems, findClientByName,
   importBackupJson, importCsv, itemById, itemPhotos, loadState, resolveClient, saveState, undoLastMovement, updateClient,
   updateCategory, updateField, updateItem, validateItem,
 } from '../core/store';
@@ -33,7 +33,6 @@ type ModalState =
   | { kind: 'movement'; itemId: string; type: MovementType }
   | { kind: 'confirm'; title: string; text: string; confirmLabel: string; danger?: boolean }
   | { kind: 'prompt'; title: string; placeholder: string; label: string }
-  | { kind: 'scanner'; target: 'barcode' | 'search' }
   | { kind: 'fieldEdit'; fieldId?: string }
   | { kind: 'categoryEdit'; categoryId?: string }
   | { kind: 'filter' }
@@ -75,8 +74,6 @@ let editor: EditorState | null = null;
 
 let rootEl: HTMLElement | null = null;
 let lastView: View | null = null;
-let scanStream: MediaStream | null = null;
-let scanTimer: number | undefined;
 
 function esc(s: unknown): string {
   return String(s ?? '')
@@ -105,7 +102,6 @@ function showToast(msg: string): void {
 }
 function closeModal(): void {
   modal = null;
-  stopScanner();
   render();
 }
 function openConfirm(title: string, text: string, label: string, cb: () => void, danger = true): void {
@@ -170,7 +166,6 @@ function render(preserveFocusId?: string): void {
   if (view === 'items') syncCatalog(); else unmountCatalog();
   if (view === 'home') syncHome(); else unmountHome();
   if (view === 'movements') syncMovements(); else unmountMovements();
-  if (modal?.kind === 'scanner') window.setTimeout(startScanner, 60);
 }
 
 function topbarHtml(): string {
@@ -292,7 +287,6 @@ function syncCatalog(): void {
     currency: state.settings.currency,
     hidePrices: state.settings.hidePrices,
     showStock: state.settings.showStock,
-    barcodeScanner: state.settings.barcodeScanner,
     packsEnabled: state.settings.packsEnabled,
     photosEnabled: state.settings.photosEnabled,
     favoritesEnabled: state.settings.favoritesEnabled,
@@ -302,7 +296,6 @@ function syncCatalog(): void {
       if (it) { updateItem(state, id, { favorite: !it.favorite }); persist(); syncCatalog(); }
     },
     onMovement: (id, type) => { modal = { kind: 'movement', itemId: id, type }; render(); },
-    onScanSearch: () => { modal = { kind: 'scanner', target: 'search' }; render(); },
     onOpenFilter: () => { modal = { kind: 'filter' }; render(); },
     onCategory: (cat) => { filter.categoryId = cat; syncCatalog(); },
     onSort: (sk) => { filter.sort = sk; syncCatalog(); },
@@ -444,15 +437,8 @@ function editorHtml(): string {
       <h3>Основное</h3>
       <label class="flabel" for="f-name">Название *</label>
       <input id="f-name" type="text" placeholder="Например, Кран шаровой 3/4 латунный" value="${esc(d.name)}" />
-      <div class="two-col">
-        <div><label class="flabel" for="f-sku">Артикул</label><input id="f-sku" type="text" placeholder="KRAN-20" value="${esc(d.sku)}" /></div>
-        <div><label class="flabel" for="f-brand">Бренд / производитель</label><input id="f-brand" type="text" placeholder="Itap, Ledeme..." value="${esc(d.brand)}" /></div>
-      </div>
-      <label class="flabel" for="f-barcode">Штрихкод</label>
-      <div style="display:flex;gap:8px">
-        <input id="f-barcode" type="text" inputmode="numeric" placeholder="460..." value="${esc(d.barcode)}" style="flex:1" />
-        ${state.settings.barcodeScanner ? `<button class="btn" data-action="open-scanner-barcode" style="min-height:48px" aria-label="Сканировать штрихкод">${icon('scan-barcode', 22)}</button>` : ''}
-      </div>
+      <label class="flabel" for="f-brand">Бренд / производитель</label>
+      <input id="f-brand" type="text" placeholder="Itap, Ledeme..." value="${esc(d.brand)}" />
       <label class="flabel" for="f-category">Категория</label>
       <div style="display:flex;gap:8px">
         <select id="f-category" style="flex:1">
@@ -558,8 +544,6 @@ function harvestEditor(): ItemDraft | null {
   const num = (id: string) => { const n = Number(val(id).replace(',', '.')); return Number.isNaN(n) ? 0 : n; };
   const d: ItemDraft = { ...editor.draft };
   d.name = val('f-name');
-  d.sku = val('f-sku');
-  d.barcode = val('f-barcode');
   d.brand = val('f-brand');
   d.categoryId = q<HTMLSelectElement>('#f-category')?.value ?? d.categoryId;
   d.unit = val('f-unit') || 'шт';
@@ -639,7 +623,6 @@ function saveEditor(): void {
     updateItem(state, itemId, d);
     showToast('Карточка сохранена');
   } else {
-    if (state.settings.autoBarcode && !d.barcode.trim()) d.barcode = genBarcode();
     const item = addItem(state, d);
     if (d.qty > 0) applyMovement(state, item.id, { type: 'in', qty: d.qty, reason: 'Начальный остаток' });
     showToast(`Товар «${item.name}» добавлен`);
@@ -676,7 +659,6 @@ function settingsHtml(): string {
       ${switchHtml('set-toggle-hideprices', s.hidePrices, 'Скрывать цены', 'Вместо сумм — «•••». Удобно показывать экран покупателю.')}
       ${switchHtml('set-toggle-confirm', s.confirmDelete, 'Подтверждать удаление', 'Спрашивать перед удалением товара, поля или категории.')}
       ${switchHtml('set-toggle-archived', s.showArchived, 'Показывать архивные товары', 'В списке товаров появятся товары из архива.')}
-      ${switchHtml('set-toggle-autobarcode', s.autoBarcode, 'Штрихкод автоматически', 'Для новых товаров без штрихкода приложение само придумает номер из 13 цифр.')}
       ${switchHtml('set-toggle-negstock', s.allowNegativeStock, 'Разрешать остаток в минус', 'Списание больше фактического остатка уводит количество ниже нуля вместо блокировки с ошибкой.')}
     </div>
 
@@ -706,7 +688,6 @@ function settingsHtml(): string {
     <div class="card">
       <p class="hint-text" style="margin-top:0">Выключайте то, чем не пользуетесь: интерфейс станет чище. Данные при этом не удаляются — вернёте переключатель, и всё появится обратно.</p>
       ${switchHtml('set-toggle-showstock', s.showStock, 'Показывать остаток в каталоге', 'Количество на складе (и упаковка) на карточках и строках товаров.')}
-      ${switchHtml('set-toggle-barcode', s.barcodeScanner, 'Сканер штрихкодов', 'Кнопка камеры в поиске товаров и в карточке товара. Штрихкод можно по-прежнему вводить руками.')}
       ${switchHtml('set-toggle-packs', s.packsEnabled, 'Упаковки и коробки', '«Штук в упаковке», кнопки «+1 коробка» при приходе/расходе и калькулятор упаковок.')}
       ${switchHtml('set-toggle-photos', s.photosEnabled, 'Фото товаров', 'Блок фото в карточке товара и миниатюры в каталоге. Сами фотографии при этом не удаляются.')}
       ${switchHtml('set-toggle-fav', s.favoritesEnabled, 'Избранное', 'Звёздочки у товаров и быстрый фильтр «Избранное» в каталоге.')}
@@ -950,18 +931,6 @@ function modalHtml(): string {
         <button class="btn primary" data-action="filter-apply">Применить</button>
       </div></div></div>`;
   }
-  if (m.kind === 'scanner') {
-    return `<div class="overlay"><div class="sheet"><div class="grab"></div>
-      <h3 class="sheet-title">${icon('scan-barcode', 19)} Сканирование штрихкода</h3>
-      <div class="sheet-sub">Наведите камеру на штрихкод товара. Если камера недоступна — просто введите код вручную ниже.</div>
-      <div class="scan-frame"><video id="scan-video" class="scanner-video" playsinline muted></video><div class="scan-line"></div></div>
-      <div class="hint-text" id="scan-status">Запускаем камеру…</div>
-      <label class="flabel" for="scan-manual">Или введите вручную</label>
-      <div style="display:flex;gap:8px"><input id="scan-manual" type="text" inputmode="numeric" placeholder="460..." style="flex:1" />
-      <button class="btn primary" data-action="scanner-manual-ok">OK</button></div>
-      <div class="actions"><button class="btn" data-action="modal-close">Закрыть</button></div>
-      </div></div>`;
-  }
   if (m.kind === 'fieldEdit') {
     const existing = m.fieldId ? state.fields.find((f) => f.id === m.fieldId) : undefined;
     const f: FieldDef = existing ?? makeFieldDef({ label: '', type: 'text', categoryId: null });
@@ -1012,69 +981,6 @@ function modalHtml(): string {
       </div></div></div>`;
   }
   return '';
-}
-
-// ---------------- Сканер ----------------
-
-function stopScanner(): void {
-  window.clearInterval(scanTimer);
-  scanTimer = undefined;
-  try { scanStream?.getTracks().forEach((t) => t.stop()); } catch { /* noop */ }
-  scanStream = null;
-}
-
-async function startScanner(): Promise<void> {
-  const video = rootEl?.querySelector<HTMLVideoElement>('#scan-video');
-  const status = rootEl?.querySelector('#scan-status');
-  if (!video || !status) return;
-  const Detector = (window as unknown as { BarcodeDetector?: new (opts?: { formats: string[] }) => { detect(s: HTMLVideoElement): Promise<Array<{ rawValue?: string }>> } }).BarcodeDetector;
-  try { window.AndroidBridge?.requestCamera?.(); } catch { /* noop */ }
-  try {
-    scanStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: 'environment' } },
-      audio: false,
-    });
-    video.srcObject = scanStream;
-    await video.play().catch(() => undefined);
-  } catch {
-    status.textContent = 'Камера недоступна в этом браузере/приложении — введите штрихкод вручную ниже.';
-    return;
-  }
-  if (!Detector) {
-    status.textContent = 'Детектор штрихкодов не поддерживается здесь — введите код вручную ниже (на Android в Chrome обычно работает).';
-    return;
-  }
-  try {
-    const detector = new Detector({ formats: ['ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a', 'upc_e', 'itf', 'qr_code'] });
-    status.textContent = 'Наведите камеру на штрихкод…';
-    scanTimer = window.setInterval(async () => {
-      try {
-        const codes = await detector.detect(video);
-        const raw = codes[0]?.rawValue;
-        if (raw) deliverScan(raw);
-      } catch { /* noop */ }
-    }, 350);
-  } catch {
-    status.textContent = 'Детектор не запустился — введите код вручную.';
-  }
-}
-
-function deliverScan(raw: string): void {
-  const targetKind = modal?.kind === 'scanner' ? modal.target : 'barcode';
-  stopScanner();
-  modal = null;
-  if (targetKind === 'search') {
-    filter.query = raw;
-    view = 'items';
-    render('search-input');
-    const items = filterItems(state, filter);
-    showToast(items.length ? `Найдено по штрихкоду: ${items.length}` : 'Товар с таким штрихкодом не найден');
-    return;
-  }
-  render();
-  const input = rootEl?.querySelector<HTMLInputElement>('#f-barcode');
-  if (input) input.value = raw;
-  showToast(`Штрихкод: ${raw}`);
 }
 
 // ---------------- Экспорт/импорт ----------------
@@ -1532,7 +1438,7 @@ function onClick(ev: MouseEvent): void {
           const v = item.fields[f.id];
           return v === undefined || v === '' || v === 0 || v === false ? '' : `${f.label}: ${formatFieldDisplay(v, f.type === 'diameter' ? undefined : f.unit)}`;
         }).filter(Boolean).join('\n');
-      const text = `${item.name}\nАртикул: ${item.sku || '—'}${item.brand ? `\nБренд: ${item.brand}` : ''}${cat ? `\nКатегория: ${cat.name}` : ''}
+      const text = `${item.name}${item.brand ? `\nБренд: ${item.brand}` : ''}${cat ? `\nКатегория: ${cat.name}` : ''}
 Остаток: ${fmtQty(item.qty)} ${item.unit}${item.perPack ? ` (упаковка ${fmtQty(item.perPack)} шт)` : ''}
 Цена: ${item.priceSell ? money(item.priceSell) : '—'}${extra ? `\n${extra}` : ''}${item.location ? `\nМесто: ${item.location}` : ''}`;
       copyText(text, 'Карточка товара скопирована — вставьте куда угодно');
@@ -1566,8 +1472,6 @@ function onClick(ev: MouseEvent): void {
       state.settings.showArchived = btn.dataset.on !== 'true'; persist(); render(); break;
     case 'set-toggle-showstock':
       state.settings.showStock = btn.dataset.on !== 'true'; persist(); render(); break;
-    case 'set-toggle-barcode':
-      state.settings.barcodeScanner = btn.dataset.on !== 'true'; persist(); render(); break;
     case 'set-toggle-packs':
       state.settings.packsEnabled = btn.dataset.on !== 'true'; persist(); render(); break;
     case 'set-toggle-photos':
@@ -1611,8 +1515,6 @@ function onClick(ev: MouseEvent): void {
       else doDelClient();
       break;
     }
-    case 'set-toggle-autobarcode':
-      state.settings.autoBarcode = btn.dataset.on !== 'true'; persist(); render(); break;
     case 'set-toggle-negstock':
       state.settings.allowNegativeStock = btn.dataset.on !== 'true'; persist(); render(); break;
     case 'set-toggle-autocheck':
@@ -1759,22 +1661,9 @@ function onClick(ev: MouseEvent): void {
       copyText(RELEASES_URL, 'Ссылка на APK скопирована');
       break;
 
-    // Сканер
-    case 'open-scanner-search':
-      modal = { kind: 'scanner', target: 'search' }; render(); break;
-    case 'open-scanner-barcode':
-      harvestEditor();
-      modal = { kind: 'scanner', target: 'barcode' }; render(); break;
-    case 'scanner-manual-ok': {
-      const v = rootEl?.querySelector<HTMLInputElement>('#scan-manual')?.value.trim() ?? '';
-      if (v) deliverScan(v);
-      else showToast('Введите штрихкод');
-      break;
-    }
-
     // Общие модалки
     case 'modal-close':
-      modal = null; stopScanner(); render(); break;
+      modal = null; render(); break;
     case 'modal-confirm': {
       const cb = confirmCb;
       modal = null; confirmCb = null;

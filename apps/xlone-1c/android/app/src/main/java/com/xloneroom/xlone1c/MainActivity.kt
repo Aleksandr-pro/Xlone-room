@@ -40,7 +40,7 @@ import java.io.InputStream
 /**
  * Нативный Android-хост Xlone 1C: WebView с локальными ассетами из APK,
  * AndroidBridge для сохранения CSV/бэкапов в Downloads/Xlone1C, выбора файлов
- * (импорт, фото) и камеры для сканера штрихкодов. Данные приложения
+ * (импорт, фото) и камеры для фотографий товаров. Данные приложения
  * (localStorage WebView) живут только на телефоне.
  */
 class MainActivity : Activity() {
@@ -58,7 +58,6 @@ class MainActivity : Activity() {
         private const val HOST = "xlone1c.local"
         private const val BASE_URL = "https://$HOST/index.html"
         private const val FILE_CHOOSER_REQUEST_CODE = 1001
-        private const val CAMERA_REQUEST_CODE = 1002
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -199,22 +198,13 @@ class MainActivity : Activity() {
                 }
             }
 
-            // Доступ к камере для сканера штрихкодов (если разрешение выдано).
+            // Доступ к камере для фотографий товаров (если разрешение выдано).
             override fun onPermissionRequest(request: PermissionRequest?) {
                 request?.grant(request.resources)
             }
         }
 
         return wv
-    }
-
-    /** Запрашивает разрешение камеры по запросу из JS (при открытии сканера). */
-    fun requestCameraPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
-            checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(arrayOf(Manifest.permission.CAMERA), CAMERA_REQUEST_CODE)
-        }
     }
 
     @Deprecated("Deprecated in Java")
@@ -336,11 +326,6 @@ class MainActivity : Activity() {
             runOnUiThread {
                 Toast.makeText(this@MainActivity, message, Toast.LENGTH_SHORT).show()
             }
-        }
-
-        @JavascriptInterface
-        fun requestCamera() {
-            runOnUiThread { this@MainActivity.requestCameraPermission() }
         }
 
         @JavascriptInterface

@@ -20,8 +20,6 @@ pub fn export_csv(inv: &Inventory) -> String {
         .collect();
     let mut headers: Vec<String> = [
         "Название",
-        "Артикул",
-        "Штрихкод",
         "Бренд",
         "Категория",
         "Остаток",
@@ -50,8 +48,6 @@ pub fn export_csv(inv: &Inventory) -> String {
             .unwrap_or_default();
         let mut row: Vec<String> = vec![
             csv_escape(&item.name),
-            csv_escape(&item.sku),
-            csv_escape(&item.barcode),
             csv_escape(&item.brand),
             csv_escape(&cat_name),
             fmt_num(item.qty),
@@ -183,8 +179,6 @@ pub fn import_csv(inv: &mut Inventory, text: &str) -> usize {
     let rows = parse_csv(text);
     let base_headers = [
         "Название",
-        "Артикул",
-        "Штрихкод",
         "Бренд",
         "Категория",
         "Остаток",
@@ -220,8 +214,6 @@ pub fn import_csv(inv: &mut Inventory, text: &str) -> usize {
         };
 
         let mut item = Item::new(&name);
-        item.sku = get_col(row, &["Артикул"]);
-        item.barcode = get_col(row, &["Штрихкод"]);
         item.brand = get_col(row, &["Бренд"]);
         item.category_id = category_id;
         item.qty = num(&get_col(row, &["Остаток"]));
