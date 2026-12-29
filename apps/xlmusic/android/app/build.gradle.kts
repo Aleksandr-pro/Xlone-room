@@ -19,6 +19,11 @@ android {
         versionCode = xlVersionCode
         versionName = xlVersionName
         resourceConfigurations += listOf("ru", "en")
+        // Ровно те ABI, под которые собирается ядро: без x86 лишних
+        // нативных копий Tesseract в APK не будет.
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
     }
 
     signingConfigs {
@@ -68,16 +73,23 @@ android {
         resources {
             excludes += setOf("META-INF/*.kotlin_module")
         }
+        // Tesseract4Android < 5.x распаковывает .so при первом запуске:
+        // без этого флага библиотеки не находятся на части устройств.
+        jniLibs {
+            useLegacyPackaging = true
+        }
     }
 }
 
 dependencies {
-    // Только то, что реально нужно: системный MediaPlayer + MediaSessionCompat.
-    // Никаких Compose/Room/ExoPlayer — ядро логики живёт в Rust.
+    // Только то, что реально нужно: без Compose и Room — логика живёт в ядре.
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.media:media:1.7.0")
-    // ExoPlayer: полные треки SoundCloud приходят как HLS (fMP4), обычный
+    // ExoPlayer: поток каталога иногда приходит как HLS (fMP4), обычный
     // MediaPlayer такое не открывает. Тянет и mp3, и m4a, и m3u8.
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-exoplayer-hls:1.5.1")
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
+    // OCR скриншота: Tesseract 5 с русской и английской моделями.
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
 }

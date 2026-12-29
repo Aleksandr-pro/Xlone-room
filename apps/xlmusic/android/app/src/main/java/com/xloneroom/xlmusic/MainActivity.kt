@@ -48,6 +48,7 @@ class MainActivity : Activity() {
         private const val HOST = "xlmusic.local"
         private const val BASE_URL = "https://$HOST/index.html"
         private const val FILE_PICKER_CODE = 2001
+        private const val IMAGE_PICKER_CODE = 2002
         private const val MAX_IMPORT_BYTES = 4 * 1024 * 1024
         const val EXTRA_DEEPLINK = "xlmusic_deeplink"
     }
@@ -281,6 +282,16 @@ class MainActivity : Activity() {
             }
             return
         }
+        if (requestCode == IMAGE_PICKER_CODE) {
+            // Отмена тоже приходит событием: иначе ожидание висело бы до таймаута.
+            val payload = if (resultCode == RESULT_OK && data?.data != null) {
+                JSONObject().put("uri", data.data!!.toString()).toString()
+            } else {
+                JSONObject().toString()
+            }
+            pushEvent("imagePicked", payload)
+            return
+        }
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
     }
@@ -335,6 +346,7 @@ class MainActivity : Activity() {
         } catch (t: Throwable) {
             // не был зарегистрирован
         }
+        Ocr.release()
         webView.destroy()
         super.onDestroy()
     }
@@ -400,6 +412,8 @@ class MainActivity : Activity() {
                         }
                         "resolveStream" -> Net.resolveStream(payload)
                         "httpGet" -> Net.httpGet(payload)
+                        // Распознавание скриншота: тяжёлая нативная работа, всегда в фоне.
+                        "ocrImage" -> Ocr.recognize(this@MainActivity, payload)
                         else -> JSONObject().put("ok", false).put("error", "unknown method: $method").toString()
                     }
                 } catch (t: Throwable) {
@@ -499,6 +513,22 @@ class MainActivity : Activity() {
                     startActivityForResult(intent, FILE_PICKER_CODE)
                 } catch (t: Throwable) {
                     showToast("Не удалось открыть выбор файла")
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun pickImage() {
+            runOnUiThread {
+                try {
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "image/*"
+                    }
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(intent, IMAGE_PICKER_CODE)
+                } catch (t: Throwable) {
+                    showToast("Не удалось открыть галерею")
                 }
             }
         }

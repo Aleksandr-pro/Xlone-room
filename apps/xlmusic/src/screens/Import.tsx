@@ -1,12 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../lib/i18n';
-import { core, findCandidates, httpGet, onNativeEvent, pickFile, toast } from '../lib/platform';
+import {
+  canReadScreenshots,
+  core,
+  findCandidates,
+  httpGet,
+  ocrImage,
+  onNativeEvent,
+  pickFile,
+  pickImage,
+  toast,
+} from '../lib/platform';
+import { rowsFromOcr } from '../lib/ocr-rows';
 import { saveImportedPlaylist, useApp } from '../lib/store';
 import { sourceLabel } from '../lib/format';
 import type { ImportedTrack, MatchRow, ParsedImport, Track } from '../lib/types';
 import { Cover, Empty, Icon, Sheet, gradientFor } from '../ui/kit';
 
-type Stage = 'input' | 'loading' | 'review' | 'saving';
+type Stage = 'input' | 'ocr' | 'loading' | 'review' | 'saving';
 
 const PLATFORMS = [
   { id: 'spotify', name: 'Spotify', hint: 'Exportify CSV или треклист текстом' },
@@ -37,7 +48,7 @@ export function ImportScreen({
   const [playlistName, setPlaylistName] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const startParsing = async (input: string, name = '') => {
+  const startParsing = async (input: string, name = '', autoName = '') => {
     const result = core('import.parse', { input, filename: name }) as ParsedImport;
     if (!result) return;
     setParsed(result);
@@ -72,14 +83,14 @@ export function ImportScreen({
     }
 
     if (!result.tracks.length) {
-      toast(t('Не удалось найти треки в тексте', 'No tracks found in the text'));
+      toast(t('Треки не нашлись — проверьте текст', 'No tracks found — check the text'));
       setStage('input');
       return;
     }
-    await runMatching(result.tracks, result.source);
+    await runMatching(result.tracks, result.source, autoName);
   };
 
-  const runMatching = async (imported: ImportedTrack[], source: string) => {
+  const runMatching = async (imported: ImportedTrack[], source: string, autoName = '') => {
     setStage('loading');
     setSkipped(new Set());
     setProgress({ done: 0, total: imported.length });
@@ -101,9 +112,62 @@ export function ImportScreen({
         status: (result?.status ?? 'none') as MatchRow['status'],
       };
     });
-    setRows(nextRows);
-    setStage('review');
     if (source) setParsed((current) => (current ? { ...current, source } : current));
+    setRows(nextRows);
+
+    // Скриншот не спрашивает подтверждения: сразу отдаём готовый плейлист.
+    if (autoName) {
+      const accepted = nextRows
+        .filter((row) => row.best >= 0 && row.status !== 'none')
+        .map((row) => row.candidates[row.best])
+        .filter(Boolean);
+      if (accepted.length) {
+        const playlist = saveImportedPlaylist(
+          `${autoName} · ${accepted.length}`,
+          accepted,
+          source || 'screenshot',
+          '',
+        );
+        toast(t(`Плейлист готов · ${accepted.length}`, `Playlist ready · ${accepted.length}`));
+        setStage('input');
+        setParsed(null);
+        setRows([]);
+        setRaw('');
+        setProgress({ done: 0, total: 0 });
+        onOpenPlaylist(playlist.id);
+        return;
+      }
+      toast(t('Со скриншота ничего не нашлось — можно поправить текст', 'Nothing matched — you can edit the text'));
+    }
+    setStage('review');
+  };
+
+  /** Скриншот: галерея → OCR на устройстве → поиск в SeFon → готовый плейлист. */
+  const startFromScreenshot = async () => {
+    setStage('ocr');
+    setProgress({ done: 0, total: 0 });
+    try {
+      const uri = await pickImage();
+      const lines = await ocrImage(uri);
+      const tracks = rowsFromOcr(lines);
+      if (!tracks.length) {
+        setStage('input');
+        toast(t('На скриншоте не видно названий треков', 'No track titles on the screenshot'));
+        return;
+      }
+      const text = tracks.join('\n');
+      setRaw(text);
+      setFileName('');
+      await startParsing(text, '', t('Из скриншота', 'From screenshot'));
+    } catch (error) {
+      setStage('input');
+      const message = error instanceof Error ? error.message : '';
+      toast(
+        /[А-Яа-яЁё]/.test(message)
+          ? message
+          : t('Не удалось прочитать скриншот', 'Could not read the screenshot'),
+      );
+    }
   };
 
   useEffect(() => {
@@ -177,10 +241,28 @@ export function ImportScreen({
       <h1 className="h1">{t('Перенос музыки', 'Move your music')}</h1>
       <div className="muted small" style={{ marginBottom: 16 }}>
         {t(
-          'Вставьте треклист или CSV — XLMusic найдёт эти треки и сохранит порядок. Транслит, ремастеры и длительность учитываются.',
-          'Paste a tracklist or CSV — XLMusic finds those tracks and keeps the order. Transliteration, remasters and duration are accounted for.',
+          'Скриншот, треклист или CSV — XLMusic найдёт эти треки и сохранит порядок. Транслит, ремастеры и длительность учитываются.',
+          'A screenshot, a tracklist or CSV — XLMusic finds those tracks and keeps the order. Transliteration, remasters and duration are accounted for.',
         )}
       </div>
+
+      {stage === 'input' && canReadScreenshots() ? (
+        <button className="shot" onClick={() => void startFromScreenshot()}>
+          <span className="shot__art" aria-hidden>
+            <Icon name="screenshot" size={20} />
+          </span>
+          <span className="shot__text">
+            <span className="shot__title">{t('Импорт со скриншота', 'Import from a screenshot')}</span>
+            <span className="shot__sub">
+              {t(
+                'Покажите экран плейлиста — распознаем названия и соберём готовый плейлист',
+                'Show a playlist screen — we read the titles and build the playlist for you',
+              )}
+            </span>
+          </span>
+          <Icon name="arrowRight" size={17} />
+        </button>
+      ) : null}
 
       {stage === 'input' ? (
         <>
@@ -282,6 +364,16 @@ export function ImportScreen({
             </div>
           </div>
         </>
+      ) : null}
+
+      {stage === 'ocr' ? (
+        <div className="card" style={{ textAlign: 'center', padding: 26 }}>
+          <div className="spinner" style={{ margin: '0 auto 14px' }} />
+          <div style={{ fontWeight: 700 }}>{t('Читаем скриншот', 'Reading the screenshot')}</div>
+          <div className="muted small" style={{ marginTop: 6 }}>
+            {t('Распознаём названия треков на устройстве', 'Recognising track titles on this device')}
+          </div>
+        </div>
       ) : null}
 
       {stage === 'loading' ? (

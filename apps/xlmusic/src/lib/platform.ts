@@ -26,6 +26,7 @@ interface NativeBridgeApi {
   platform(): string;
   httpGet(url: string): string;
   pickFile(): string | null;
+  pickImage?(): void;
 }
 
 declare global {
@@ -238,6 +239,74 @@ export function pickFile(): { name: string; content: string } | null {
     }
   }
   return null;
+}
+
+export interface OcrLine {
+  text: string;
+  /** Координаты рамки строки, нормализованы к 0…1. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * Выбор картинки из галереи. Нативное окно отдаёт URI отдельным событием
+ * `imagePicked` — поэтому здесь промис, а не синхронный возврат.
+ */
+/** Скриншоты читает только нативная оболочка: распознавание идёт на телефоне. */
+export function canReadScreenshots(): boolean {
+  return typeof window !== 'undefined' && typeof window.AndroidBridge?.pickImage === 'function';
+}
+
+export function pickImage(timeoutMs = 5 * 60_000): Promise<string> {
+  const bridge = window.AndroidBridge;
+  const openGallery = bridge?.pickImage;
+  if (!bridge || typeof openGallery !== 'function') {
+    return Promise.reject(new Error('галерея доступна только в приложении'));
+  }
+  return new Promise<string>((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      off();
+      reject(new Error('галерея не ответила'));
+    }, timeoutMs);
+    const off = onNativeEvent('imagePicked', (payload) => {
+      window.clearTimeout(timer);
+      off();
+      try {
+        const parsed = JSON.parse(payload ?? '{}');
+        const uri = String(parsed?.uri ?? '');
+        if (uri) resolve(uri);
+        else reject(new Error('картинка не выбрана'));
+      } catch {
+        reject(new Error('картинка не выбрана'));
+      }
+    });
+    try {
+      openGallery.call(bridge);
+    } catch {
+      window.clearTimeout(timer);
+      off();
+      reject(new Error('не удалось открыть галерею'));
+    }
+  });
+}
+
+/** Распознаёт строки текста на картинке — целиком на устройстве. */
+export async function ocrImage(uri: string): Promise<OcrLine[]> {
+  if (!hasAsyncBridge()) throw new Error('распознавание доступно только в приложении');
+  const parsed = JSON.parse(await nativeAsync('ocrImage', JSON.stringify({ uri }), 120_000));
+  if (!parsed?.ok) throw new Error(String(parsed?.error ?? 'не удалось прочитать скриншот'));
+  const lines = Array.isArray(parsed.lines) ? parsed.lines : [];
+  return lines
+    .map((line: Partial<OcrLine>) => ({
+      text: String(line?.text ?? '').trim(),
+      x: Number(line?.x ?? 0),
+      y: Number(line?.y ?? 0),
+      w: Number(line?.w ?? 0),
+      h: Number(line?.h ?? 0),
+    }))
+    .filter((line: OcrLine) => line.text.length > 0);
 }
 
 /** HTTP-запрос вне CORS: на устройстве идёт через нативный клиент. */

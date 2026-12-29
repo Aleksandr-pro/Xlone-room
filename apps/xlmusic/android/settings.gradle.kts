@@ -10,6 +10,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // Tesseract4Android (OCR для импорта со скриншота) публикуется на JitPack.
+        maven { url = uri("https://jitpack.io") }
     }
 }
 rootProject.name = "XLMusic"

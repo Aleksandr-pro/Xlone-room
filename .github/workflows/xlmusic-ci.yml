@@ -170,6 +170,10 @@ jobs:
           # Проверяем, что внутри APK есть и интерфейс, и Rust-ядро для каждого ABI.
           unzip -l XLMusic.apk > /tmp/apk.txt
           grep -q "assets/public/index.html" /tmp/apk.txt || { echo "::error::в APK нет assets/public/index.html"; exit 1; }
+          # Модели распознавания едут внутри APK: без них импорт со скриншота не работает.
+          for LANG in rus eng; do
+            grep -q "assets/tessdata/$LANG.traineddata" /tmp/apk.txt || { echo "::error::в APK нет модели $LANG для распознавания скриншота"; exit 1; }
+          done
           for ABI in arm64-v8a armeabi-v7a x86_64; do
             grep -q "lib/$ABI/libxlmusic_core.so" /tmp/apk.txt || { echo "::error::в APK нет lib/$ABI/libxlmusic_core.so"; exit 1; }
           done
@@ -207,8 +211,8 @@ jobs:
           SIZE_H=$(du -sh XLMusic.apk | cut -f1)
           gh release create "$TAG" XLMusic.apk \
             --target "${{ github.sha }}" \
-            --title "XLMusic v1.0.${{ github.run_number }} (Rust-ядро + OpenUI + виджеты)" \
-            --notes "Нативный Android APK XLMusic (${SIZE_H}) — плеер уровня Spotify / Яндекс Музыки. Ядро на Rust (JNI, только std): библиотека, умные миксы, очередь, нечёткий матчинг треков с транслитерацией RU↔LAT, разбор ссылок и выгрузок Spotify/Apple/Яндекс/VK/Deezer. Интерфейс в стиле liquid glass (чёрный + жёлтый, свой набор штриховых иконок). Открытый поиск как система: Audius, Internet Archive, iTunes и Deezer параллельно, разворот запроса в транслит и ключевое слово, склейка дубликатов, объяснение причин попадания в выдачу, фильтр «только полные», история и кэш. Тренды СНГ (тикток, хиты, рэп, казахстанская сцена). Страница исполнителя с каталогом. Свои каталоги по ключам: Spotify, Яндекс Музыка, VK. Диагностика каталогов с текстом ошибок. Виджеты «Сейчас играет» и «Плейлисты», MediaSession, foreground-сервис. Всё хранится на телефоне."
+            --title "XLMusic v1.0.${{ github.run_number }} — плеер уровня Spotify и Яндекс Музыки" \
+            --notes "Нативный Android APK XLMusic (${SIZE_H}) — плеер уровня Spotify / Яндекс Музыки: каталог SeFon Pro, полные треки без обрезок, свои плейлисты и очередь. Ядро на Rust: библиотека, миксы, нечёткий матчинг треков с транслитерацией RU↔LAT. Импорт плейлиста со скриншота: распознавание названий идёт на телефоне (Tesseract, русская и английская модели), затем треки находятся в каталоге и плейлист создаётся сам. Реальная статистика прослушивания по секундам со экраном «Итоги», карточки для сторис. Интерфейс: чёрный + жёлтый, свой набор штриховых иконок, единый дизайн всех экранов. Виджеты «Сейчас играет» и «Плейлисты», MediaSession, foreground-сервис. Всё хранится на телефоне."
 
       - name: Update stable release link (xlmusic-latest)
         env:
