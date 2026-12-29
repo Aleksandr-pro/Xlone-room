@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Жёлтый диск с прорезью и нота: узнаваемый знак XLMusic. -->
+    <path
+        android:fillColor="#FFD60A"
+        android:pathData="M54,26 A28,28 0 1,0 54,82 A28,28 0 1,0 54,26 Z M54,44 A10,10 0 1,1 54,64 A10,10 0 1,1 54,44 Z" />
+    <path
+        android:fillColor="#0A0A0B"
+        android:pathData="M54,48 A6,6 0 1,1 54,60 A6,6 0 1,1 54,48 Z" />
+    <path
+        android:fillColor="#FFE680"
+        android:pathData="M70,30 A4,4 0 1,0 70,38 A4,4 0 1,0 70,30 Z" />
+</vector>

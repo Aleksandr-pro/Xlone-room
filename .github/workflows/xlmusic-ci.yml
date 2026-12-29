@@ -1,0 +1,226 @@
+name: Build XLMusic APK
+
+on:
+  push:
+    branches: [main, 'arena/**']
+    paths:
+      - 'apps/xlmusic/**'
+      - '!apps/xlmusic/**/*.md'
+      - '.github/workflows/xlmusic-ci.yml'
+      - 'package-lock.json'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-xlmusic-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust (stable)
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+
+      - name: Test Rust core
+        run: |
+          set +e
+          cargo test --manifest-path apps/xlmusic/rust-core/Cargo.toml --message-format=short -- --test-threads=1 > /tmp/core.log 2>&1
+          status=$?
+          tail -80 /tmp/core.log
+          if [ $status -ne 0 ]; then
+            grep -nE "error(\[|:)|^  -->|^---- |panicked at|assertion|left:|right:|FAILED|test result" /tmp/core.log | head -20 | while IFS= read -r line; do
+              echo "::error::CORE ${line//$'\n'/ }"
+            done
+            (head -12 /tmp/core.log; echo '... tail ...'; tail -20 /tmp/core.log) | while IFS= read -r line; do
+              echo "::error::LOG ${line//$'\n'/ }"
+            done
+            exit $status
+          fi
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install JS dependencies, typecheck, test & build
+        run: |
+          npm ci
+          npm --workspace=apps/xlmusic run typecheck
+          npm --workspace=apps/xlmusic run test
+          npm --workspace=apps/xlmusic run build
+
+      - name: Prepare Android web assets
+        run: |
+          mkdir -p apps/xlmusic/android/app/src/main/assets/public
+          cp -r apps/xlmusic/dist/* apps/xlmusic/android/app/src/main/assets/public/
+          ls -la apps/xlmusic/android/app/src/main/assets/public | head -20
+
+      - name: Add Android Rust targets
+        run: |
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+
+      - name: Configure Android NDK
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          NDK_PATH="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-${ANDROID_NDK_LATEST_HOME:-}}}"
+          if [ -z "$NDK_PATH" ] || [ ! -d "$NDK_PATH" ]; then
+            NDK_PATH=$(ls -d "$SDK_ROOT"/ndk/* 2>/dev/null | sort -V | tail -1)
+          fi
+          echo "ANDROID_NDK_HOME=$NDK_PATH" >> "$GITHUB_ENV"
+          echo "Домашний каталог NDK: $NDK_PATH"
+
+      - name: Build Rust core for Android ABIs (aarch64, armv7, x86_64)
+        working-directory: apps/xlmusic/rust-core
+        run: |
+          TOOLCHAIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          test -d "$TOOLCHAIN" || { echo "::error::NDK toolchain не найден: $TOOLCHAIN"; ls "$ANDROID_NDK_HOME"; exit 1; }
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$TOOLCHAIN/aarch64-linux-android24-clang"
+          export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$TOOLCHAIN/armv7a-linux-androideabi24-clang"
+          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$TOOLCHAIN/x86_64-linux-android24-clang"
+          export AR_aarch64_linux_android="$TOOLCHAIN/llvm-ar"
+          export AR_armv7_linux_androideabi="$TOOLCHAIN/llvm-ar"
+          export AR_x86_64_linux_android="$TOOLCHAIN/llvm-ar"
+          for TARGET in aarch64-linux-android armv7-linux-androideabi x86_64-linux-android; do
+            echo "::group::cargo build $TARGET"
+            if cargo build --release --target "$TARGET" > "/tmp/abi-$TARGET.log" 2>&1; then
+              tail -2 "/tmp/abi-$TARGET.log"
+            else
+              tail -80 "/tmp/abi-$TARGET.log"
+              grep -E "^error|error\[|^  -->|panicked|undefined reference|cannot find" "/tmp/abi-$TARGET.log" | head -30 | while IFS= read -r line; do
+                echo "::error::ABI ${TARGET}: ${line//$'\n'/ }"
+              done
+              exit 1
+            fi
+            echo "::endgroup::"
+          done
+          OUT=../android/app/src/main/jniLibs
+          mkdir -p "$OUT/arm64-v8a" "$OUT/armeabi-v7a" "$OUT/x86_64"
+          cp target/aarch64-linux-android/release/libxlmusic_core.so "$OUT/arm64-v8a/"
+          cp target/armv7-linux-androideabi/release/libxlmusic_core.so "$OUT/armeabi-v7a/"
+          cp target/x86_64-linux-android/release/libxlmusic_core.so "$OUT/x86_64/"
+          find "$OUT" -name '*.so' -exec ls -lh {} \;
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+
+      - name: Generate signing keystore & build XLMusic APK
+        working-directory: apps/xlmusic/android
+        env:
+          KEYSTORE_PASS: xloneroom2026
+          KEY_ALIAS: xlmusic
+          KEY_PASS: xloneroom2026
+          XL_VERSION_NAME: 1.0.${{ github.run_number }}
+          XL_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          # Постоянный ключ подписи: обновления ставятся поверх приложения и
+          # данные не теряются. Раньше ключ генерировался заново на каждой
+          # сборке — подпись менялась, и APK приходилось переустанавливать.
+          if [ -f signing/xlmusic-release.p12 ]; then
+            export KEYSTORE_PATH="$PWD/signing/xlmusic-release.p12"
+            export KEYSTORE_TYPE=PKCS12
+            echo "Использую постоянный ключ подписи (PKCS12)"
+          else
+            export KEYSTORE_PATH="/tmp/xlmusic-release.jks"
+            export KEYSTORE_TYPE=JKS
+            echo "::warning::Постоянный ключ не найден — подпись будет новой, обновление потребует удаления"
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_PATH" \
+              -storepass "$KEYSTORE_PASS" \
+              -alias "$KEY_ALIAS" \
+              -keypass "$KEY_PASS" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=XLMusic, O=Xlone-room, C=KZ"
+          fi
+          set +e
+          gradle assembleRelease --no-daemon \
+            -PxlVersionName="$XL_VERSION_NAME" \
+            -PxlVersionCode="$XL_VERSION_CODE" > /tmp/gradle.log 2>&1
+          status=$?
+          tail -40 /tmp/gradle.log
+          if [ $status -ne 0 ]; then
+            grep -E "^e: |error:|FAILURE:|Execution failed" /tmp/gradle.log | head -20 | while IFS= read -r line; do
+              echo "::error::GRADLE ${line//$'\n'/ }"
+            done
+            sed -n '/What went wrong/,+14p' /tmp/gradle.log | tr '\n' ' ' | cut -c1-900 | while IFS= read -r line; do
+              echo "::error::DETAIL ${line}"
+            done
+            exit $status
+          fi
+
+      - name: Package & verify APK
+        run: |
+          APK_SRC="apps/xlmusic/android/app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK_SRC"
+          cp "$APK_SRC" XLMusic.apk
+          ls -lh XLMusic.apk
+          echo "APK size: $(du -h XLMusic.apk | cut -f1)"
+          # Проверяем, что внутри APK есть и интерфейс, и Rust-ядро для каждого ABI.
+          unzip -l XLMusic.apk > /tmp/apk.txt
+          grep -q "assets/public/index.html" /tmp/apk.txt || { echo "::error::в APK нет assets/public/index.html"; exit 1; }
+          # Модели распознавания едут внутри APK: без них импорт со скриншота не работает.
+          for LANG in rus eng; do
+            grep -q "assets/tessdata/$LANG.traineddata" /tmp/apk.txt || { echo "::error::в APK нет модели $LANG для распознавания скриншота"; exit 1; }
+          done
+          for ABI in arm64-v8a armeabi-v7a x86_64; do
+            grep -q "lib/$ABI/libxlmusic_core.so" /tmp/apk.txt || { echo "::error::в APK нет lib/$ABI/libxlmusic_core.so"; exit 1; }
+          done
+          grep -E "assets/public/index.html|lib/.*libxlmusic_core.so" /tmp/apk.txt
+
+          # Подпись должна совпадать с постоянным ключом, иначе Android откажется
+          # ставить обновление поверх и придётся удалять приложение с данными.
+          EXPECTED="A726EDF6C1061B0C6F64D101D81DA8C9C631F60C2AC55716236A31F427D59D99"
+          APKSIGNER=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner 2>/dev/null | sort | tail -1)
+          if [ -n "$APKSIGNER" ]; then
+            CERT=$("$APKSIGNER" verify --print-certs XLMusic.apk 2>/dev/null \
+              | grep -i "SHA-256 digest" | head -1 | sed 's/.*: *//' | tr -d ':' | tr 'a-f' 'A-F')
+            echo "Подпись APK: ${CERT:-не определена}"
+            echo "### Подпись APK: \`${CERT:-не определена}\`" >> "$GITHUB_STEP_SUMMARY"
+            if [ -n "$CERT" ] && [ "$CERT" != "$EXPECTED" ]; then
+              echo "::error::Подпись APK ($CERT) не совпадает с постоянным ключом ($EXPECTED) — обновление не установится поверх"
+              exit 1
+            fi
+          else
+            echo "::error::apksigner не найден — подпись не проверена, обновление может не установиться"
+            exit 1
+          fi
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: XLMusic-apk
+          path: XLMusic.apk
+
+      - name: Publish GitHub Release with direct APK link
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="xlmusic-v1.0.${{ github.run_number }}"
+          SIZE_H=$(du -sh XLMusic.apk | cut -f1)
+          gh release create "$TAG" XLMusic.apk \
+            --target "${{ github.sha }}" \
+            --title "XLMusic v1.0.${{ github.run_number }} — плеер уровня Spotify и Яндекс Музыки" \
+            --notes "Нативный Android APK XLMusic (${SIZE_H}) — плеер уровня Spotify / Яндекс Музыки: каталог SeFon Pro, полные треки без обрезок, свои плейлисты и очередь. Ядро на Rust: библиотека, миксы, нечёткий матчинг треков с транслитерацией RU↔LAT. Импорт плейлиста со скриншота: распознавание названий идёт на телефоне (Tesseract, русская и английская модели), затем треки находятся в каталоге и плейлист создаётся сам. Реальная статистика прослушивания по секундам со экраном «Итоги», карточки для сторис. Интерфейс: чёрный + жёлтый, свой набор штриховых иконок, единый дизайн всех экранов. Виджеты «Сейчас играет» и «Плейлисты», MediaSession, foreground-сервис. Всё хранится на телефоне."
+
+      - name: Update stable release link (xlmusic-latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! gh release view xlmusic-latest >/dev/null 2>&1; then
+            gh release create xlmusic-latest --title "XLMusic — последняя сборка" \
+              --notes "Постоянная ссылка на самый свежий APK XLMusic: https://github.com/Aleksandr-pro/Xlone-room/releases/download/xlmusic-latest/XLMusic.apk" \
+              --target "${{ github.sha }}"
+          fi
+          gh release upload xlmusic-latest XLMusic.apk --clobber

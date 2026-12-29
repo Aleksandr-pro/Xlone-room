@@ -3,6 +3,11 @@ name: Build StudioEffect(SU) APK
 on:
   push:
     branches: [main, 'arena/**']
+    paths:
+      - 'apps/studio-effect-su/**'
+      - '!apps/studio-effect-su/**/*.md'
+      - '.github/workflows/studioeffect-ci.yml'
+      - 'package-lock.json'
   workflow_dispatch:
 
 permissions:
@@ -86,3 +91,14 @@ jobs:
             --title "StudioEffect(SU) v1.3.${{ github.run_number }}" \
             --notes "Нативный Android APK (${SIZE_H}) — CapCut-style мобильный интерфейс + весь функционал After Effects (RU/EN)." \
             --latest
+
+      - name: Update stable release link (studioeffect-latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! gh release view studioeffect-latest >/dev/null 2>&1; then
+            gh release create studioeffect-latest --title "StudioEffect(SU) — последняя сборка" \
+              --notes "Постоянная ссылка на самый свежий APK: https://github.com/Aleksandr-pro/Xlone-room/releases/download/studioeffect-latest/StudioEffect-SU.apk" \
+              --target "${{ github.sha }}"
+          fi
+          gh release upload studioeffect-latest StudioEffect-SU.apk --clobber

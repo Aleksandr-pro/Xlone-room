@@ -1,0 +1,506 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useT } from '../lib/i18n';
+import {
+  ACTIVE_SOURCES,
+  KEYLESS_SOURCES,
+  clearRecentSearches,
+  core,
+  pushRecentSearch,
+  recentSearches,
+  searchMode,
+  searchOpen,
+  searchSources,
+  toast,
+  verifyPlayability,
+  type ProbeResult,
+} from '../lib/platform';
+import { addTracks, playTracks, toggleLike, useApp } from '../lib/store';
+import { sourceLabel } from '../lib/format';
+import type { SearchVariant, SourceStatus, Track } from '../lib/types';
+import { Chip, Cover, Empty, Icon, Segmented, TrackRow } from '../ui/kit';
+import { AddToPlaylistSheet } from '../ui/AddToPlaylist';
+
+
+
+type SortKey = 'relevance' | 'duration' | 'source';
+
+
+const VARIANT_LABEL: Record<string, [string, string]> = {
+  original: ['как ввели', 'as typed'],
+  clean: ['без лишних слов', 'noise removed'],
+  translit: ['транслит', 'transliterated'],
+  swap: ['слова местами', 'words swapped'],
+  token: ['ключевое слово', 'key word'],
+};
+
+const WHY_LABEL: Record<string, [string, string]> = {
+  exact: ['точное', 'exact'],
+  translit: ['транслит', 'translit'],
+  artist: ['исполнитель', 'artist'],
+  full: ['полный', 'full'],
+  preview: ['превью', 'preview'],
+};
+
+export function SearchScreen({ initialQuery = '', onOpenSettings }: { initialQuery?: string; onOpenSettings?: () => void }) {
+  const t = useT();
+  const app = useApp();
+
+  const [query, setQuery] = useState(initialQuery);
+  const mode = searchMode();
+  const [sources, setSources] = useState<string[]>(() => searchSources(app.library.settings.providers ?? []));
+  const activeIds = useMemo(() => searchSources(app.library.settings.providers ?? []), [app.library.settings.providers, mode]);
+  const [items, setItems] = useState<Track[]>([]);
+  const [stats, setStats] = useState<SourceStatus[]>([]);
+  const [variants, setVariants] = useState<SearchVariant[]>([]);
+  const [used, setUsed] = useState<SearchVariant[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  // Превью в приложении нет: ищем и играем только полные версии.
+  const [fullOnly] = useState(true);
+  const [sort, setSort] = useState<SortKey>('relevance');
+  const [recent, setRecent] = useState<string[]>(() => recentSearches());
+  const [sheetTrack, setSheetTrack] = useState<Track | null>(null);
+  const requestId = useRef(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // Локальные совпадения ищет ядро — они появляются ещё до ответа каталогов.
+  const local = useMemo(() => {
+    const trimmed = query.trim();
+    if (trimmed.length < 2) return [] as Track[];
+    const suggestion = core('search.suggest', {
+      query: trimmed,
+      items: Object.values(app.library.tracks),
+      recent,
+      limit: 5,
+    }) as { tracks?: Track[] };
+    return (suggestion?.tracks ?? []).slice(0, 4);
+  }, [query, app.library.tracks, recent]);
+
+  const completions = useMemo(() => {
+    const trimmed = query.trim();
+    if (!trimmed) return [] as string[];
+    const suggestion = core('search.suggest', {
+      query: trimmed,
+      items: Object.values(app.library.tracks),
+      recent,
+      limit: 3,
+    }) as { queries?: string[] };
+    return (suggestion?.queries ?? []).filter((item) => item.toLowerCase() !== trimmed.toLowerCase()).slice(0, 4);
+  }, [query, app.library.tracks, recent]);
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (trimmed.length < 2) {
+      setItems([]);
+      setStats([]);
+      setVariants([]);
+      setUsed([]);
+      setLoading(false);
+      setError('');
+      return;
+    }
+
+    const id = requestId.current + 1;
+    requestId.current = id;
+    setLoading(true);
+    setError('');
+
+    const timer = setTimeout(() => {
+      searchOpen(trimmed, sources, {
+        fullOnly,
+        onSource: (status) => {
+          if (requestId.current !== id || status.id === '*') return;
+          setStats((current) => {
+            const next = current.filter((item) => item.id !== status.id);
+            next.push(status);
+            return next.sort((a, b) => a.id.localeCompare(b.id));
+          });
+        },
+        onStage: (stage) => {
+          if (requestId.current !== id) return;
+          setVariants(stage.variants);
+          setUsed(stage.used);
+        },
+      })
+        .then((result) => {
+          if (requestId.current !== id) return;
+          setItems(result.items);
+          // Проверяем показанные треки и убираем те, что не отдают звук:
+          // в списке остаётся только то, что действительно играет.
+          void verifyPlayability(result.items).then((dead) => {
+            if (!dead.length) return;
+            const drop = new Set(dead);
+            setItems((prev) => prev.filter((item) => !drop.has(item.id)));
+          });
+          setStats(result.stats);
+          setVariants(result.variants);
+          setUsed(result.used);
+          if (!result.items.length) {
+            const dead = result.stats.length > 0 && result.stats.every((status) => status.state === 'error');
+            setError(
+              dead
+                ? t(
+                    'Сеть не ответила. Попробуйте ещё раз через минуту.',
+                    'Catalogues did not respond — the network looks down. Try again in a minute.',
+                  )
+                : t(
+                    'Ничего не нашлось. Попробуйте латиницу, часть названия или имя исполнителя.',
+                    'No catalogue returned a match. Try Latin spelling, part of the title, or the artist name.',
+                  ),
+            );
+          }
+        })
+        .catch(() =>
+          setError(t('Сеть не отвечает — проверьте подключение', 'Network is not responding — check your connection')),
+        )
+        .finally(() => {
+          if (requestId.current === id) setLoading(false);
+        });
+    }, 150);
+
+    return () => clearTimeout(timer);
+  }, [query, sources.join(','), fullOnly, t]);
+
+  const toggleSource = (id: string) => {
+    setSources((current) => {
+      const next = current.includes(id) ? current.filter((item) => item !== id) : [...current, id];
+      return next.length ? next : current;
+    });
+  };
+
+  const submit = useCallback(
+    (value?: string) => {
+      const trimmed = (value ?? query).trim();
+      if (trimmed.length < 2) return;
+      if (value) setQuery(value);
+      setRecent(pushRecentSearch(trimmed));
+      inputRef.current?.blur();
+    },
+    [query],
+  );
+
+  const sorted = useMemo(() => {
+    const copy = [...items];
+    if (sort === 'duration') return copy.sort((a, b) => (b.durationMs || 0) - (a.durationMs || 0));
+    if (sort === 'source') return copy.sort((a, b) => String(a.source).localeCompare(String(b.source)));
+    return copy;
+  }, [items, sort]);
+
+
+  const saveAll = () => {
+    addTracks(items);
+    toast(t('Результаты сохранены в библиотеку', 'Results saved to library'));
+  };
+
+  return (
+    <div>
+      <h1 className="h1">{t('Поиск', 'Search')}</h1>
+      <div className="muted small" style={{ marginBottom: 14 }}>
+        {t(
+          'Полные треки, без превью и подписок. Поиск понимает транслит и находит даже с опечаткой.',
+          'Full tracks, no previews, no subscriptions. Search understands transliteration and typos.',
+        )}
+      </div>
+
+      <div className="search-dock">
+        <div className="search-field">
+          <Icon name="search" size={18} />
+          <input
+            ref={inputRef}
+            placeholder={t('Трек, исполнитель, альбом…', 'Track, artist, album…')}
+            value={query}
+            autoFocus
+            inputMode="search"
+            enterKeyHint="search"
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') submit();
+              if (event.key === 'Escape') setQuery('');
+            }}
+            aria-label={t('Поисковый запрос', 'Search query')}
+          />
+          {loading ? <span className="spinner" /> : null}
+          {query ? (
+            <button className="search-field__clear" onClick={() => setQuery('')} aria-label={t('Очистить', 'Clear')}>
+              <Icon name="close" size={13} />
+            </button>
+          ) : null}
+        </div>
+
+        <div className="src-row">
+          {ACTIVE_SOURCES.filter((source) => activeIds.includes(source.id)).map((source) => {
+            const status = stats.find((item) => item.id === source.id);
+            const on = sources.includes(source.id);
+            const failed = status?.state === 'error';
+            return (
+              <button
+                key={source.id}
+                className={`src-pill ${on ? 'src-pill--on' : ''} ${failed ? 'src-pill--err' : ''}`}
+                onClick={() => toggleSource(source.id)}
+                title={source.note}
+              >
+                <span className="src-dot" />
+                {source.label}
+                {on && status && status.state !== 'idle' && status.count > 0 ? (
+                  <span className="src-count">{status.count}</span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+
+        {variants.length > 1 ? (
+          <div className="variant-row">
+            {variants.map((variant) => {
+              const isUsed = used.some((item) => item.query === variant.query);
+              const label = VARIANT_LABEL[variant.kind] ?? VARIANT_LABEL.original;
+              return (
+                <span key={`${variant.kind}-${variant.query}`} className={`variant ${isUsed ? 'variant--used' : ''}`}>
+                  <Icon name={isUsed ? 'check' : 'link'} size={11} />
+                  {variant.query}
+                  <span style={{ opacity: 0.45 }}>· {t(label[0], label[1])}</span>
+                </span>
+              );
+            })}
+          </div>
+        ) : null}
+      </div>
+
+      {query.trim().length >= 2 ? (
+        <div className="search-meta">
+          <div className="small muted">
+            {loading && !items.length
+              ? t('Ищем…', 'Searching…')
+              : items.length
+                ? `${t('Найдено', 'Found')} ${items.length}`
+                : t('Пока пусто', 'Nothing yet')}
+          </div>
+          <div className="row" style={{ gap: 8 }}>
+            <button className="chip" onClick={saveAll} disabled={!items.length}>
+              <Icon name="download" size={13} />
+              {t('Сохранить', 'Save')}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {items.length > 1 ? (
+        <div className="filter-row" style={{ marginBottom: 10 }}>
+          <Segmented
+            items={[
+              { value: 'relevance', label: t('По релевантности', 'Relevance'), icon: 'signal' },
+              { value: 'duration', label: t('По длительности', 'Duration'), icon: 'clock' },
+              { value: 'source', label: t('По источнику', 'Source'), icon: 'layers' },
+            ]}
+            value={sort}
+            onChange={(next) => setSort(next as SortKey)}
+          />
+        </div>
+      ) : null}
+
+      {local.length ? (
+        <div style={{ marginBottom: 14 }}>
+          <div className="panel">
+            <div className="panel__head">
+              <Icon name="headphones" size={13} /> {t('В вашей библиотеке', 'In your library')}
+            </div>
+            {local.map((track) => (
+              <button
+                key={`local-${track.id}`}
+                className="local-card"
+                onClick={() => {
+                  const queue = local;
+                  playTracks(queue, queue.findIndex((item) => item.id === track.id));
+                }}
+              >
+                <Cover url={track.artworkUrl} label={track.artist || track.title} size={38} radius={11} />
+                <div className="list-item__text">
+                  <div className="list-item__title">{track.title}</div>
+                  <div className="list-item__sub">
+                    <span className="list-item__artist">{track.artist}</span>
+                  </div>
+                </div>
+                <span className="badge">{t('офлайн', 'offline')}</span>
+                <Icon name="play" size={15} filled />
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {loading && !items.length ? (
+        <div className="stack">
+          {[0, 1, 2, 3, 4].map((index) => (
+            <div className="row" key={index}>
+              <div className="skeleton" style={{ width: 44, height: 44, borderRadius: 12 }} />
+              <div style={{ flex: 1 }}>
+                <div className="skeleton" style={{ height: 12, width: '60%', borderRadius: 6 }} />
+                <div className="skeleton" style={{ height: 10, width: '35%', borderRadius: 6, marginTop: 6 }} />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : sorted.length ? (
+        <div>
+          {sorted.map((track, index) => (
+            <TrackRow
+              key={track.id}
+              track={track}
+              index={index}
+              playing={app.player.playing && app.player.track?.id === track.id}
+              active={app.player.track?.id === track.id}
+              onPlay={() => playTracks(sorted, index)}
+              onLike={() => {
+                addTracks([track]);
+                const nowLiked = toggleLike(track.id);
+                toast(nowLiked ? t('В избранном', 'Added to favourites') : t('Убрано из избранного', 'Removed from favourites'));
+              }}
+              onMore={() => setSheetTrack(track)}
+              liked={app.library.liked.includes(track.id)}
+              why={(track.why ?? [])
+                .map((code) => {
+                  const label = WHY_LABEL[code];
+                  return label ? t(label[0], label[1]) : '';
+                })
+                .filter(Boolean)}
+              right={<span className="badge">{sourceLabel(track.source)}</span>}
+            />
+          ))}
+        </div>
+      ) : query.trim().length >= 2 && !loading ? (
+        <Empty
+          icon="search"
+          title={error || t('Ничего не найдено', 'Nothing found')}
+          text={t(
+            'Попробуйте другое написание, транслит (Kino вместо Кино) или перенесите плейлист целиком — XLMusic сопоставит треки по похожести и длительности.',
+            'Try another spelling, transliteration (Kino instead of Кино), or import a whole playlist — the core matches tracks by similarity and duration.',
+          )}
+          action={
+            variants.length ? (
+              <div className="variant-row" style={{ justifyContent: 'center' }}>
+                {variants.map((variant) => (
+                  <button
+                    key={`try-${variant.query}`}
+                    className="variant"
+                    onClick={() => {
+                      setQuery(variant.query);
+                      submit(variant.query);
+                    }}
+                  >
+                    <Icon name="refresh" size={11} />
+                    {variant.query}
+                  </button>
+                ))}
+              </div>
+            ) : null
+          }
+        />
+      ) : (
+        <div className="stack" style={{ marginTop: 14 }}>
+          {recent.length ? (
+            <div className="panel">
+              <div className="panel__head">
+                <Icon name="history" size={13} /> {t('Недавние запросы', 'Recent searches')}
+                <button
+                  className="section__link"
+                  style={{ marginLeft: 'auto' }}
+                  onClick={() => setRecent(clearRecentSearches())}
+                >
+                  {t('Очистить', 'Clear')}
+                </button>
+              </div>
+              <div className="recent-list">
+                {recent.map((item) => (
+                  <button
+                    key={item}
+                    className="recent__item"
+                    onClick={() => {
+                      setQuery(item);
+                      submit(item);
+                    }}
+                  >
+                    <Icon name="clock" size={14} />
+                    <span>{item}</span>
+                    <Icon name="arrowRight" size={14} />
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {completions.length ? (
+            <div className="panel">
+              <div className="panel__head">
+                <Icon name="sparkles" size={13} /> {t('Из вашей библиотеки', 'From your library')}
+              </div>
+              <div className="recent-list">
+                {completions.map((item) => (
+                  <button
+                    key={item}
+                    className="recent__item"
+                    onClick={() => {
+                      setQuery(item);
+                      submit(item);
+                    }}
+                  >
+                    <Icon name="disc" size={14} />
+                    <span>{item}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          <div className="panel">
+            <div className="panel__head">
+              <Icon name="info" size={13} /> {t('Как ищет XLMusic', 'How XLMusic searches')}
+            </div>
+            <div className="stack" style={{ gap: 10 }}>
+              <div className="row" style={{ alignItems: 'flex-start', gap: 10 }}>
+                <Icon name="globe" size={15} style={{ color: 'var(--gold)', marginTop: 2 }} />
+                <div className="small muted">
+                  {t(
+                    'SeFon отдаёт целые треки — без 30-секундных обрезков. Всё, что видно в выдаче, играет.',
+                    'One catalogue — SeFon. Full tracks, no 30-second cuts: everything you see plays.',
+                  )}
+                </div>
+              </div>
+              <div className="row" style={{ alignItems: 'flex-start', gap: 10 }}>
+                <Icon name="refresh" size={15} style={{ color: 'var(--gold)', marginTop: 2 }} />
+                <div className="small muted">
+                  {t(
+                    'Ядро разворачивает запрос: убирает «Remastered», пробует латиницу, меняет местами исполнителя и название.',
+                    'The core expands the query: strips “Remastered”, tries Latin spelling, swaps artist and title.',
+                  )}
+                </div>
+              </div>
+              <div className="row" style={{ alignItems: 'flex-start', gap: 10 }}>
+                <Icon name="layers" size={15} style={{ color: 'var(--gold)', marginTop: 2 }} />
+                <div className="small muted">
+                  {t(
+                    'Дубликаты склеиваются в один трек, а плашки объясняют, почему он в выдаче.',
+                    'Duplicates across catalogues merge into one track, and tags explain why it is in the results.',
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="card">
+            <div className="row" style={{ gap: 12 }}>
+              <Cover label="XL" size={46} radius={14} />
+              <div className="list-item__text">
+                <div className="list-item__title">{t('Ищете свой плейлист?', 'Looking for your playlist?')}</div>
+                <div className="list-item__sub">
+                  {t('Перенесите его из Spotify, Apple Music или Яндекс Музыки', 'Move it from Spotify, Apple Music or Yandex Music')}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <AddToPlaylistSheet track={sheetTrack} onClose={() => setSheetTrack(null)} />
+    </div>
+  );
+}
