@@ -78,3 +78,20 @@
 .mov-empty .big { color: var(--text-2); display: flex; justify-content: center; margin-bottom: 10px; }
 .mov-empty h3 { margin: 0 0 6px; font-size: 17px; }
 .mov-empty p { margin: 0; color: var(--text-2); font-size: 13.5px; line-height: 1.5; }
+
+/* --- Фиксы раскладки карточек OpenUI ---
+   Card variant="card" в библиотеке прозрачная (без фона, рамки и паддинга),
+   а root карточки — flex-column с большим gap. Даём фирменные поверхности
+   приложения и горизонтальные строки там, где задуманы. */
+.xl1c-home .openui-card,
+.xl1c-movements .openui-card { gap: 10px; }
+.xl1c-home .openui-card--variant-card,
+.xl1c-movements .openui-card--variant-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 16px 18px;
+}
+.xl1c-home .home-update { flex-direction: row; align-items: center; }
+.xl1c-movements .mov-card { flex-direction: row; align-items: center; }
+.xl1c-movements .mov-filter-card { flex-direction: row; align-items: center; }
