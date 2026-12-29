@@ -82,16 +82,29 @@ function toRow(line: OcrLine): OcrRow {
   return { text: cleanPiece(line.text), h: line.h, y: line.y + line.h / 2, x: line.x };
 }
 
-/** Формирует итоговый текстовый ряд из кусочков, убирая мусор. */
+/**
+ * Формирует итоговый текстовый ряд из кусочков, убирая мусор.
+ * Если в ряду два кегля (название слева, исполнитель справа) — ставим
+ * исполнителя первым, чтобы обычный импорт понял порядок.
+ */
 function rowText(parts: OcrRow[]): string {
   const kept = parts
-    .map((part) => part.text)
-    .filter((text) => text && !/^\d{1,3}[.)]?$/.test(text))
-    .filter((text) => !/^\d{1,2}:\d{2}(?::\d{2})?$/.test(text))
-    .map(stripNoise)
-    .filter((text) => text && !isJunk(text));
+    .filter((part) => part.text && !/^\d{1,3}[.)]?$/.test(part.text))
+    .filter((part) => !/^\d{1,2}:\d{2}(?::\d{2})?$/.test(part.text))
+    .map((part) => ({ text: stripNoise(part.text), h: part.h }))
+    .filter((part) => part.text && !isJunk(part.text));
   if (!kept.length) return '';
-  return kept.join(' — ');
+  if (kept.length === 1) return kept[0].text;
+
+  const heights = kept.map((part) => part.h);
+  const tallest = Math.max(...heights);
+  const smallest = Math.min(...heights);
+  if (smallest > 0 && tallest / smallest >= 1.15) {
+    const title = kept.filter((part) => part.h >= tallest * 0.9).map((part) => part.text).join(' ');
+    const artist = kept.filter((part) => part.h < tallest * 0.9).map((part) => part.text).join(' ');
+    if (title && artist) return `${artist} — ${title}`;
+  }
+  return kept.map((part) => part.text).join(' — ');
 }
 
 /**
