@@ -42,8 +42,8 @@ type ModalState =
   | { kind: 'photoView'; index: number }
   | null;
 
-const RELEASES_URL = 'https://github.com/Aleksandr-pro/Xlone-room/releases/download/xlone1c-v1.0.20/XLONE-1C.apk';
-const APP_VERSION = '1.0.20';
+const RELEASES_URL = 'https://github.com/Aleksandr-pro/Xlone-room/releases/download/xlone1c-v1.0.22/XLONE-1C.apk';
+const APP_VERSION = '1.0.22';
 const MAX_PHOTOS = 6;
 const CATEGORY_COLORS = ['#0B5FFF', '#16C784', '#FFB020', '#8B5CF6', '#EC4899', '#64748B', '#EF4444', '#06B6D4'];
 
