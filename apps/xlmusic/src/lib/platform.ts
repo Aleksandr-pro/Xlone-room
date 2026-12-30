@@ -23,6 +23,7 @@ interface NativeBridgeApi {
   toast(message: string): void;
   setWidgetSummary(json: string): void;
   refreshWidgets(): void;
+  pinWidget?(kind: string): boolean;
   platform(): string;
   httpGet(url: string): string;
   pickFile(): string | null;
@@ -110,12 +111,19 @@ function emit(state: PlayerState) {
 }
 
 const nativeEventHandlers = new Map<string, Set<(payload: string) => void>>();
+const pendingWidgetLinks = new Map<string, string>();
+const widgetLinks = new Set(['openPlaylistName', 'openMix', 'openLibrary']);
 
 /** Подписка на события из нативной оболочки: back, filePicked, shared, openMix… */
 export function onNativeEvent(name: string, handler: (payload: string) => void): () => void {
   const set = nativeEventHandlers.get(name) ?? new Set();
   set.add(handler);
   nativeEventHandlers.set(name, set);
+  const pending = pendingWidgetLinks.get(name);
+  if (pending !== undefined) {
+    pendingWidgetLinks.delete(name);
+    handler(pending);
+  }
   return () => {
     set.delete(handler);
   };
@@ -130,7 +138,9 @@ function dispatchNativeEvent(name: string, payload: string) {
       /* битый пакет — игнорируем */
     }
   }
-  nativeEventHandlers.get(name)?.forEach((handler) => handler(payload));
+  const handlers = nativeEventHandlers.get(name);
+  if (handlers?.size) handlers.forEach((handler) => handler(payload));
+  else if (widgetLinks.has(name)) { pendingWidgetLinks.clear(); pendingWidgetLinks.set(name, payload); }
 }
 
 if (typeof window !== 'undefined') {
@@ -349,6 +359,12 @@ export function platformInfo(): { version?: string; versionCode?: number; coreVe
   } catch {
     return {};
   }
+}
+
+export type HomeWidgetKind = 'studio' | 'vinyl' | 'pocket' | 'pulse' | 'crate';
+/** Native launcher always owns and confirms widget placement. */
+export function pinHomeWidget(kind: HomeWidgetKind): boolean {
+  try { return window.AndroidBridge?.pinWidget?.(kind) === true; } catch { return false; }
 }
 
 export function setWidgetSummary(summary: { playlists: Array<{ id: string; name: string; count: number }>; likes: number; total: number }): void {

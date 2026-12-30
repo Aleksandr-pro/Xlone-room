@@ -51,6 +51,7 @@
 
         <receiver
             android:name=".widget.PlayerWidget"
+            android:label="@string/widget_player_name"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -65,6 +66,7 @@
 
         <receiver
             android:name=".widget.PlaylistsWidget"
+            android:label="@string/widget_playlists_name"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -73,6 +75,33 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_playlists_info" />
+        </receiver>
+
+        <receiver android:name=".widget.VinylWidget"
+            android:label="@string/widget_vinyl_name" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_vinyl_info" />
+        </receiver>
+
+        <receiver android:name=".widget.MiniWidget"
+            android:label="@string/widget_mini_name" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_mini_info" />
+        </receiver>
+
+        <receiver android:name=".widget.StripWidget"
+            android:label="@string/widget_strip_name" android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/widget_strip_info" />
         </receiver>
 
         <!-- Карточки для соцсетей: отдаём PNG из кэша через content:// -->

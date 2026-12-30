@@ -134,6 +134,7 @@ class MainActivity : Activity() {
         when {
             deeplink.startsWith("playlist:") -> pushEvent("openPlaylistName", deeplink.removePrefix("playlist:"))
             deeplink == "openMix" -> pushEvent("openMix", "")
+            deeplink == "openLibrary" -> pushEvent("openLibrary", "")
             else -> pushEvent("deeplink", deeplink)
         }
     }
@@ -468,6 +469,9 @@ class MainActivity : Activity() {
         fun setWidgetSummary(json: String) {
             WidgetSupport.saveSummary(this@MainActivity, json)
         }
+
+        @JavascriptInterface
+        fun pinWidget(kind: String): Boolean = WidgetSupport.requestPin(this@MainActivity, kind)
 
         @JavascriptInterface
         fun refreshWidgets() {

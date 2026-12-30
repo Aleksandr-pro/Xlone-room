@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { useT } from '../lib/i18n';
-import { exportFile, isNative, onNativeEvent, openUrl, pickFile, platformInfo, storageWrite, toast } from '../lib/platform';
+import { exportFile, isNative, onNativeEvent, openUrl, pickFile, platformInfo, pinHomeWidget, storageWrite, toast, type HomeWidgetKind } from '../lib/platform';
 import { allTracks, updateSettings, useApp, restoreLibrary } from '../lib/store';
 import { formatLongDuration, trackCountLabel } from '../lib/format';
-import { Icon, Toggle, gradientFor } from '../ui/kit';
+import { Icon, Toggle } from '../ui/kit';
 import { CatalogPanel } from '../ui/CatalogPanel';
 
 export function SettingsScreen() {
@@ -34,6 +34,13 @@ export function SettingsScreen() {
     [t],
   );
 
+  const widgetCatalog: Array<{kind: HomeWidgetKind; name: string; size: string; desc: string}> = [
+    { kind:'studio', name:'Studio', size:'4 × 2', desc:t('Обложка, прогресс и три кнопки','Cover, progress and three controls') },
+    { kind:'vinyl', name:'Vinyl', size:'3 × 4', desc:t('Виниловая пластинка и таймкод','Vinyl sleeve and playback time') },
+    { kind:'pocket', name:'Pocket', size:'2 × 2', desc:t('Компактный плеер','Compact player') },
+    { kind:'pulse', name:'Pulse', size:'4 × 1', desc:t('Узкая полоса управления','Slim playback strip') },
+    { kind:'crate', name:'Crate', size:'4 × 3', desc:t('Плейлисты и быстрый микс','Playlists and quick mix') },
+  ];
   const totalMs = tracks.reduce((sum, track) => sum + track.durationMs, 0);
 
   return (
@@ -78,47 +85,27 @@ export function SettingsScreen() {
       <div className="section__head" style={{ marginTop: 22 }}>
         <h2 className="h2">{t('Виджеты на главный экран', 'Home screen widgets')}</h2>
       </div>
-      <div className="card">
-        <div className="row" style={{ gap: 12, marginBottom: 10 }}>
-          <div
-            style={{
-              width: 40,
-              height: 40,
-              borderRadius: 13,
-              background: gradientFor('widget'),
-              color: '#0b0b0b',
-              display: 'grid',
-              placeItems: 'center',
-              boxShadow: 'inset 0 1px 0 rgba(255,255,255,.45)',
-            }}
-          >
-            <Icon name="widget" size={18} />
-          </div>
-          <div className="list-item__text">
-            <div className="list-item__title">{t('Три виджета XLMusic', 'Three XLMusic widgets')}</div>
-            <div className="list-item__sub">
-              {t('«Сейчас играет», «Плейлисты», «Быстрый микс»', 'Now Playing, Playlists, Quick Mix')}
+      <div className="card widget-catalog">
+        <div className="widget-catalog__intro">
+          <span className="widget-catalog__badge"><Icon name="widget" size={20} /></span>
+          <div><div className="list-item__title">Vinyl Noir</div><div className="muted small">{t('Пять нативных виджетов','Five native widgets')}</div></div>
+        </div>
+        {widgetCatalog.map(item => (
+          <div className="widget-catalog__row" key={item.kind}>
+            <div className={`widget-catalog__art widget-catalog__art--${item.kind}`} aria-hidden="true"><i /><b /></div>
+            <div className="widget-catalog__text">
+              <div className="widget-catalog__title">{item.name} <span>{item.size}</span></div>
+              <div className="muted small">{item.desc}</div>
             </div>
+            <button className="widget-catalog__add" aria-label={t(`Добавить ${item.name}`, `Add ${item.name}`)} onClick={() => {
+              if (!pinHomeWidget(item.kind)) toast(t('Долгое нажатие на рабочем столе → Виджеты → XLMusic','Long-press the home screen → Widgets → XLMusic'));
+            }}><Icon name="plus" size={18} /></button>
           </div>
+        ))}
+        <div className="muted small" style={{lineHeight:1.6,marginTop:12}}>
+          {t('Нажмите «+» и подтвердите размещение. Если лаунчер не поддерживает добавление из приложения: долгое нажатие на рабочем столе → Виджеты → XLMusic.','Tap + and confirm placement. If your launcher does not support pinning: long-press the home screen → Widgets → XLMusic.')}
         </div>
-        <div className="muted small" style={{ lineHeight: 1.6 }}>
-          {t(
-            '1. Долгое нажатие на свободном месте рабочего стола.\n2. «Виджеты» → найдите XLMusic.\n3. Перетащите нужный виджет на экран. Кнопки «предыдущий», «плей/пауза» и «следующий» работают прямо с домашнего экрана.',
-            '1. Long-press an empty spot on the home screen.\n2. "Widgets" → find XLMusic.\n3. Drag the widget you want. Previous, play/pause and next buttons work right from the home screen.',
-          )
-            .split('\n')
-            .map((line) => (
-              <div key={line} style={{ marginBottom: 2 }}>
-                {line}
-              </div>
-            ))}
-        </div>
-        {!isNative ? (
-          <div className="hint-box hint-box--info" style={{ marginTop: 12 }}>
-            <Icon name="globe" size={16} />
-            <div>{t('Виджеты доступны в установленном APK на Android.', 'Widgets are available in the installed Android APK.')}</div>
-          </div>
-        ) : null}
+        {!isNative ? <div className="hint-box hint-box--info" style={{marginTop:12}}><Icon name="globe" size={16}/><div>{t('Виджеты доступны в установленном APK на Android.','Widgets are available in the installed Android APK.')}</div></div> : null}
       </div>
 
       <div className="section__head" style={{ marginTop: 22 }}>

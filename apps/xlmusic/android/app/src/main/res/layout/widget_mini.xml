@@ -1,0 +1,13 @@
+<?xml version='1.0' encoding='utf-8'?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:id="@+id/widget_root" android:background="@drawable/widget_glass_bg">
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:id="@+id/widget_backdrop" android:scaleType="fitXY" android:contentDescription="@null" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="9dp">
+        <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+            <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:id="@+id/widget_art" android:scaleType="fitStart" android:contentDescription="@null" android:layout_marginEnd="20dp" android:src="@drawable/widget_record_preview" />
+            <ImageButton android:layout_width="40dp" android:layout_height="40dp" android:id="@+id/widget_toggle" android:background="@drawable/widget_play_bg" android:src="@drawable/ic_w_play_dark" android:padding="11dp" android:scaleType="fitCenter" android:contentDescription="@string/widget_play" android:layout_gravity="bottom|end" />
+        </FrameLayout>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/app_name" android:textSize="13sp" android:textColor="#F8F4EF" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:layout_marginTop="4dp" android:id="@+id/widget_title" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/widget_empty" android:textSize="10sp" android:textColor="#D2C6CA" android:textStyle="normal" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:layout_marginTop="2dp" android:id="@+id/widget_artist" />
+        <ProgressBar android:layout_width="match_parent" android:layout_height="3dp" android:id="@+id/widget_progress" style="?android:attr/progressBarStyleHorizontal" android:max="1000" android:progress="0" android:progressDrawable="@drawable/widget_progress_drawable" android:layout_marginTop="6dp" />
+    </LinearLayout>
+</FrameLayout>

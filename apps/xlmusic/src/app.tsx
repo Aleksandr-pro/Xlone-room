@@ -84,14 +84,20 @@ export function App() {
       closeTopLayer();
     });
     const offPlaylist = onNativeEvent('openPlaylistName', (name) => {
-      const found = app.library.playlists.find((item) => item.name === name);
-      if (found) openPlaylist(found.id);
+      const found = app.library.playlists.find((item) => item.id === name) ?? app.library.playlists.find((item) => item.name === name);
+      if (found) { setArtistName(null); setNowPlaying(false); setQueueOpen(false); setAddSheet(false); openPlaylist(found.id); }
     });
-    const offMix = onNativeEvent('openMix', () => setTab('mix'));
+    const openWidgetTab = (target: 'mix' | 'library') => {
+      setArtistName(null); setPlaylistId(null); setSettingsOpen(false); setNowPlaying(false);
+      setQueueOpen(false); setAddSheet(false); setTab(target); scrollToTop();
+    };
+    const offMix = onNativeEvent('openMix', () => openWidgetTab('mix'));
+    const offLibrary = onNativeEvent('openLibrary', () => openWidgetTab('library'));
     return () => {
       offBack();
       offPlaylist();
       offMix();
+      offLibrary();
     };
   }, [closeTopLayer, app.library.playlists]);
 

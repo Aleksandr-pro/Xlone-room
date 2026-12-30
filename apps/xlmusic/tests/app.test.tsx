@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from '../src/app';
 import { addTracks, createPlaylist, getState } from '../src/lib/store';
 import type { Track } from '../src/lib/types';
 import { Progress, Sheet } from '../src/ui/kit';
+import { SettingsScreen } from '../src/screens/Settings';
+import { pinHomeWidget } from '../src/lib/platform';
 
 const sample: Track = {
   id: 'audius:demo-1',
@@ -60,6 +62,36 @@ describe('оболочка приложения', () => {
     render(<App />);
     fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Библиотека' }));
     await waitFor(() => expect(screen.getByText('Мой тестовый плейлист')).toBeTruthy());
+  });
+
+  it('открывает плейлист по стабильному ID из Android-виджета', async () => {
+    createPlaylist('Widget direct link', {trackIds: [sample.id]});
+    const entry=getState().library.playlists.find(x=>x.name==='Widget direct link')!;
+    render(<App />);
+    act(()=>window.XLMusicNative?.onNativeEvent?.('openPlaylistName',entry.id));
+    await waitFor(()=>expect(screen.getByText('Widget direct link',{selector:'.playlist-hero__name'})).toBeTruthy());
+    act(()=>window.XLMusicNative?.onNativeEvent?.('openLibrary',''));
+    await waitFor(()=>expect(within(screen.getByRole('navigation')).getByRole('button',{name:'Библиотека'}).getAttribute('aria-current')).toBe('page'));
+  });
+
+  it('сохраняет ссылку виджета при холодном старте до монтирования React', async () => {
+    createPlaylist('Cold launch widget', {trackIds:[sample.id]});
+    const id=getState().library.playlists.find(x=>x.name==='Cold launch widget')!.id;
+    window.XLMusicNative?.onNativeEvent?.('openPlaylistName',id);
+    render(<App />);
+    await waitFor(()=>expect(screen.getByText('Cold launch widget',{selector:'.playlist-hero__name'})).toBeTruthy());
+  });
+
+  it('показывает каталог пяти виджетов и отправляет точный тип в Android', () => {
+    render(<SettingsScreen />);
+    const request=vi.fn(()=>true);
+    window.AndroidBridge={pinWidget:request} as unknown as typeof window.AndroidBridge;
+    for(const name of ['Studio','Vinyl','Pocket','Pulse','Crate']) {
+      fireEvent.click(screen.getByRole('button',{name:`Добавить ${name}`}));
+    }
+    expect(request.mock.calls).toEqual([['studio'],['vinyl'],['pocket'],['pulse'],['crate']]);
+    delete window.AndroidBridge;
+    expect(pinHomeWidget('studio')).toBe(false);
   });
 
   it('открывает экран импорта', async () => {

@@ -1,0 +1,29 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="widget_player_name">XLMusic · Studio 4×2</string>
+    <string name="widget_player_desc">Cover, progress and three playback controls</string>
+    <string name="widget_playlists_name">XLMusic · Crate 4×3</string>
+    <string name="widget_playlists_desc">Three playlist shortcuts and daily mix</string>
+    <string name="widget_vinyl_name">XLMusic · Vinyl 3×4</string>
+    <string name="widget_vinyl_desc">Large record artwork, playback time and controls</string>
+    <string name="widget_mini_name">XLMusic · Pocket 2×2</string>
+    <string name="widget_mini_desc">Pocket cover and play/pause</string>
+    <string name="widget_strip_name">XLMusic · Pulse 4×1</string>
+    <string name="widget_strip_desc">Slim player with track, progress and controls</string>
+    <string name="widget_brand">XLMUSIC</string>
+    <string name="widget_paused">PAUSED</string>
+    <string name="widget_play">Play</string>
+    <string name="widget_pause">Pause</string>
+    <string name="widget_previous">Previous track</string>
+    <string name="widget_next_track">Next track</string>
+    <string name="widget_pick">Create your first playlist in XLMusic</string>
+    <string name="widget_empty">Choose a track</string>
+    <string name="widget_now_playing">NOW PLAYING</string>
+    <string name="widget_playlists_title">PLAYLISTS</string>
+    <string name="widget_mix">Mix</string>
+    <string name="widget_tracks">Tracks</string>
+    <plurals name="widget_track_count">
+        <item quantity="one">%d track</item>
+        <item quantity="other">%d tracks</item>
+    </plurals>
+</resources>

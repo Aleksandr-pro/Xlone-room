@@ -414,3 +414,32 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   .share-story-sheet .share-preview { gap:6px; }
   .share-story-sheet .share-sheet__note { font-size:10px; }
 }
+
+/* Vinyl Noir native widget catalogue. The actual widgets live in Android RemoteViews. */
+.widget-catalog { display:grid; gap:8px; }
+.widget-catalog__intro { display:flex; align-items:center; gap:11px; margin-bottom:5px; }
+.widget-catalog__badge { display:grid; place-items:center; width:44px; height:44px; color:#211716; border-radius:14px; background:linear-gradient(145deg,#f9e5c3,#c88e5b); }
+.widget-catalog__row { display:flex; align-items:center; min-height:64px; gap:11px; padding:9px; border-radius:15px; border:1px solid #b7a59229; background:linear-gradient(135deg,#372b293e,#757d8c0a); }
+.widget-catalog__art { position:relative; overflow:hidden; flex:none; width:56px; height:45px; border-radius:10px; background:radial-gradient(ellipse at 80% 0,#9867478a,transparent 80%),#181922; box-shadow:inset 0 0 0 1px #e9bd842b; }
+.widget-catalog__art i { position:absolute; top:7px; left:7px; width:28px; height:28px; border-radius:50%; background:repeating-radial-gradient(circle,#151720 0 1px,#434651 1px 2px); box-shadow:4px 0 0 #0002; }
+.widget-catalog__art i::after { content:''; position:absolute; inset:10px; border-radius:50%; background:#e9bd84; }
+.widget-catalog__art b { position:absolute; top:8px; left:4px; width:23px; height:25px; border-radius:4px; background:linear-gradient(130deg,#54505a,#22242c); border:1px solid #edddc64d; }
+.widget-catalog__art--vinyl { width:45px; height:53px; margin-inline:5px 6px; }
+.widget-catalog__art--vinyl i { top:5px; left:12px; }
+.widget-catalog__art--vinyl b { top:6px; left:5px; }
+.widget-catalog__art--vinyl::after,.widget-catalog__art--pocket::after { content:''; position:absolute; bottom:7px; left:8px; right:8px; height:3px; border-radius:9px; background:#e9bd84; }
+.widget-catalog__art--pocket { width:45px; margin-inline:5px 6px; }
+.widget-catalog__art--pocket i { width:22px; height:22px; left:8px; top:5px; }
+.widget-catalog__art--pocket i::after { inset:7px; }
+.widget-catalog__art--pocket b { width:19px; height:19px; top:7px; left:5px; }
+.widget-catalog__art--pulse { height:28px; }
+.widget-catalog__art--pulse i,.widget-catalog__art--pulse b { left:5px; top:5px; width:16px; height:17px; }
+.widget-catalog__art--pulse::after { content:''; position:absolute; width:11px; height:11px; right:6px; top:8px; border-radius:50%; background:#e9bd84; }
+.widget-catalog__art--crate i { background:linear-gradient(130deg,#5d5366,#282631); width:13px; height:11px; left:7px; top:5px; border-radius:3px; box-shadow:0 13px #635045,0 26px #3c5b60; }
+.widget-catalog__art--crate i::after { display:none; }
+.widget-catalog__art--crate b { width:24px; height:3px; top:10px; left:24px; border:0; border-radius:9px; background:#d5c0a8; box-shadow:0 13px #bbaeb7,0 26px #aabfc2; }
+.widget-catalog__text { flex:1; min-width:0; }
+.widget-catalog__title { font-size:14px; font-weight:750; margin-bottom:4px; color:var(--text); }
+.widget-catalog__title span { font-size:10px; font-weight:600; color:#e9bd84; margin-left:5px; }
+.widget-catalog__add { flex:0 0 38px; width:38px; height:38px; display:grid; place-items:center; border-radius:13px; color:#f9e5c3; background:#e9bd8414; border:1px solid #e9bd8433; }
+.widget-catalog__add:active { background:#e9bd8438; }

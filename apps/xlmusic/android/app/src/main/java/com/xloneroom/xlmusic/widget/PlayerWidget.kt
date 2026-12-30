@@ -11,16 +11,26 @@ import com.xloneroom.xlmusic.PlaybackService
  * Виджет «Сейчас играет»: обложка, название, артист и кнопки ⏮ ⏯ ⏭,
  * которые работают прямо с домашнего экрана.
  */
-class PlayerWidget : AppWidgetProvider() {
+open class WidgetReceiver(private val library: Boolean = false) : AppWidgetProvider() {
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        WidgetSupport.refreshFromReceiver(context, goAsync(), library)
+    }
+
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: android.os.Bundle) {
+        WidgetSupport.refreshFromReceiver(context, goAsync(), library)
+    }
+}
+
+class VinylWidget : WidgetReceiver()
+class MiniWidget : WidgetReceiver()
+class StripWidget : WidgetReceiver()
+
+class PlayerWidget : WidgetReceiver() {
 
     companion object {
         const val ACTION_TOGGLE = "com.xloneroom.xlmusic.WIDGET_TOGGLE"
         const val ACTION_NEXT = "com.xloneroom.xlmusic.WIDGET_NEXT"
         const val ACTION_PREV = "com.xloneroom.xlmusic.WIDGET_PREV"
-    }
-
-    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        WidgetSupport.updatePlayer(context)
     }
 
     override fun onReceive(context: Context, intent: Intent) {

@@ -1,23 +1,14 @@
 package com.xloneroom.xlmusic.widget
 
-import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProvider
 import android.content.Context
+import android.content.Intent
 
-/**
- * Виджет «Плейлисты»: три последних плейлиста и кнопка «Микс».
- * Тап по строке открывает приложение сразу на нужном плейлисте.
- */
-class PlaylistsWidget : AppWidgetProvider() {
-
-    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        WidgetSupport.updatePlaylists(context)
-    }
-
-    override fun onReceive(context: Context, intent: android.content.Intent) {
+/** Existing provider identity is retained so already placed widgets survive updates. */
+class PlaylistsWidget : WidgetReceiver(true) {
+    override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action == "com.xloneroom.xlmusic.WIDGET_SUMMARY") {
-            WidgetSupport.updatePlaylists(context)
+            WidgetSupport.refreshFromReceiver(context, goAsync(), true)
         }
     }
 }

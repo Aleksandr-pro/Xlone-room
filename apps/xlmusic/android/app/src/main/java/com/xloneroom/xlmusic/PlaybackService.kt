@@ -719,6 +719,7 @@ class PlaybackService : Service() {
             artworkExecutor.execute {
                 val bitmap = Artwork.load(artworkUrl)
                 if (bitmap != null) {
+                    WidgetSupport.updatePlayerAsync(this@PlaybackService)
                     handler.post {
                         currentArtwork = bitmap
                         val withArt = MediaMetadataCompat.Builder()

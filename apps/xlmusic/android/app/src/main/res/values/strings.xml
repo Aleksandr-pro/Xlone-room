@@ -1,16 +1,34 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="app_name">XLMusic</string>
-    <string name="widget_player_name">XLMusic · Сейчас играет</string>
-    <string name="widget_player_desc">Обложка, трек и кнопки управления прямо на главном экране</string>
-    <string name="widget_playlists_name">XLMusic · Плейлисты</string>
-    <string name="widget_playlists_desc">Ваши плейлисты и быстрый микс в один тап</string>
+    <string name="widget_player_name">XLMusic · Studio 4×2</string>
+    <string name="widget_player_desc">Студийный плеер: обложка, прогресс и три кнопки управления</string>
+    <string name="widget_playlists_name">XLMusic · Crate 4×3</string>
+    <string name="widget_playlists_desc">Три плейлиста и ежедневный микс</string>
     <string name="notification_channel">Воспроизведение</string>
     <string name="notification_channel_desc">Управление музыкой и экран блокировки</string>
-    <string name="widget_empty">Нет треков</string>
-    <string name="widget_pick">Плейлисты не найдены</string>
+    <string name="widget_empty">Выберите трек</string>
+    <string name="widget_pick">Создайте первый плейлист в XLMusic</string>
     <string name="widget_mix">Микс</string>
     <string name="widget_now_playing">СЕЙЧАС ИГРАЕТ</string>
     <string name="widget_playlists_title">ПЛЕЙЛИСТЫ</string>
     <string name="widget_tracks">Треки</string>
+    <string name="widget_vinyl_name">XLMusic · Vinyl 3×4</string>
+    <string name="widget_vinyl_desc">Большая виниловая обложка, время трека и управление</string>
+    <string name="widget_mini_name">XLMusic · Pocket 2×2</string>
+    <string name="widget_mini_desc">Мини-плеер с обложкой и кнопкой плей/пауза</string>
+    <string name="widget_strip_name">XLMusic · Pulse 4×1</string>
+    <string name="widget_strip_desc">Тонкая полоса с названием трека, прогрессом и управлением</string>
+    <string name="widget_brand">XLMUSIC</string>
+    <string name="widget_paused">НА ПАУЗЕ</string>
+    <string name="widget_play">Воспроизвести</string>
+    <string name="widget_pause">Пауза</string>
+    <string name="widget_previous">Предыдущий трек</string>
+    <string name="widget_next_track">Следующий трек</string>
+    <plurals name="widget_track_count">
+        <item quantity="one">%d трек</item>
+        <item quantity="few">%d трека</item>
+        <item quantity="many">%d треков</item>
+        <item quantity="other">%d треков</item>
+    </plurals>
 </resources>

@@ -15,6 +15,8 @@ object Artwork {
 
     private val cache = LruCache<String, Bitmap>(12)
 
+    fun cached(url: String): Bitmap? = if (url.isEmpty()) null else cache.get(url)
+
     fun load(url: String): Bitmap? {
         if (url.isEmpty()) return null
         cache.get(url)?.let { return it }

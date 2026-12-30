@@ -71,8 +71,7 @@ function commit(next: Partial<AppState>) {
   subscribers.forEach((listener) => listener());
 }
 
-const persist = debounce((library: LibraryState) => {
-  storageWrite(STORAGE_KEY, JSON.stringify(library));
+function publishWidgetSummary(library: LibraryState) {
   setWidgetSummary({
     playlists: library.playlists.slice(0, 6).map((playlist) => ({
       id: playlist.id,
@@ -82,6 +81,13 @@ const persist = debounce((library: LibraryState) => {
     likes: library.liked.length,
     total: Object.keys(library.tracks).length,
   });
+}
+
+// Existing playlists are immediately available after an APK upgrade.
+publishWidgetSummary(state.library);
+const persist = debounce((library: LibraryState) => {
+  storageWrite(STORAGE_KEY, JSON.stringify(library));
+  publishWidgetSummary(library);
 }, 350);
 
 function commitLibrary(library: LibraryState) {
