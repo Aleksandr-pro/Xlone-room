@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocale, useT } from '../lib/i18n';
 import { useApp, updateSettings } from '../lib/store';
 import { Icon } from '../ui/kit';
-import { atlasBlob, buildVideoAtlas, canExportSocialVideo, cancelSocialExport, drawVideoFrame, SOCIAL_PALETTES, shareSocialVideo, socialVideoStatus, startSocialExport, VIDEO_FPS, VIDEO_H, VIDEO_THEMES, VIDEO_W, VIDEO_LENGTHS, videoLength, videoLengthLabel, videoTheme, type SocialJob, type VideoLength, type VideoRequest, type VideoTheme } from '../lib/social-video';
+import { atlasBlob, buildVideoAtlas, canExportSocialVideo, cancelSocialExport, drawVideoFrame, SOCIAL_PALETTES, shareSocialVideo, socialVideoStatus, startSocialExport, VIDEO_FPS, VIDEO_W, VIDEO_H, VIDEO_QUALITIES, videoQuality, videoHeight, type VideoQuality, VIDEO_THEMES, VIDEO_LENGTHS, videoLength, videoLengthLabel, videoTheme, type SocialJob, type VideoLength, type VideoRequest, type VideoTheme } from '../lib/social-video';
 
 export function SocialStudio({request,onClose}:{request:VideoRequest;onClose:()=>void}) {
   const t=useT(),locale=useLocale(),settings=useApp().library.settings;
   const [theme,setTheme]=useState<VideoTheme>(()=>videoTheme(settings.socialVideoTheme));
   const [duration,setDuration]=useState<VideoLength>(()=>videoLength(settings.socialVideoLength));
+  const [quality,setQuality]=useState<VideoQuality>(()=>videoQuality(settings.socialVideoQuality));
   const [atlas,setAtlas]=useState<HTMLCanvasElement|null>(null);
   const [job,setJob]=useState<SocialJob|null>(null);
   const [error,setError]=useState('');
@@ -22,9 +23,9 @@ export function SocialStudio({request,onClose}:{request:VideoRequest;onClose:()=
 
   useEffect(()=>{
     let active=true;setAtlas(null);setError('');
-    void buildVideoAtlas(request.track,theme,locale).then(a=>{if(active)setAtlas(a);}).catch(e=>{if(active)setError(String(e));});
+    void buildVideoAtlas(request.track,theme,locale,quality).then(a=>{if(active)setAtlas(a);}).catch(e=>{if(active)setError(String(e));});
     return()=>{active=false;};
-  },[request.track,theme,locale]);
+  },[request.track,theme,locale,quality]);
 
   useEffect(()=>{
     if(!atlas||!canvas.current)return;
@@ -48,19 +49,19 @@ export function SocialStudio({request,onClose}:{request:VideoRequest;onClose:()=
   },[]);
 
   async function record(){
-    if(!atlas||busy||!native)return;
+    if(!atlas||atlas.width!==quality||busy||!native)return;
     const abort=new AbortController();
     controller.current=abort;token.current='';setBusy(true);setError('');setJob({ok:true,phase:'uploading',progress:0});
     try{
       const png=await atlasBlob(atlas);
       if(abort.signal.aborted)return;
-      const id=await startSocialExport(png,theme,duration,id=>{token.current=id;},abort.signal);
+      const id=await startSocialExport(png,theme,duration,id=>{token.current=id;},abort.signal,quality);
       while(!abort.signal.aborted){
         const status=await socialVideoStatus(id);
         if(!alive.current||abort.signal.aborted)break;
         setJob(status);
         if(status.phase==='ready'){token.current='';break;}
-        if(status.phase==='error'||status.phase==='cancelled'||!status.ok){setError(status.error||t('Не удалось сохранить ролик','Could not save video'));token.current='';break;}
+        if(status.phase==='error'||status.phase==='cancelled'||!status.ok){setError((status.error||t('Не удалось сохранить ролик','Could not save video'))+(quality===1080?' · '+t('Попробуй HD (720p).','Try HD (720p).'):''));token.current='';break;}
         await new Promise(r=>setTimeout(r,450));
       }
     }catch(e){if(alive.current&&!abort.signal.aborted)setError(e instanceof Error?e.message:String(e));}
@@ -78,14 +79,14 @@ export function SocialStudio({request,onClose}:{request:VideoRequest;onClose:()=
     if(alive.current){setBusy(false);setJob({ok:true,phase:'cancelled',progress:0});}
   }
   const ready=job?.phase==='ready'&&job.token;
-  const selectTheme=(v:VideoTheme)=>{if(busy)return;setTheme(v);setJob(null);updateSettings({socialVideoTheme:v});};
+  const selectTheme=(v:VideoTheme)=>{if(busy||v===theme)return;setAtlas(null);setTheme(v);setJob(null);updateSettings({socialVideoTheme:v});};
   const selectLength=(v:VideoLength)=>{if(busy)return;setDuration(v);setJob(null);updateSettings({socialVideoLength:v});};
   const phase=job?.phase;
   const status=phase==='uploading'?t('Готовим кадры…','Preparing layers…'):phase==='encoding'?t('Записываем видео…','Rendering video…'):phase==='saving'?t('Сохраняем MP4…','Saving MP4…'):t('Готовим ролик…','Preparing video…');
   return <div className="social-studio" role="dialog" aria-modal="true" aria-label="Social Studio">
     <header className="social-studio__header">
       <button className="icon-btn" aria-label={t('Закрыть Social Studio','Close Social Studio')} onClick={onClose}><Icon name="back" size={21}/></button>
-      <div className="social-studio__brand"><span className="social-studio__spark">✦</span><div><strong>Social Studio</strong><small>{t('Музыка в кадре','Music in frame')}</small></div></div>
+      <div className="social-studio__brand"><span className="social-studio__spark">✦</span><div><strong>Social Studio</strong><small>{t('Cinematic Edition','Cinematic Edition')}</small></div></div>
       <span className="social-studio__badge">9:16</span>
     </header>
     <main className="social-studio__body">
@@ -95,7 +96,7 @@ export function SocialStudio({request,onClose}:{request:VideoRequest;onClose:()=
           {!atlas&&<div className="social-studio__loading"><span className="spinner"/>{t('Готовим фон…','Preparing background…')}</div>}
           {busy&&<div className="social-studio__record"><span/>REC</div>}
         </div>
-        <div className="social-studio__meta"><span>720 × 1280 · 24 FPS</span><span>MP4 · {videoLengthLabel(duration,locale)} · {t('без звука','silent')}</span></div>
+        <div className="social-studio__meta"><span>{quality} × {videoHeight(quality)} · 24 FPS</span><span>MP4 · {videoLengthLabel(duration,locale)} · {t('без звука','silent')}</span></div>
       </div>
       <div className="social-studio__controls">
         <div className="social-studio__track">
@@ -111,6 +112,8 @@ export function SocialStudio({request,onClose}:{request:VideoRequest;onClose:()=
             {theme===k&&<Icon name="check" size={13}/>}
           </button>)}
         </div>
+        <h3>{t('Качество','Quality')}</h3>
+        <div className="social-studio__quality">{VIDEO_QUALITIES.map(q=><button key={q} disabled={busy} aria-pressed={quality===q} className={quality===q?'active':''} onClick={()=>{if(q===quality)return;setAtlas(null);setQuality(q);setJob(null);updateSettings({socialVideoQuality:q});}}><b>{q===1080?'Full HD':'HD'}</b><small>{q}p · {q===1080?t('детализация','detail'):t('быстрее','faster')}</small></button>)}</div>
         <h3>{t('Длительность','Duration')}</h3>
         <div className="social-studio__length">{VIDEO_LENGTHS.map(n=><button key={n} disabled={busy} aria-pressed={duration===n} className={duration===n?'active':''} onClick={()=>selectLength(n)}>{videoLengthLabel(n,locale)}</button>)}</div>
         {duration>=60&&<div className="muted small">{t('Длинный ролик может занять несколько минут для сохранения.','Long exports may take several minutes to save.')}</div>}

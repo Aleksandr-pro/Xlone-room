@@ -1,6 +1,11 @@
 package com.xloneroom.xlmusic
 fun main(){
  val p=SocialVideoPolicy
+ check(p.qualities==setOf(720,1080))
+ check(p.height(1080)==1920);check(p.height(720)==1280);check(p.themes.size==8)
+ check(runCatching{p.height(1000)}.isFailure)
+ check(p.reserveBytes(240,1080)==273_554_432L)
+ check(p.bitrate(15,1080)==6_000_000)
  check(p.durations==setOf(10,15,30,60,120,180,240))
  for(s in p.durations){
    val frames=p.frames(s)

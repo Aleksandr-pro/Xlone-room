@@ -511,3 +511,14 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 
 .social-studio__length { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
 .social-studio__length button { padding:10px 5px; white-space:nowrap; }
+/* Cinematic print-like previews, with a visible quality choice. */
+.social-theme__art--night { background: #161a31 url('/cinematic/night.webp') center 56%/cover; }
+.social-theme__art--dream { background: #745449 url('/cinematic/dream.webp') center 43%/cover; }
+.social-theme__art--vinyl { background:radial-gradient(circle at 50% 50%,#e2ac73 0 10%,#151822 11% 15%,#53515b 16% 17%,#161820 18% 25%,#262831 26% 33%,#11141d 34% 46%,#9b664c 47% 48%,#20191d 49%); }
+.social-theme__art--minimal { background:radial-gradient(ellipse at 45% 30%,#9c8bbb,#475779 39%,#1a233a 75%); }
+:is(.social-theme__art--night,.social-theme__art--dream,.social-theme__art--vinyl,.social-theme__art--minimal) :is(i,b) { display:none; }
+.social-studio__quality { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px; }
+.social-studio__quality button { display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:10px 13px;background:#222530;border:1px solid #ffffff14;border-radius:13px;color:#e2d7de; }
+.social-studio__quality button.active { border-color:#e9bd84;background:#3e3131;color:#ffe6ba; }
+.social-studio__quality small { font-size:11px;color:#c5baca; }
+.social-studio__preview { border-radius:15px; }

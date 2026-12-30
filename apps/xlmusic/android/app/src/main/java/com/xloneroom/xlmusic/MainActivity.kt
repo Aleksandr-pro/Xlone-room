@@ -334,6 +334,7 @@ class MainActivity : Activity() {
             lower.endsWith(".css") -> "text/css"
             lower.endsWith(".svg") -> "image/svg+xml"
             lower.endsWith(".png") -> "image/png"
+            lower.endsWith(".webp") -> "image/webp"
             lower.endsWith(".jpg") || lower.endsWith(".jpeg") -> "image/jpeg"
             lower.endsWith(".json") || lower.endsWith(".webmanifest") -> "application/json"
             lower.endsWith(".woff2") -> "font/woff2"

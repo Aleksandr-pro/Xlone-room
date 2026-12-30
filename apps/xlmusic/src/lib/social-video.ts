@@ -2,7 +2,12 @@ import { nativeAsync, storyArtwork } from './platform';
 import type { Track } from './types';
 
 export const VIDEO_W=720, VIDEO_H=1280, VIDEO_FPS=24;
-export const VIDEO_THEMES=['noir','aurora','dusk','blue'] as const;
+export const VIDEO_THEMES=['night','dream','vinyl','minimal','noir','aurora','dusk','blue'] as const;
+export const VIDEO_QUALITIES=[720,1080] as const;
+export type VideoQuality=typeof VIDEO_QUALITIES[number];
+export const videoQuality=(v:unknown):VideoQuality=>v===720?720:1080;
+export const videoHeight=(width:VideoQuality)=>width*16/9;
+export const cinematic=(theme:VideoTheme)=>['night','dream','vinyl','minimal'].includes(theme);
 export type VideoTheme=typeof VIDEO_THEMES[number];
 export const VIDEO_LENGTHS=[10,15,30,60,120,180,240] as const;
 export type VideoLength=typeof VIDEO_LENGTHS[number];
@@ -20,6 +25,10 @@ export function requestSocialVideo(track:Pick<Track,'title'|'artist'|'artworkUrl
 }
 interface Theme { name:string; code:string; colors:[string,string,string];accent:string;light:string; tagline:string }
 export const SOCIAL_PALETTES:Record<VideoTheme,Theme>={
+  night:{name:'Night Drive',code:'01 / NIGHT',colors:['#060B1B','#273253','#100F20'],accent:'#8EB4FF',light:'#F5D7B5',tagline:'NIGHT DRIVE'},
+  dream:{name:'Dreamscape',code:'02 / DREAM',colors:['#325B71','#CB967B','#161F33'],accent:'#FFC8A3',light:'#FFEDD6',tagline:'DREAMSCAPE'},
+  vinyl:{name:'Vinyl 3D',code:'03 / VINYL',colors:['#251E21','#594231','#101218'],accent:'#F4B97B',light:'#FFF1D0',tagline:'ANALOG EDITION'},
+  minimal:{name:'Minimal',code:'04 / MINIMAL',colors:['#161B28','#313649','#10131D'],accent:'#BBD6F5',light:'#F7F4ED',tagline:'IN MY RHYTHM'},
   noir:{name:'Vinyl Noir',code:'01 / NOIR',colors:['#111018','#2D2026','#10131E'],accent:'#E6AE76',light:'#FCE5BE',tagline:'THE VINYL SESSIONS'},
   aurora:{name:'Aurora',code:'02 / AURORA',colors:['#14152B','#26345D','#100D23'],accent:'#A6E4DE',light:'#E3F4FD',tagline:'AFTER HOURS'},
   dusk:{name:'Golden Hour',code:'03 / DUSK',colors:['#21141C','#692E39','#231B28'],accent:'#FFBA83',light:'#FFF1D2',tagline:'GOLDEN HOUR'},
@@ -120,20 +129,91 @@ function monitor(c:CanvasRenderingContext2D,t:VideoTrack,key:VideoTheme,img:HTML
   text(c,locale==='ru'?'МУЗЫКА, КОТОРАЯ ОСТАЁТСЯ':'MUSIC THAT STAYS',W/2,1115,18,'#DACDD9',600,'center');
   shape(c,W/2-85,1140,170,42,21,'rgba(255,255,255,.06)','rgba(255,255,255,.13)');text(c,'XLMUSIC',W/2,1168,20,p.light,750,'center');
 }
+// Full-bleed art direction, with the title inside platform-safe margins.
+const CINEMA_IMAGES:Partial<Record<VideoTheme,string>>={night:'./cinematic/night.webp',dream:'./cinematic/dream.webp'};
+function coverImage(c:CanvasRenderingContext2D,img:HTMLImageElement,x:number,y:number,w:number,h:number) {
+  const z=Math.max(w/img.naturalWidth,h/img.naturalHeight);
+  c.drawImage(img,x+(w-img.naturalWidth*z)/2,y+(h-img.naturalHeight*z)/2,img.naturalWidth*z,img.naturalHeight*z);
+}
+function cinemaBackground(c:CanvasRenderingContext2D,key:VideoTheme,scene:HTMLImageElement|null,cover:HTMLImageElement|null,track:VideoTrack){
+  const p=SOCIAL_PALETTES[key];
+  const g=c.createLinearGradient(0,0,W,H);g.addColorStop(0,p.colors[0]);g.addColorStop(.5,p.colors[1]);g.addColorStop(1,p.colors[2]);c.fillStyle=g;c.fillRect(0,0,W,H);
+  if(scene)coverImage(c,scene,0,0,W,H);
+  if(key==='minimal'){
+    if(cover){c.save();c.filter='blur(28px) saturate(1.2)';coverImage(c,cover,-85,-85,W+170,H+170);c.restore();c.fillStyle='rgba(6,10,18,.48)';c.fillRect(0,0,W,H);}
+    else{pool(c,125,390,520,'#5166AF',.64);pool(c,680,520,460,'#B985C9',.34);pool(c,510,120,520,'#668BA0',.25);}
+    c.save();c.translate(360,430);c.rotate(-.27);
+    for(let i=0;i<9;i++){c.strokeStyle=rgba(p.light,.035+i*.012);c.lineWidth=1.4;c.beginPath();c.ellipse(0,0,180+i*20,250+i*20,0,0,Math.PI*2);c.stroke();}
+    c.restore();
+  }
+  if(key==='vinyl'){
+    pool(c,610,220,570,'#B57645',.35);pool(c,120,700,420,'#495875',.26);
+    c.save();c.shadowBlur=66;c.shadowColor='#050608';c.shadowOffsetY=35;c.beginPath();c.arc(360,464,285,0,Math.PI*2);c.fillStyle='#090A10';c.fill();c.restore();
+    record(c,360,452,282,p);
+    // Label follows the same rotation as the record. A highlight remains stationary in screen space.
+    c.save();c.beginPath();c.arc(360,452,94,0,Math.PI*2);c.clip();
+    if(cover)coverImage(c,cover,266,358,188,188);
+    else {const l=c.createLinearGradient(266,358,454,546);l.addColorStop(0,'#F3D1A0');l.addColorStop(1,'#AD7554');c.fillStyle=l;c.fillRect(266,358,188,188);text(c,'XL',360,464,54,'#30201D',850,'center');}
+    c.restore();c.beginPath();c.arc(360,452,5,0,Math.PI*2);c.fillStyle='#0B0A0C';c.fill();
+  }
+  const shade=c.createLinearGradient(0,0,0,H);shade.addColorStop(0,'rgba(3,5,12,.15)');shade.addColorStop(.28,'rgba(3,5,12,0)');shade.addColorStop(.55,'rgba(3,5,12,.06)');shade.addColorStop(.73,'rgba(3,5,12,.64)');shade.addColorStop(1,'rgba(3,5,12,.92)');c.fillStyle=shade;c.fillRect(0,0,W,H);
+  const v=c.createRadialGradient(360,490,220,360,490,850);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.35)');c.fillStyle=v;c.fillRect(0,0,W,H);
+}
+function cinematicTitle(c:CanvasRenderingContext2D,t:VideoTrack,key:VideoTheme,img:HTMLImageElement|null,locale:'ru'|'en'){
+  const p=SOCIAL_PALETTES[key],title=tidy(t.title,locale==='ru'?'Без названия':'Untitled'),artist=tidy(t.artist,locale==='ru'?'Неизвестный артист':'Unknown artist');
+  // Small optional cover anchors the music identity; never frame the whole scene as a player UI.
+  if(key==='minimal'&&img){c.save();c.translate(360,435);c.rotate(-.085);art(c,img,-181,-181,362,p,artist);c.restore();}
+  const x=58, width=508;
+  c.save();c.shadowColor='rgba(0,0,0,.7)';c.shadowBlur=14;c.shadowOffsetY=3;
+  text(c,p.tagline,x,792,17,p.light,750);
+  const ti=lines(c,title,width,66,32,850,2);
+  ti.rows.forEach((row,i)=>text(c,row,x,814+ti.size+i*ti.size*.99,ti.size,'#FFFBF5',850));
+  const end=814+ti.size+(ti.rows.length-1)*ti.size*.99;
+  const ar=lines(c,artist,width,30,21,550,2);
+  ar.rows.forEach((row,i)=>text(c,row,x,end+38+i*ar.size*1.12,ar.size,'#EEE9E7',550));
+  c.restore();
+  c.fillStyle=rgba(p.accent,.95);c.fillRect(x,774,52,3);
+  // Restrained editorial signature above the bottom app controls.
+  waveformLogo(c,x,1056,.64,p.accent);text(c,'XLMUSIC',x+34,1071,15,'#EAE5E0',700);
+}
+function cinematicMotion(c:CanvasRenderingContext2D,t:number,key:VideoTheme){
+  const p=SOCIAL_PALETTES[key],tau=2*Math.PI,phase=t*tau/8;
+  if(key==='night'){
+    // Rain drifts across the lens with varied length and depth; not audio-driven.
+    c.save();c.lineCap='round';
+    for(let i=0;i<42;i++){const speed=1+i%4,x=((i*143.9+Math.sin(phase+i)*68+W)%W),y=((i*167.3+phase/tau*H*speed)%H+H)%H;
+      const len=9+i%6*8;c.lineWidth=.7+i%3*.65;c.strokeStyle=rgba(i%4===0?'#FAD5AE':p.accent,.08+i%5*.032);c.beginPath();c.moveTo(x,y);c.lineTo(x-6-i%4*2,y+len);c.stroke();}
+    c.restore();pool(c,310+Math.sin(phase)*105,590,235,'#D58B82',.08);
+  }else if(key==='dream'){
+    pool(c,480+Math.sin(phase)*44,400+Math.cos(phase)*32,330,'#FFCE9E',.12);
+    c.save();c.lineCap='round';for(let i=0;i<32;i++){const x=90+(i*97.1)%540,y=650+(i*39.8)%510;
+      c.strokeStyle=rgba(p.light,.03+.07*(.5+.5*Math.sin(phase+i*.8)));c.lineWidth=1+i%2;c.beginPath();c.moveTo(x-8-i%7*4,y);c.lineTo(x+8+i%7*4,y);c.stroke();}c.restore();
+  }else if(key==='vinyl'){
+    pool(c,360+Math.cos(phase)*190,452+Math.sin(phase)*180,230,'#F0B976',.13);
+  }else{
+    pool(c,360+Math.sin(phase)*245,395+Math.cos(phase)*140,405,p.accent,.15);
+  }
+  c.save();for(let i=0;i<19;i++){const x=(i*153.23+35+Math.sin(phase+i)*52+W)%W,y=(i*96.71+80+Math.cos(phase+i*.3)*42+H)%H;c.fillStyle=rgba(p.light,.035+.11*(.5+.5*Math.sin(phase+i)));c.beginPath();c.arc(x,y,1+i%3*.8,0,tau);c.fill();}c.restore();
+}
+function loadScene(key:VideoTheme):Promise<HTMLImageElement|null>{
+  const url=CINEMA_IMAGES[key];if(!url)return Promise.resolve(null);
+  return new Promise(resolve=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=()=>resolve(null);i.src=url;});
+}
 async function image(url:string|undefined):Promise<HTMLImageElement|null>{
   if(!url)return null;
   const native=url.startsWith('data:image/')?null:await Promise.race([storyArtwork(url),new Promise<null>(r=>setTimeout(()=>r(null),3500))]);
   return new Promise(resolve=>{const i=new Image();let done=false;const finish=(v:HTMLImageElement|null)=>{if(done)return;done=true;clearTimeout(timer);resolve(v);};const timer=window.setTimeout(()=>finish(null),3500);i.crossOrigin='anonymous';i.onload=()=>finish(i.naturalWidth?i:null);i.onerror=()=>finish(null);i.src=native||url;});
 }
 /** One shared atlas: background and transparent typography/art. Export uses these exact pixels. */
-export async function buildVideoAtlas(track:VideoTrack,theme:VideoTheme,locale:'ru'|'en'):Promise<HTMLCanvasElement>{
-  const atlas=document.createElement('canvas');atlas.width=W;atlas.height=H*2;
+export async function buildVideoAtlas(track:VideoTrack,theme:VideoTheme,locale:'ru'|'en',quality:VideoQuality=720):Promise<HTMLCanvasElement>{
+  const atlas=document.createElement('canvas');atlas.width=quality;atlas.height=videoHeight(quality)*2;
   const c=atlas.getContext('2d');if(!c)throw new Error('Canvas unavailable');
-  c.save();background(c,theme);c.restore();
+  const scale=quality/W;c.scale(scale,scale);
   let cover=await image(track.artworkUrl);
   // A remote cover without CORS permission must not taint the export. Navy sleeve is a safe fallback.
   if(cover){try{const check=document.createElement('canvas');check.width=check.height=2;const cc=check.getContext('2d')!;cc.drawImage(cover,0,0,2,2);cc.getImageData(0,0,1,1);}catch{cover=null;}}
-  c.save();c.translate(0,H);monitor(c,track,theme,cover,locale);c.restore();
+  c.save();if(cinematic(theme))cinemaBackground(c,theme,await loadScene(theme),cover,track);else background(c,theme);c.restore();
+  c.save();c.translate(0,H);if(cinematic(theme))cinematicTitle(c,track,theme,cover,locale);else monitor(c,track,theme,cover,locale);c.restore();
   return atlas;
 }
 /** Decorative light motion only, not track samples, waveform analysis, or audio reconstruction. */
@@ -156,18 +236,31 @@ export function motion(c:CanvasRenderingContext2D,t:number,theme:VideoTheme){
   c.restore();
 }
 export function drawVideoFrame(c:CanvasRenderingContext2D, atlas:HTMLCanvasElement,t:number,theme:VideoTheme){
-  c.clearRect(0,0,W,H);c.drawImage(atlas,0,0,W,H,0,0,W,H);motion(c,t,theme);c.drawImage(atlas,0,H,W,H,0,0,W,H);
+  const aw=atlas.width,ah=atlas.height/2;const scale=c.canvas.width/W;
+  c.save();c.setTransform(scale,0,0,scale,0,0);c.clearRect(0,0,W,H);
+  if(cinematic(theme)){
+    const phase=t*Math.PI/4;
+    const z=theme==='vinyl'?1:1.075+.025*Math.sin(phase);
+    const dx=theme==='vinyl'?0:Math.sin(phase)*12,dy=theme==='vinyl'?0:Math.cos(phase)*17;
+    c.drawImage(atlas,0,0,aw,ah,(W-W*z)/2+dx,(H-H*z)/2+dy,W*z,H*z);
+    if(theme==='vinyl'){
+      c.save();c.beginPath();c.arc(360,452,281,0,Math.PI*2);c.clip();c.translate(360,452);c.rotate(t*Math.PI/4);c.translate(-360,-452);c.drawImage(atlas,0,0,aw,ah,0,0,W,H);c.restore();
+    }
+    cinematicMotion(c,t,theme);
+    const intro=Math.min(1,t/0.75),ease=1-(1-intro)**3;c.globalAlpha=.6+.4*ease;c.translate(0,(1-ease)*14);c.drawImage(atlas,0,ah,aw,ah,0,0,W,H);
+  }else{c.drawImage(atlas,0,0,aw,ah,0,0,W,H);motion(c,t,theme);c.drawImage(atlas,0,ah,aw,ah,0,0,W,H);}
+  c.restore();
 }
 export async function atlasBlob(atlas:HTMLCanvasElement):Promise<Blob>{return new Promise((resolve,reject)=>atlas.toBlob(b=>b?resolve(b):reject(new Error('PNG unavailable')),'image/png'));}
 export interface SocialJob {ok:boolean;token?:string;phase?:'uploading'|'encoding'|'saving'|'ready'|'cancelled'|'error';progress?:number;error?:string;savedToGallery?:boolean;fileName?:string}
 export function canExportSocialVideo(){return typeof window.AndroidBridge?.callAsync==='function';}
 async function call(method:string,payload:object):Promise<SocialJob>{return JSON.parse(await nativeAsync(method,JSON.stringify(payload),25_000)) as SocialJob;}
-export async function startSocialExport(blob:Blob,theme:VideoTheme,duration:VideoLength,onToken:(s:string)=>void,signal:AbortSignal):Promise<string>{
+export async function startSocialExport(blob:Blob,theme:VideoTheme,duration:VideoLength,onToken:(s:string)=>void,signal:AbortSignal,quality:VideoQuality=720):Promise<string>{
   if(!canExportSocialVideo())throw new Error('MP4 export requires Android');
-  if(blob.type!=='image/png'||blob.size<100||blob.size>12_000_000)throw new Error('Invalid visual atlas');
+  if(blob.type!=='image/png'||blob.size<100||blob.size>20_000_000)throw new Error('Invalid visual atlas');
   let token='';
   try{
-    const start=await call('socialVideoStart',{size:blob.size,theme,duration});
+    const start=await call('socialVideoStart',{size:blob.size,theme,duration,quality});
     if(!start.ok||!start.token)throw new Error(start.error||'Unable to start');token=start.token;onToken(token);
     const chunk=96*1024;
     for(let offset=0,index=0;offset<blob.size;offset+=chunk,index++){

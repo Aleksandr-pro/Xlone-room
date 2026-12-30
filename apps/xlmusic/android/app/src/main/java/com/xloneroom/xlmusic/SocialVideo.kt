@@ -20,13 +20,13 @@ import java.util.concurrent.Executors
 
 /** One bounded export at a time. Only a user-requested PNG atlas enters the encoder. */
 object SocialVideo {
-    private const val MAX=12_000_000L
+    private const val MAX=20_000_000L
     private const val MAX_CHUNK=140_000
     private const val TTL=24*60*60*1000L
     private val jobs=ConcurrentHashMap<String,Job>()
     private val worker=Executors.newSingleThreadExecutor()
     private data class Job(
-        val token:String,val atlas:File,val output:File,val bytes:Long,val theme:String,val duration:Int,val created:Long,
+        val token:String,val atlas:File,val output:File,val bytes:Long,val theme:String,val duration:Int,val quality:Int,val created:Long,
         var next:Int=0,var written:Long=0,
         @Volatile var phase:String="uploading",@Volatile var progress:Int=0,@Volatile var cancelled:Boolean=false,
         @Volatile var error:String="",@Volatile var gallery:Uri?=null,
@@ -37,8 +37,8 @@ object SocialVideo {
     private fun job(json:String)=jobs[JSONObject(json).optString("token")]
 
     @Synchronized fun start(context:Context,json:String):String {
-        val o=JSONObject(json);val n=o.optLong("size",-1);val duration=o.optInt("duration");val theme=o.optString("theme")
-        if(n !in 100L..MAX || duration !in SocialVideoPolicy.durations||theme !in setOf("noir","aurora","dusk","blue"))return errorJson("Invalid visual export")
+        val o=JSONObject(json);val n=o.optLong("size",-1);val duration=o.optInt("duration");val theme=o.optString("theme");val quality=o.optInt("quality",720)
+        if(n !in 100L..MAX || duration !in SocialVideoPolicy.durations||theme !in SocialVideoPolicy.themes||quality !in SocialVideoPolicy.qualities)return errorJson("Invalid visual export")
         val now=System.currentTimeMillis()
         for(j in jobs.values.toList()){
             if(now-j.created>TTL&&j.phase !in setOf("encoding","saving")){
@@ -53,13 +53,13 @@ object SocialVideo {
         val dir=File(context.cacheDir,"stories/social")
         if(!dir.exists()&&!dir.mkdirs())return errorJson("Cannot create video directory")
         dir.listFiles()?.filter{now-it.lastModified()>TTL}?.forEach{it.delete()}
-        val reserve=SocialVideoPolicy.reserveBytes(duration)+n
+        val reserve=SocialVideoPolicy.reserveBytes(duration,quality)+n
         if(dir.usableSpace>0L&&dir.usableSpace<reserve)return errorJson("Недостаточно свободной памяти / Not enough free storage")
         val token=UUID.randomUUID().toString()
         val atlas=File(dir,"atlas-$token.part")
         if(!atlas.createNewFile())return errorJson("Cannot create visual file")
         val output=File(dir,"XLMusic-Social-${now}-${token.take(6)}.mp4")
-        val j=Job(token,atlas,output,n,theme,duration,now)
+        val j=Job(token,atlas,output,n,theme,duration,quality,now)
         jobs[token]=j
         return reply(j)
     }
@@ -82,7 +82,7 @@ object SocialVideo {
             if(j.cancelled||j.phase!="uploading"||j.written!=j.bytes)return errorJson("Incomplete visual file")
             val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
             BitmapFactory.decodeFile(j.atlas.absolutePath,bounds)
-            if(bounds.outWidth!=SocialVideoEncoder.WIDTH||bounds.outHeight!=SocialVideoEncoder.HEIGHT*2||bounds.outMimeType!="image/png"){
+            if(bounds.outWidth!=j.quality||bounds.outHeight!=SocialVideoPolicy.height(j.quality)*2||bounds.outMimeType!="image/png"){
                 j.phase="error";j.error="Invalid PNG layers";j.atlas.delete();return reply(j)
             }
             j.phase="encoding";j.progress=10
@@ -95,7 +95,7 @@ object SocialVideo {
                 val options=BitmapFactory.Options().apply{inPreferredConfig=android.graphics.Bitmap.Config.ARGB_8888;inScaled=false}
                 val bitmap=BitmapFactory.decodeFile(j.atlas.absolutePath,options)?:error("Cannot decode visual layers")
                 try{
-                    SocialVideoEncoder.encode(bitmap,part,j.theme,j.duration,{j.cancelled}){j.progress=it}
+                    SocialVideoEncoder.encode(bitmap,part,j.theme,j.duration,j.quality,{j.cancelled}){j.progress=it}
                 }finally{bitmap.recycle()}
                 if(j.cancelled)throw InterruptedException()
                 check(part.renameTo(j.output)){"Cannot finalize MP4"}

@@ -68,7 +68,8 @@ export interface Settings {
   dataSaver: boolean;
   showWidgetHint: boolean;
   socialVideoEnabled: boolean;
-  socialVideoTheme: 'noir'|'aurora'|'dusk'|'blue';
+  socialVideoTheme: 'night'|'dream'|'vinyl'|'minimal'|'noir'|'aurora'|'dusk'|'blue';
+  socialVideoQuality: 720|1080;
   socialVideoLength: 10|15|30|60|120|180|240;
 }
 
@@ -146,7 +147,8 @@ export function defaultSettings(): Settings {
     dataSaver: false,
     showWidgetHint: true,
     socialVideoEnabled: false,
-    socialVideoTheme: 'noir',
+    socialVideoTheme: 'night',
+    socialVideoQuality: 1080,
     socialVideoLength: 15,
   };
 }

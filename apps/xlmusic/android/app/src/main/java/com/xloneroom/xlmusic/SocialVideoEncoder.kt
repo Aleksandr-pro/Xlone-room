@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
@@ -35,11 +36,12 @@ internal object SocialVideoEncoder {
     const val HEIGHT=1280
     const val FPS=SocialVideoPolicy.FPS
 
-    fun encode(atlas: Bitmap, out: File, theme: String, seconds: Int, cancelled: ()->Boolean, progress:(Int)->Unit) {
-        require(atlas.width==WIDTH && atlas.height==HEIGHT*2 && seconds in SocialVideoPolicy.durations)
-        val format=MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC,WIDTH,HEIGHT).apply {
+    fun encode(atlas: Bitmap, out: File, theme: String, seconds: Int, quality:Int, cancelled: ()->Boolean, progress:(Int)->Unit) {
+        val width=quality;val height=SocialVideoPolicy.height(quality)
+        require(atlas.width==width && atlas.height==height*2 && seconds in SocialVideoPolicy.durations)
+        val format=MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC,width,height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT,MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-            setInteger(MediaFormat.KEY_BIT_RATE,SocialVideoPolicy.bitrate(seconds))
+            setInteger(MediaFormat.KEY_BIT_RATE,SocialVideoPolicy.bitrate(seconds,quality))
             setInteger(MediaFormat.KEY_FRAME_RATE,FPS)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL,1)
             setInteger(MediaFormat.KEY_PROFILE,MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline)
@@ -54,7 +56,7 @@ internal object SocialVideoEncoder {
         var framesWritten=0
         var success=false
         var lastTime=-1L
-        val frame=Bitmap.createBitmap(WIDTH,HEIGHT,Bitmap.Config.ARGB_8888)
+        val frame=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
         val scene=FrameScene(atlas,frame,theme)
         val info=MediaCodec.BufferInfo()
         fun checkCancel(){if(cancelled())throw InterruptedException("Cancelled")}
@@ -98,7 +100,7 @@ internal object SocialVideoEncoder {
             codec.start();codecRunning=true
             val fileMuxer=MediaMuxer(out.absolutePath,MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             muxer=fileMuxer
-            val renderer=EncoderSurface(surface,WIDTH,HEIGHT)
+            val renderer=EncoderSurface(surface,width,height)
             gl=renderer
             val count=SocialVideoPolicy.frames(seconds)
             val started=SystemClock.elapsedRealtime()
@@ -126,11 +128,11 @@ internal object SocialVideoEncoder {
             frame.recycle()
             if(!success)out.delete()
         }
-        validate(out,seconds)
+        validate(out,seconds,width,height)
     }
 
     /** Check that the MP4 contains only the expected AVC visual track and correct duration. */
-    private fun validate(file:File,seconds:Int){
+    private fun validate(file:File,seconds:Int,width:Int,height:Int){
         check(file.isFile&&file.length()>1024){"Video was not saved"}
         val ex=MediaExtractor()
         try{
@@ -138,7 +140,7 @@ internal object SocialVideoEncoder {
             check(ex.trackCount==1){"Unexpected audio or extra track"}
             val f=ex.getTrackFormat(0)
             check(f.getString(MediaFormat.KEY_MIME)==MediaFormat.MIMETYPE_VIDEO_AVC){"Video is not H.264"}
-            check(f.getInteger(MediaFormat.KEY_WIDTH)==WIDTH&&f.getInteger(MediaFormat.KEY_HEIGHT)==HEIGHT){"Incorrect video size"}
+            check(f.getInteger(MediaFormat.KEY_WIDTH)==width&&f.getInteger(MediaFormat.KEY_HEIGHT)==height){"Incorrect video size"}
             if(f.containsKey(MediaFormat.KEY_DURATION)){
                 val duration=f.getLong(MediaFormat.KEY_DURATION)
                 check(kotlin.math.abs(duration-seconds*1_000_000L)<=350_000L){"Incorrect video duration"}
@@ -150,10 +152,18 @@ internal object SocialVideoEncoder {
     private class FrameScene(val atlas:Bitmap,frame:Bitmap,theme:String){
         val c=Canvas(frame)
         val p=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        val background=Rect(0,0,WIDTH,HEIGHT)
-        val foreground=Rect(0,HEIGHT,WIDTH,HEIGHT*2)
+        val scale=frame.width.toFloat()/WIDTH
+        val background=Rect(0,0,atlas.width,atlas.height/2)
+        val foreground=Rect(0,atlas.height/2,atlas.width,atlas.height)
+        val moving=RectF();val recordClip=Path().apply{addCircle(360f,452f,281f,Path.Direction.CW)}
+        val key=theme
+        val cinematic=theme in setOf("night","dream","vinyl","minimal")
         val dst=Rect(0,0,WIDTH,HEIGHT)
         val palette=when(theme){
+            "night"->intArrayOf(Color.parseColor("#8EB4FF"),Color.parseColor("#F5D7B5"),Color.parseColor("#D58B82"))
+            "dream"->intArrayOf(Color.parseColor("#FFC8A3"),Color.parseColor("#FFEDD6"),Color.parseColor("#FFCE9E"))
+            "vinyl"->intArrayOf(Color.parseColor("#F4B97B"),Color.parseColor("#FFF1D0"),Color.parseColor("#F0B976"))
+            "minimal"->intArrayOf(Color.parseColor("#BBD6F5"),Color.parseColor("#F7F4ED"),Color.parseColor("#BBD6F5"))
             "aurora"->intArrayOf(Color.parseColor("#A6E4DE"),Color.parseColor("#E3F4FD"),Color.parseColor("#8E73FF"))
             "dusk"->intArrayOf(Color.parseColor("#FFBA83"),Color.parseColor("#FFF1D2"),Color.parseColor("#E87568"))
             "blue"->intArrayOf(Color.parseColor("#6CC9EE"),Color.parseColor("#D9F6FF"),Color.parseColor("#5279BE"))
@@ -165,8 +175,54 @@ internal object SocialVideoEncoder {
             p.shader=RadialGradient(x.toFloat(),y.toFloat(),r,intArrayOf(alpha(color,a),alpha(color,a*.33),alpha(color,0.0)),floatArrayOf(0f,.5f,1f),Shader.TileMode.CLAMP)
             c.drawRect(0f,0f,WIDTH.toFloat(),HEIGHT.toFloat(),p);p.shader=null
         }
+        private fun drawCinema(t:Double){
+            val phase=t*Math.PI/4
+            val z=if(key=="vinyl")1.0 else 1.075+.025*sin(phase)
+            val dx=if(key=="vinyl")0.0 else sin(phase)*12
+            val dy=if(key=="vinyl")0.0 else cos(phase)*17
+            val left=((WIDTH-WIDTH*z)/2+dx).toFloat();val top=((HEIGHT-HEIGHT*z)/2+dy).toFloat()
+            moving.set(left,top,left+(WIDTH*z).toFloat(),top+(HEIGHT*z).toFloat())
+            c.drawBitmap(atlas,background,moving,p)
+            if(key=="vinyl"){
+                c.save();c.clipPath(recordClip);c.rotate((t*45%360).toFloat(),360f,452f);c.drawBitmap(atlas,background,dst,p);c.restore()
+            }
+            p.strokeCap=Paint.Cap.ROUND
+            when(key){
+                "night"->{
+                    for(i in 0 until 42){
+                        val speed=1+i%4
+                        val x=((i*143.9+sin(phase+i)*68+WIDTH)%WIDTH).toFloat()
+                        val y=((i*167.3+phase/(2*Math.PI)*HEIGHT*speed)%HEIGHT+HEIGHT).rem(HEIGHT).toFloat()
+                        p.strokeWidth=(.7+i%3*.65).toFloat()
+                        p.color=alpha(if(i%4==0)Color.parseColor("#FAD5AE")else palette[0],.08+i%5*.032)
+                        c.drawLine(x,y,x-6-i%4*2,y+9+i%6*8,p)
+                    }
+                    pool(310+sin(phase)*105,590.0,235f,palette[2],.08)
+                }
+                "dream"->{
+                    pool(480+sin(phase)*44,400+cos(phase)*32,330f,palette[2],.12)
+                    for(i in 0 until 32){
+                        val x=(90+(i*97.1)%540).toFloat();val y=(650+(i*39.8)%510).toFloat()
+                        p.color=alpha(palette[1],.03+.07*(.5+.5*sin(phase+i*.8)));p.strokeWidth=(1+i%2).toFloat()
+                        c.drawLine(x-8-i%7*4,y,x+8+i%7*4,y,p)
+                    }
+                }
+                "vinyl"->pool(360+cos(phase)*190,452+sin(phase)*180,230f,palette[2],.13)
+                else->pool(360+sin(phase)*245,395+cos(phase)*140,405f,palette[0],.15)
+            }
+            for(i in 0 until 19){
+                val x=((i*153.23+35+sin(phase+i)*52+WIDTH)%WIDTH).toFloat()
+                val y=((i*96.71+80+cos(phase+i*.3)*42+HEIGHT)%HEIGHT).toFloat()
+                p.color=alpha(palette[1],.035+.11*(.5+.5*sin(phase+i)));c.drawCircle(x,y,(1+i%3*.8).toFloat(),p)
+            }
+            val intro=minOf(1.0,t/.75);val rem=1-intro;val ease=1-rem*rem*rem
+            p.color=Color.WHITE;p.alpha=((.6+.4*ease)*255).toInt()
+            c.save();c.translate(0f,((1-ease)*14).toFloat());c.drawBitmap(atlas,foreground,dst,p);c.restore();p.alpha=255
+        }
         fun draw(t:Double){
             p.color=Color.WHITE;p.style=Paint.Style.FILL;p.shader=null
+            c.save();c.scale(scale,scale)
+            if(cinematic){drawCinema(t);c.restore();return}
             c.drawBitmap(atlas,background,dst,p)
             val q=t*.7
             pool(360+sin(q*.58)*280,260+cos(q*.43)*145,390f,palette[0],.13)
@@ -195,7 +251,7 @@ internal object SocialVideoEncoder {
                 c.drawRoundRect(x,976-h/2,x+4.5f,976+h/2,2.2f,2.2f,p)
             }
             p.color=Color.WHITE;p.shader=null
-            c.drawBitmap(atlas,foreground,dst,p)
+            c.drawBitmap(atlas,foreground,dst,p);c.restore()
         }
     }
 
