@@ -33,13 +33,13 @@ import kotlin.math.sin
 internal object SocialVideoEncoder {
     const val WIDTH=720
     const val HEIGHT=1280
-    const val FPS=24
+    const val FPS=SocialVideoPolicy.FPS
 
     fun encode(atlas: Bitmap, out: File, theme: String, seconds: Int, cancelled: ()->Boolean, progress:(Int)->Unit) {
-        require(atlas.width==WIDTH && atlas.height==HEIGHT*2 && seconds in setOf(10,15,30))
+        require(atlas.width==WIDTH && atlas.height==HEIGHT*2 && seconds in SocialVideoPolicy.durations)
         val format=MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC,WIDTH,HEIGHT).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT,MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-            setInteger(MediaFormat.KEY_BIT_RATE,3_200_000)
+            setInteger(MediaFormat.KEY_BIT_RATE,SocialVideoPolicy.bitrate(seconds))
             setInteger(MediaFormat.KEY_FRAME_RATE,FPS)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL,1)
             setInteger(MediaFormat.KEY_PROFILE,MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline)
@@ -100,14 +100,14 @@ internal object SocialVideoEncoder {
             muxer=fileMuxer
             val renderer=EncoderSurface(surface,WIDTH,HEIGHT)
             gl=renderer
-            val count=seconds*FPS
+            val count=SocialVideoPolicy.frames(seconds)
             val started=SystemClock.elapsedRealtime()
             for(i in 0 until count){
                 checkCancel()
-                check(SystemClock.elapsedRealtime()-started<240_000){"Video rendering timed out"}
+                check(SystemClock.elapsedRealtime()-started<SocialVideoPolicy.timeoutMs(seconds)){"Video rendering timed out"}
                 drain(false)
                 scene.draw(i.toDouble()/FPS)
-                renderer.draw(frame,i*1_000_000_000L/FPS)
+                renderer.draw(frame,SocialVideoPolicy.timestampNs(i))
                 drain(false)
                 if(i%6==0)progress(10+((i+1)*83/count))
             }

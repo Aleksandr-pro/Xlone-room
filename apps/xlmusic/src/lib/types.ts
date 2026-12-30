@@ -69,7 +69,7 @@ export interface Settings {
   showWidgetHint: boolean;
   socialVideoEnabled: boolean;
   socialVideoTheme: 'noir'|'aurora'|'dusk'|'blue';
-  socialVideoLength: 10|15|30;
+  socialVideoLength: 10|15|30|60|120|180|240;
 }
 
 export interface LibraryState {

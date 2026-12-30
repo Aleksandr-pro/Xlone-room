@@ -38,7 +38,7 @@ object SocialVideo {
 
     @Synchronized fun start(context:Context,json:String):String {
         val o=JSONObject(json);val n=o.optLong("size",-1);val duration=o.optInt("duration");val theme=o.optString("theme")
-        if(n !in 100L..MAX || duration !in setOf(10,15,30)||theme !in setOf("noir","aurora","dusk","blue"))return errorJson("Invalid visual export")
+        if(n !in 100L..MAX || duration !in SocialVideoPolicy.durations||theme !in setOf("noir","aurora","dusk","blue"))return errorJson("Invalid visual export")
         val now=System.currentTimeMillis()
         for(j in jobs.values.toList()){
             if(now-j.created>TTL&&j.phase !in setOf("encoding","saving")){
@@ -53,6 +53,8 @@ object SocialVideo {
         val dir=File(context.cacheDir,"stories/social")
         if(!dir.exists()&&!dir.mkdirs())return errorJson("Cannot create video directory")
         dir.listFiles()?.filter{now-it.lastModified()>TTL}?.forEach{it.delete()}
+        val reserve=SocialVideoPolicy.reserveBytes(duration)+n
+        if(dir.usableSpace>0L&&dir.usableSpace<reserve)return errorJson("Недостаточно свободной памяти / Not enough free storage")
         val token=UUID.randomUUID().toString()
         val atlas=File(dir,"atlas-$token.part")
         if(!atlas.createNewFile())return errorJson("Cannot create visual file")

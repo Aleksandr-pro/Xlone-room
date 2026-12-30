@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocale, useT } from '../lib/i18n';
 import { useApp, updateSettings } from '../lib/store';
 import { Icon } from '../ui/kit';
-import { atlasBlob, buildVideoAtlas, canExportSocialVideo, cancelSocialExport, drawVideoFrame, SOCIAL_PALETTES, shareSocialVideo, socialVideoStatus, startSocialExport, VIDEO_FPS, VIDEO_H, VIDEO_THEMES, VIDEO_W, videoLength, videoTheme, type SocialJob, type VideoLength, type VideoRequest, type VideoTheme } from '../lib/social-video';
+import { atlasBlob, buildVideoAtlas, canExportSocialVideo, cancelSocialExport, drawVideoFrame, SOCIAL_PALETTES, shareSocialVideo, socialVideoStatus, startSocialExport, VIDEO_FPS, VIDEO_H, VIDEO_THEMES, VIDEO_W, VIDEO_LENGTHS, videoLength, videoLengthLabel, videoTheme, type SocialJob, type VideoLength, type VideoRequest, type VideoTheme } from '../lib/social-video';
 
 export function SocialStudio({request,onClose}:{request:VideoRequest;onClose:()=>void}) {
   const t=useT(),locale=useLocale(),settings=useApp().library.settings;
@@ -95,7 +95,7 @@ export function SocialStudio({request,onClose}:{request:VideoRequest;onClose:()=
           {!atlas&&<div className="social-studio__loading"><span className="spinner"/>{t('Готовим фон…','Preparing background…')}</div>}
           {busy&&<div className="social-studio__record"><span/>REC</div>}
         </div>
-        <div className="social-studio__meta"><span>720 × 1280 · 24 FPS</span><span>MP4 · {duration} {t('с','s')} · {t('без звука','silent')}</span></div>
+        <div className="social-studio__meta"><span>720 × 1280 · 24 FPS</span><span>MP4 · {videoLengthLabel(duration,locale)} · {t('без звука','silent')}</span></div>
       </div>
       <div className="social-studio__controls">
         <div className="social-studio__track">
@@ -112,7 +112,8 @@ export function SocialStudio({request,onClose}:{request:VideoRequest;onClose:()=
           </button>)}
         </div>
         <h3>{t('Длительность','Duration')}</h3>
-        <div className="social-studio__length">{([10,15,30] as const).map(n=><button key={n} disabled={busy} aria-pressed={duration===n} className={duration===n?'active':''} onClick={()=>selectLength(n)}>{n} {t('с','s')}</button>)}</div>
+        <div className="social-studio__length">{VIDEO_LENGTHS.map(n=><button key={n} disabled={busy} aria-pressed={duration===n} className={duration===n?'active':''} onClick={()=>selectLength(n)}>{videoLengthLabel(n,locale)}</button>)}</div>
+        {duration>=60&&<div className="muted small">{t('Длинный ролик может занять несколько минут для сохранения.','Long exports may take several minutes to save.')}</div>}
         <div className="social-studio__note"><Icon name="info" size={18}/><span>{t('Видеокарточка не копирует звук из каталога. Добавь легально доступную музыку в редакторе соцсети.','The video does not copy catalog audio. Add licensed music in the social app’s editor.')}</span></div>
       </div>
     </main>

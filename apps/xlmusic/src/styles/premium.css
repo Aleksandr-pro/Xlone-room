@@ -508,3 +508,6 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .social-studio__footer .social-studio__done>.btn--ghost { white-space:nowrap; }
 .social-studio__footer .social-studio__go { width:100%; }
 @media (max-width:649px) { .social-studio__preview { width:min(72vw,250px,29dvh); } }
+
+.social-studio__length { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+.social-studio__length button { padding:10px 5px; white-space:nowrap; }

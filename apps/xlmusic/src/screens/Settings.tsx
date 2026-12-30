@@ -1,14 +1,15 @@
 import { useEffect, useRef } from 'react';
-import { useT } from '../lib/i18n';
+import { useT, useLocale } from '../lib/i18n';
 import { exportFile, isNative, onNativeEvent, openUrl, pickFile, platformInfo, pinHomeWidget, storageWrite, toast, type HomeWidgetKind } from '../lib/platform';
 import { allTracks, updateSettings, useApp, restoreLibrary } from '../lib/store';
 import { formatLongDuration, trackCountLabel } from '../lib/format';
 import { Icon, Toggle } from '../ui/kit';
-import { requestSocialVideo, SOCIAL_PALETTES, VIDEO_THEMES, videoLength, videoTheme } from '../lib/social-video';
+import { requestSocialVideo, SOCIAL_PALETTES, VIDEO_THEMES, VIDEO_LENGTHS, videoLength, videoLengthLabel, videoTheme } from '../lib/social-video';
 import { CatalogPanel } from '../ui/CatalogPanel';
 
 export function SettingsScreen() {
   const t = useT();
+  const locale = useLocale();
   const app = useApp();
   const settings = app.library.settings;
   const tracks = allTracks(app);
@@ -90,7 +91,7 @@ export function SettingsScreen() {
         {settings.socialVideoEnabled===true&&<>
           <div className="muted small">{t('Темы и длительность используются для записи в один тап. MP4 9:16 без звука.','Theme and length are used for one-tap recording. Silent 9:16 MP4.')}</div>
           <div className="social-setting__themes">{VIDEO_THEMES.map(k=><button key={k} aria-pressed={videoTheme(settings.socialVideoTheme)===k} className={`social-setting__theme ${videoTheme(settings.socialVideoTheme)===k?'active':''}`} onClick={()=>updateSettings({socialVideoTheme:k})}><span className={'social-theme__art social-theme__art--'+k}><i/><b/></span>{SOCIAL_PALETTES[k].name}</button>)}</div>
-          <div className="social-studio__length">{([10,15,30] as const).map(n=><button key={n} aria-pressed={videoLength(settings.socialVideoLength)===n} className={videoLength(settings.socialVideoLength)===n?'active':''} onClick={()=>updateSettings({socialVideoLength:n})}>{n} {t('с','s')}</button>)}</div>
+          <div className="social-studio__length">{VIDEO_LENGTHS.map(n=><button key={n} aria-pressed={videoLength(settings.socialVideoLength)===n} className={videoLength(settings.socialVideoLength)===n?'active':''} onClick={()=>updateSettings({socialVideoLength:n})}>{videoLengthLabel(n,locale)}</button>)}</div>
           {app.player.track&&<button className="btn btn--ghost" onClick={()=>requestSocialVideo(app.player.track!,false)}><Icon name="video" size={17}/>{t('Открыть для текущего трека','Open for current track')}</button>}
         </>}
       </div>

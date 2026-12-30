@@ -4,11 +4,13 @@ import type { Track } from './types';
 export const VIDEO_W=720, VIDEO_H=1280, VIDEO_FPS=24;
 export const VIDEO_THEMES=['noir','aurora','dusk','blue'] as const;
 export type VideoTheme=typeof VIDEO_THEMES[number];
-export type VideoLength=10|15|30;
+export const VIDEO_LENGTHS=[10,15,30,60,120,180,240] as const;
+export type VideoLength=typeof VIDEO_LENGTHS[number];
+export function videoLengthLabel(value:VideoLength,locale:'ru'|'en') {return value>=60?`${value/60} ${locale==='ru'?'мин':'min'}`:`${value} ${locale==='ru'?'с':'s'}`;}
 export type VideoTrack={title:string;artist:string;artworkUrl?:string};
 export type VideoRequest={track:VideoTrack;autoRecord:boolean;id:number};
 export const videoTheme=(v:unknown):VideoTheme=>VIDEO_THEMES.includes(v as VideoTheme)?v as VideoTheme:'noir';
-export const videoLength=(v:unknown):VideoLength=>v===10||v===30?v:15;
+export const videoLength=(v:unknown):VideoLength=>VIDEO_LENGTHS.includes(v as VideoLength)?v as VideoLength:15;
 export function visualTrack(track:Pick<Track,'title'|'artist'|'artworkUrl'>):VideoTrack {
   // Deliberately exclude every stream URL, source ID and audio field.
   return {title:String(track.title||'').slice(0,240),artist:String(track.artist||'').slice(0,240),artworkUrl:track.artworkUrl||''};
