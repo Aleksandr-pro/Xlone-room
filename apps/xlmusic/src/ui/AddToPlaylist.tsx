@@ -4,6 +4,7 @@ import { toast } from '../lib/platform';
 import { addToPlaylist, createPlaylist, openInService, useApp } from '../lib/store';
 import { trackCountLabel } from '../lib/format';
 import type { Track } from '../lib/types';
+import { requestSocialVideo } from '../lib/social-video';
 import { Icon, Sheet, gradientFor } from './kit';
 
 export function AddToPlaylistSheet({
@@ -49,6 +50,11 @@ export function AddToPlaylistSheet({
         </div>
       ) : null}
 
+      {track && app.library.settings.socialVideoEnabled === true ? (
+        <button className="btn btn--ghost social-menu-action" style={{marginBottom:12}} onClick={()=>{onClose();requestSocialVideo(track);}}>
+          <Icon name="video" size={17}/> {t('Записать соцвидео','Record social video')}
+        </button>
+      ) : null}
       {track?.externalUrl ? (
         <button
           className="btn btn--ghost"

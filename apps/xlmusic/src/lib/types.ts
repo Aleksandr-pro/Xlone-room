@@ -67,6 +67,9 @@ export interface Settings {
   crossfade: boolean;
   dataSaver: boolean;
   showWidgetHint: boolean;
+  socialVideoEnabled: boolean;
+  socialVideoTheme: 'noir'|'aurora'|'dusk'|'blue';
+  socialVideoLength: 10|15|30;
 }
 
 export interface LibraryState {
@@ -142,6 +145,9 @@ export function defaultSettings(): Settings {
     crossfade: true,
     dataSaver: false,
     showWidgetHint: true,
+    socialVideoEnabled: false,
+    socialVideoTheme: 'noir',
+    socialVideoLength: 15,
   };
 }
 

@@ -4,6 +4,7 @@ import { exportFile, isNative, onNativeEvent, openUrl, pickFile, platformInfo, p
 import { allTracks, updateSettings, useApp, restoreLibrary } from '../lib/store';
 import { formatLongDuration, trackCountLabel } from '../lib/format';
 import { Icon, Toggle } from '../ui/kit';
+import { requestSocialVideo, SOCIAL_PALETTES, VIDEO_THEMES, videoLength, videoTheme } from '../lib/social-video';
 import { CatalogPanel } from '../ui/CatalogPanel';
 
 export function SettingsScreen() {
@@ -78,6 +79,20 @@ export function SettingsScreen() {
           </div>
           <Toggle value={settings.dataSaver} onChange={(value) => updateSettings({ dataSaver: value })} />
         </div>
+      </div>
+
+      <div className="section__head" style={{marginTop:22}}><h2 className="h2">Social Studio</h2><span className="badge">NEW</span></div>
+      <div className="card social-setting">
+        <div className="switch">
+          <div><div className="switch__label">{t('Режим для соцсетей','Social video mode')}</div><div className="switch__hint">{t('По желанию: кнопка записи видео у каждого трека','Opt in: record video from any track')}</div></div>
+          <button className={`toggle ${settings.socialVideoEnabled===true?'toggle--on':''}`} aria-label={t('Включить Social Studio','Enable Social Studio')} aria-pressed={settings.socialVideoEnabled===true} onClick={()=>updateSettings({socialVideoEnabled:settings.socialVideoEnabled!==true})}/>
+        </div>
+        {settings.socialVideoEnabled===true&&<>
+          <div className="muted small">{t('Темы и длительность используются для записи в один тап. MP4 9:16 без звука.','Theme and length are used for one-tap recording. Silent 9:16 MP4.')}</div>
+          <div className="social-setting__themes">{VIDEO_THEMES.map(k=><button key={k} aria-pressed={videoTheme(settings.socialVideoTheme)===k} className={`social-setting__theme ${videoTheme(settings.socialVideoTheme)===k?'active':''}`} onClick={()=>updateSettings({socialVideoTheme:k})}><span className={'social-theme__art social-theme__art--'+k}><i/><b/></span>{SOCIAL_PALETTES[k].name}</button>)}</div>
+          <div className="social-studio__length">{([10,15,30] as const).map(n=><button key={n} aria-pressed={videoLength(settings.socialVideoLength)===n} className={videoLength(settings.socialVideoLength)===n?'active':''} onClick={()=>updateSettings({socialVideoLength:n})}>{n} {t('с','s')}</button>)}</div>
+          {app.player.track&&<button className="btn btn--ghost" onClick={()=>requestSocialVideo(app.player.track!,false)}><Icon name="video" size={17}/>{t('Открыть для текущего трека','Open for current track')}</button>}
+        </>}
       </div>
 
       <CatalogPanel />

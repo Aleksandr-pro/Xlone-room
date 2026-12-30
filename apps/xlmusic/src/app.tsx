@@ -14,6 +14,8 @@ import { StatsScreen } from './screens/Stats';
 import { SettingsScreen } from './screens/Settings';
 import { PlaylistScreen } from './screens/PlaylistScreen';
 import { ArtistScreen } from './screens/Artist';
+import { SocialStudio } from './screens/SocialStudio';
+import { requestSocialVideo, type VideoRequest } from './lib/social-video';
 
 type Tab = 'home' | 'search' | 'library' | 'import' | 'mix' | 'stats';
 
@@ -28,12 +30,14 @@ export function App() {
   const [addSheet, setAddSheet] = useState(false);
   const [searchSeed, setSearchSeed] = useState('');
   const [artistName, setArtistName] = useState<string | null>(null);
+  const [socialRequest,setSocialRequest]=useState<VideoRequest|null>(null);
 
   const player = app.player;
   const current = player.track;
 
   // Аппаратная кнопка «Назад» и диплинки из виджетов приходят из Kotlin.
   const closeTopLayer = useCallback((): boolean => {
+    if(socialRequest){setSocialRequest(null);return true;}
     if (artistName) {
       setArtistName(null);
       return true;
@@ -59,7 +63,7 @@ export function App() {
       return true;
     }
     return false;
-  }, [artistName, queueOpen, addSheet, nowPlaying, settingsOpen, playlistId]);
+  }, [artistName, queueOpen, addSheet, nowPlaying, settingsOpen, playlistId, socialRequest]);
 
   useEffect(() => {
     (window as unknown as { __xlBack?: () => boolean }).__xlBack = closeTopLayer;
@@ -78,6 +82,17 @@ export function App() {
     window.addEventListener('xl:artist', handler);
     return () => window.removeEventListener('xl:artist', handler);
   }, []);
+
+  useEffect(()=>{
+    const onSocial=(event:Event)=>{
+      if(app.library.settings.socialVideoEnabled!==true)return;
+      const detail=(event as CustomEvent<VideoRequest>).detail;
+      if(!detail?.track)return;
+      setQueueOpen(false);setAddSheet(false);setSocialRequest(detail);
+    };
+    window.addEventListener('xl:social-video',onSocial);
+    return()=>window.removeEventListener('xl:social-video',onSocial);
+  },[app.library.settings.socialVideoEnabled]);
 
   useEffect(() => {
     const offBack = onNativeEvent('back', () => {
@@ -338,6 +353,7 @@ export function App() {
               <button className="chip" onClick={() => setQueueOpen(true)}>
                 <Icon name="queue" size={15} /> {t('Очередь', 'Queue')} · {player.queueLength}
               </button>
+              {app.library.settings.socialVideoEnabled===true&&<button className="chip social-menu-action" onClick={()=>requestSocialVideo(current)}><Icon name="video" size={16}/>{t('Соцвидео','Social video')}</button>}
               <span className="muted small">
                 {player.durationMs ? `${formatDuration(player.positionMs)} / ${formatDuration(player.durationMs)}` : ''}
               </span>
@@ -378,6 +394,7 @@ export function App() {
         }}
       />
 
+      {socialRequest && app.library.settings.socialVideoEnabled===true&&<SocialStudio key={socialRequest.id} request={socialRequest} onClose={()=>setSocialRequest(null)}/>}
       <Toasts />
     </div>
   );

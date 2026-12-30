@@ -403,6 +403,12 @@ class MainActivity : Activity() {
                         "storyPngChunk" -> ShareCard.appendPrepared(payload)
                         "storyPngFinish" -> ShareCard.finishPrepared(this@MainActivity, payload)
                         "storyPngCancel" -> ShareCard.cancelPrepared(payload)
+                        "socialVideoStart" -> SocialVideo.start(this@MainActivity, payload)
+                        "socialVideoChunk" -> SocialVideo.chunk(payload)
+                        "socialVideoCommit" -> SocialVideo.commit(this@MainActivity, payload)
+                        "socialVideoStatus" -> SocialVideo.status(payload)
+                        "socialVideoCancel" -> SocialVideo.cancel(payload)
+                        "socialVideoShare" -> SocialVideo.share(this@MainActivity, payload)
                         "stats" -> {
                             Stats.attach(this@MainActivity)
                             Stats.snapshot()

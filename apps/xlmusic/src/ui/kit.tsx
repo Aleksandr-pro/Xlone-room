@@ -3,6 +3,7 @@ import { getState, useApp } from '../lib/store';
 import { formatDuration, initials, sourceLabel } from '../lib/format';
 import type { Track } from '../lib/types';
 import { useT } from '../lib/i18n';
+import { requestSocialVideo } from '../lib/social-video';
 
 /**
  * Иконки XLMusic: единая сетка 24×24, штрих 1.7, скругления — как в системных
@@ -36,6 +37,7 @@ export type IconName =
   | 'sparkles'
   | 'spark'
   | 'wand'
+  | 'video'
   | 'widget'
   | 'trash'
   | 'sort'
@@ -96,6 +98,7 @@ const PATHS: Record<IconName, string> = {
   sparkles: 'M10.4 3.6 12 8l4.4 1.6L12 11.2 10.4 15.6 8.8 11.2 4.4 9.6 8.8 8zM17.6 14.2l.9 2.3 2.3.9-2.3.9-.9 2.3-.9-2.3-2.3-.9 2.3-.9z',
   spark: 'M12 3.4l1.9 5.3 5.3 1.9-5.3 1.9L12 17.8l-1.9-5.3L4.8 10.6l5.3-1.9z',
   wand: 'M5.4 18.6 15 9M17.4 3.6l.7 1.9 1.9.7-1.9.7-.7 1.9-.7-1.9-1.9-.7 1.9-.7zM4.8 10.2l.5 1.3 1.3.5-1.3.5-.5 1.3-.5-1.3L3 12l1.3-.5z',
+  video: 'M4 6.5h11a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM17 10l5-3v10l-5-3z',
   widget: 'M4.4 4.4h6v6h-6zM13.6 4.4h6v6h-6zM4.4 13.6h6v6h-6zM13.6 13.6h6v6h-6z',
   trash: 'M4.8 7h14.4M9.6 7V4.6h4.8V7M6.6 7l.9 12.4h9l.9-12.4M10.2 10.8v5.4M13.8 10.8v5.4',
   sort: 'M4.4 6.6h15.2M6.8 12h10.4M9.6 17.4h4.8',
@@ -511,6 +514,7 @@ export function TrackRow({
   onArtist?: (artist: string) => void;
 }) {
   const app = useApp();
+  const t=useT();
   const likedNow = liked ?? app.library.liked.includes(track.id);
   const artistName = track.artist.trim();
   const openArtist = (event: React.MouseEvent) => {
@@ -555,6 +559,11 @@ export function TrackRow({
         </div>
       </div>
       {right}
+      {app.library.settings.socialVideoEnabled === true ? (
+        <button className="icon-btn icon-btn--flat social-track-action" onClick={event=>{event.stopPropagation();requestSocialVideo(track);}} aria-label={t(`Записать соцвидео: ${track.title}`,`Record social video: ${track.title}`)} title={t('Записать соцвидео','Record social video')}>
+          <Icon name="video" size={17}/>
+        </button>
+      ) : null}
       {onLike ? (
         <button
           className={`icon-btn icon-btn--flat ${likedNow ? 'icon-btn--liked' : ''}`}
