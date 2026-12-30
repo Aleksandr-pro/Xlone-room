@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocale, useT } from '../lib/i18n';
 import { useApp, updateSettings } from '../lib/store';
 import { Icon } from '../ui/kit';
-import { atlasBlob, buildVideoAtlas, canExportSocialVideo, cancelSocialExport, drawVideoFrame, SOCIAL_PALETTES, shareSocialVideo, socialVideoStatus, startSocialExport, VIDEO_FPS, VIDEO_W, VIDEO_H, VIDEO_QUALITIES, videoQuality, videoHeight, type VideoQuality, VIDEO_THEMES, VIDEO_LENGTHS, videoLength, videoLengthLabel, videoTheme, type SocialJob, type VideoLength, type VideoRequest, type VideoTheme } from '../lib/social-video';
+import { atlasBlob, buildVideoAtlas, canExportSocialVideo, cancelSocialExport, copySocialTrack, socialTrackQuery, drawVideoFrame, SOCIAL_PALETTES, shareSocialVideo, socialVideoStatus, startSocialExport, VIDEO_FPS, VIDEO_W, VIDEO_H, VIDEO_QUALITIES, videoQuality, videoHeight, type VideoQuality, VIDEO_THEMES, VIDEO_LENGTHS, videoLength, videoLengthLabel, videoTheme, type SocialJob, type VideoLength, type VideoRequest, type VideoTheme } from '../lib/social-video';
 
 export function SocialStudio({request,onClose}:{request:VideoRequest;onClose:()=>void}) {
   const t=useT(),locale=useLocale(),settings=useApp().library.settings;
@@ -14,6 +14,8 @@ export function SocialStudio({request,onClose}:{request:VideoRequest;onClose:()=
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   const [sharing,setSharing]=useState(false);
+  const [copied,setCopied]=useState(false);
+  const query=socialTrackQuery(request.track);
   const canvas=useRef<HTMLCanvasElement>(null);
   const controller=useRef<AbortController|null>(null);
   const token=useRef('');
@@ -51,7 +53,7 @@ export function SocialStudio({request,onClose}:{request:VideoRequest;onClose:()=
   async function record(){
     if(!atlas||atlas.width!==quality||busy||!native)return;
     const abort=new AbortController();
-    controller.current=abort;token.current='';setBusy(true);setError('');setJob({ok:true,phase:'uploading',progress:0});
+    controller.current=abort;token.current='';setBusy(true);setCopied(false);setError('');setJob({ok:true,phase:'uploading',progress:0});
     try{
       const png=await atlasBlob(atlas);
       if(abort.signal.aborted)return;
@@ -81,6 +83,18 @@ export function SocialStudio({request,onClose}:{request:VideoRequest;onClose:()=
   const ready=job?.phase==='ready'&&job.token;
   const selectTheme=(v:VideoTheme)=>{if(busy||v===theme)return;setAtlas(null);setTheme(v);setJob(null);updateSettings({socialVideoTheme:v});};
   const selectLength=(v:VideoLength)=>{if(busy)return;setDuration(v);setJob(null);updateSettings({socialVideoLength:v});};
+  async function handoff(share:boolean){
+    if(!ready||sharing)return;
+    setSharing(true);setError('');setCopied(false);
+    try{
+      const result=share?await shareSocialVideo(ready,request.track):await copySocialTrack(ready,request.track);
+      if(!alive.current)return;
+      if(!result.ok){setError(result.error||t('Не удалось выполнить действие','Action failed'));return;}
+      if(result.copied===true)setCopied(true);
+      else if(query)setError(t('Название не скопировалось. Можно выделить его вручную.','Track search text was not copied. You can select it manually.'));
+    }catch(e){if(alive.current)setError(e instanceof Error?e.message:String(e));}
+    finally{if(alive.current)setSharing(false);}
+  }
   const phase=job?.phase;
   const status=phase==='uploading'?t('Готовим кадры…','Preparing layers…'):phase==='encoding'?t('Записываем видео…','Rendering video…'):phase==='saving'?t('Сохраняем MP4…','Saving MP4…'):t('Готовим ролик…','Preparing video…');
   return <div className="social-studio" role="dialog" aria-modal="true" aria-label="Social Studio">
@@ -117,7 +131,7 @@ export function SocialStudio({request,onClose}:{request:VideoRequest;onClose:()=
         <h3>{t('Длительность','Duration')}</h3>
         <div className="social-studio__length">{VIDEO_LENGTHS.map(n=><button key={n} disabled={busy} aria-pressed={duration===n} className={duration===n?'active':''} onClick={()=>selectLength(n)}>{videoLengthLabel(n,locale)}</button>)}</div>
         {duration>=60&&<div className="muted small">{t('Длинный ролик может занять несколько минут для сохранения.','Long exports may take several minutes to save.')}</div>}
-        <div className="social-studio__note"><Icon name="info" size={18}/><span>{t('Видеокарточка не копирует звук из каталога. Добавь легально доступную музыку в редакторе соцсети.','The video does not copy catalog audio. Add licensed music in the social app’s editor.')}</span></div>
+        <div className="social-studio__note"><Icon name="info" size={18}/><span>{t('Звук добавляется в редакторе соцсети. После сохранения мы скопируем название трека по твоему нажатию.','Add sound in the social app’s editor. Once saved, tap to copy the track search text.')}</span></div>
       </div>
     </main>
     <footer className="social-studio__footer">
@@ -127,8 +141,14 @@ export function SocialStudio({request,onClose}:{request:VideoRequest;onClose:()=
           <button className="btn btn--ghost" onClick={()=>void cancel()}>{t('Отменить запись','Cancel recording')}</button>
         </div>:ready?<div className="social-studio__done" aria-live="polite">
           <div><Icon name="checkCircle" size={22}/><span>{job.savedToGallery?t('Видео сохранено в Галерее','Saved to Gallery'):t('MP4 готов к отправке','MP4 ready to share')}</span></div>
-          <button className="btn btn--primary" disabled={sharing} onClick={async()=>{setSharing(true);try{const r=await shareSocialVideo(ready);if(!r.ok)setError(r.error||t('Не удалось открыть меню','Could not open share menu'));}catch(e){setError(String(e));}finally{setSharing(false);}}}><Icon name="share" size={18}/>{t('Поделиться видео','Share video')}</button>
-          <button className="btn btn--ghost" onClick={()=>void record()}>{t('Записать ещё','Record another')}</button>
+          <section className="social-handoff">
+            <div className="social-handoff__heading"><Icon name="music" size={18}/><b>{t('Добавить музыку в соцсети','Add music in the social app')}</b></div>
+            {query&&<span className="social-handoff__query" title={query}>{query}</span>}
+            <small>{t('Открой TikTok или Reels → «Добавить звук» → вставь название. Выбери доступный трек и настрой его громкость в самом редакторе.','Open TikTok or Reels → add sound → paste the track name. Choose an available track and adjust its volume in the editor.')}</small>
+          </section>
+          <button className="btn btn--primary social-handoff__share" disabled={sharing} onClick={()=>void handoff(true)}><Icon name="share" size={18}/>{query?t('Скопировать и поделиться','Copy & share'):t('Поделиться видео','Share video')}</button>
+          <button className="btn btn--ghost" disabled={sharing||!query} onClick={()=>void handoff(false)}>{copied?<><Icon name="check" size={16}/>{t('Скопировано','Copied')}</>:t('Копировать трек','Copy track')}</button>
+          <button className="btn btn--ghost" disabled={sharing} onClick={()=>void record()}>{t('Записать ещё','Record another')}</button>
         </div>:<button className="btn btn--primary social-studio__go" disabled={!atlas||!native} onClick={()=>void record()}><Icon name="video" size={21}/>{t('Записать соцвидео','Record social video')}</button>}
         {!native&&<div className="muted small">{t('Сохранение MP4 доступно в приложении Android.','MP4 export is available in the Android app.')}</div>}
         {error&&<div className="hint-box" role="alert">{error}</div>}

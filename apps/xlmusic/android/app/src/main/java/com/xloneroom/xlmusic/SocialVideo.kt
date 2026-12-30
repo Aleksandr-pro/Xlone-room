@@ -2,6 +2,8 @@ package com.xloneroom.xlmusic
 
 import android.app.Activity
 import android.content.ContentValues
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
@@ -17,6 +19,8 @@ import java.io.FileOutputStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
 
 /** One bounded export at a time. Only a user-requested PNG atlas enters the encoder. */
 object SocialVideo {
@@ -144,16 +148,51 @@ object SocialVideo {
             return uri
         }catch(t:Throwable){uri?.let{runCatching{context.contentResolver.delete(it,null,null)}};return null}
     }
+    /** Only title/artist plain text is written, and only after a deliberate button press. */
+    private fun query(json:String):String=JSONObject(json).optString("query")
+        .replace(Regex("[\\p{Cc}\\s]+")," ").trim().take(500)
+
+    private fun copyQuery(activity:Activity,query:String):Boolean {
+        if(query.isBlank())return false
+        val clipboard=activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager?:return false
+        clipboard.setPrimaryClip(ClipData.newPlainText("XLMusic track",query))
+        return true
+    }
+
+    // The async bridge uses a worker. Acknowledge the actual UI operation, not merely its scheduling.
+    private fun onUi(activity:Activity,action:()->String):String {
+        val task=FutureTask<String>{action()}
+        return try{activity.runOnUiThread(task);task.get(8,TimeUnit.SECONDS)}
+        catch(t:Throwable){task.cancel(false);errorJson("Не удалось выполнить действие / Action could not be completed")}
+    }
+
+    fun copyTrack(activity:Activity,json:String):String {
+        val j=job(json)?:return errorJson("Unknown export")
+        if(j.phase!="ready"||!j.output.isFile)return errorJson("Video not ready")
+        val text=query(json)
+        if(text.isBlank())return errorJson("Название трека отсутствует / No track name")
+        return onUi(activity){
+            if(copyQuery(activity,text))JSONObject(reply(j)).put("copied",true).toString()
+            else errorJson("Не удалось скопировать / Could not copy")
+        }
+    }
+
     fun share(activity:Activity,json:String):String{
         val j=job(json)?:return errorJson("Unknown export")
         if(j.phase!="ready"||!j.output.isFile)return errorJson("Video not ready")
+        val text=query(json)
         val uri=j.gallery?:FileProvider.getUriForFile(activity,"${activity.packageName}.files",j.output)
-        activity.runOnUiThread {
-            runCatching{
-                val intent=Intent(Intent.ACTION_SEND).apply{type="video/mp4";putExtra(Intent.EXTRA_STREAM,uri);clipData=android.content.ClipData.newRawUri("XLMusic",uri);addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)}
-                activity.startActivity(Intent.createChooser(intent,"XLMusic"))
-            }.onFailure{android.widget.Toast.makeText(activity,"Не удалось открыть меню отправки",android.widget.Toast.LENGTH_SHORT).show()}
+        return onUi(activity){
+            // Copy the search text while XLMusic is still foreground, then open the user's chooser.
+            val copied=runCatching{copyQuery(activity,text)}.getOrDefault(false)
+            val intent=Intent(Intent.ACTION_SEND).apply{
+                type="video/mp4";putExtra(Intent.EXTRA_STREAM,uri)
+                clipData=ClipData.newRawUri("XLMusic",uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            // Never send the music itself or invoke a specific social app's private interfaces.
+            activity.startActivity(Intent.createChooser(intent,"XLMusic"))
+            JSONObject(reply(j)).put("copied",copied).toString()
         }
-        return reply(j)
     }
 }

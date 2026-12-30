@@ -410,6 +410,7 @@ class MainActivity : Activity() {
                         "socialVideoStatus" -> SocialVideo.status(payload)
                         "socialVideoCancel" -> SocialVideo.cancel(payload)
                         "socialVideoShare" -> SocialVideo.share(this@MainActivity, payload)
+                        "socialVideoCopyTrack" -> SocialVideo.copyTrack(this@MainActivity, payload)
                         "stats" -> {
                             Stats.attach(this@MainActivity)
                             Stats.snapshot()

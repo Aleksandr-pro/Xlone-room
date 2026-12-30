@@ -5,7 +5,7 @@ import { defaultSettings, type Track } from '../src/lib/types';
 import { updateSettings } from '../src/lib/store';
 import { TrackRow } from '../src/ui/kit';
 import { SettingsScreen } from '../src/screens/Settings';
-import { startSocialExport, videoLength, videoLengthLabel, videoQuality, videoHeight, VIDEO_THEMES, videoTheme, visualTrack, type VideoRequest } from '../src/lib/social-video';
+import { startSocialExport, shareSocialVideo, copySocialTrack, socialTrackQuery, videoLength, videoLengthLabel, videoQuality, videoHeight, VIDEO_THEMES, videoTheme, visualTrack, type VideoRequest } from '../src/lib/social-video';
 
 const track:Track={id:'fictional-local',source:'local',sourceId:'fixture',title:'Afterglow',artist:'Midnight Archive',album:'',durationMs:181000,artworkUrl:'',streamUrl:'https://example.invalid/not-used.mp3',preview:false,year:2026,genre:'',addedAt:0,playCount:0};
 afterEach(()=>{cleanup();delete window.AndroidBridge;updateSettings({socialVideoEnabled:false,socialVideoTheme:'noir',socialVideoLength:15,socialVideoQuality:1080});vi.restoreAllMocks();});
@@ -65,6 +65,32 @@ describe('Social Studio',()=>{
     }} as typeof window.AndroidBridge;
     await expect(startSocialExport(blob,'night',240,()=>{},new AbortController().signal,1080)).resolves.toBe('full-hd');
     expect(commands).toEqual(['socialVideoStart','socialVideoChunk','socialVideoCommit']);
+  });
+  it('builds a plain, bounded search phrase with no stream fields',()=>{
+    expect(socialTrackQuery({title:'  Afterglow\n Remastered ',artist:' Midnight\t Archive '})).toBe('Afterglow Remastered Midnight Archive');
+    expect(socialTrackQuery({title:'',artist:' Тёмный принц '})).toBe('Тёмный принц');
+    expect(socialTrackQuery({title:'',artist:''})).toBe('');
+    expect(socialTrackQuery({title:'a'.repeat(300),artist:'b'.repeat(300)}).length).toBe(481);
+    expect(socialTrackQuery(track)).toBe('Afterglow Midnight Archive');
+  });
+  it('hands off only the completed video token and title/artist text',async()=>{
+    const calls:Array<[string,unknown]>=[];
+    window.AndroidBridge={callAsync(method:string,raw:string,id:string){
+      calls.push([method,JSON.parse(raw)]);
+      queueMicrotask(()=>window.__xlAsync?.(id,JSON.stringify({ok:true,token:'done',phase:'ready',copied:true})));
+    }} as typeof window.AndroidBridge;
+    await expect(copySocialTrack('done',track)).resolves.toMatchObject({copied:true});
+    await expect(shareSocialVideo('done',track)).resolves.toMatchObject({copied:true});
+    expect(calls).toEqual([
+      ['socialVideoCopyTrack',{token:'done',query:'Afterglow Midnight Archive'}],
+      ['socialVideoShare',{token:'done',query:'Afterglow Midnight Archive'}],
+    ]);
+  });
+  it('does not report copying when the native clipboard is unavailable',async()=>{
+    window.AndroidBridge={callAsync(_method:string,_raw:string,id:string){
+      queueMicrotask(()=>window.__xlAsync?.(id,JSON.stringify({ok:true,phase:'ready',token:'done',copied:false})));
+    }} as typeof window.AndroidBridge;
+    await expect(shareSocialVideo('done',track)).resolves.toMatchObject({ok:true,copied:false});
   });
   it('rejects nonvisual input before invoking the bridge',async()=>{
     const bridge=vi.fn();window.AndroidBridge={callAsync:bridge} as unknown as typeof window.AndroidBridge;

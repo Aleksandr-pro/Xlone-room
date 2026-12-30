@@ -252,7 +252,7 @@ export function drawVideoFrame(c:CanvasRenderingContext2D, atlas:HTMLCanvasEleme
   c.restore();
 }
 export async function atlasBlob(atlas:HTMLCanvasElement):Promise<Blob>{return new Promise((resolve,reject)=>atlas.toBlob(b=>b?resolve(b):reject(new Error('PNG unavailable')),'image/png'));}
-export interface SocialJob {ok:boolean;token?:string;phase?:'uploading'|'encoding'|'saving'|'ready'|'cancelled'|'error';progress?:number;error?:string;savedToGallery?:boolean;fileName?:string}
+export interface SocialJob {ok:boolean;token?:string;phase?:'uploading'|'encoding'|'saving'|'ready'|'cancelled'|'error';progress?:number;error?:string;savedToGallery?:boolean;fileName?:string;copied?:boolean}
 export function canExportSocialVideo(){return typeof window.AndroidBridge?.callAsync==='function';}
 async function call(method:string,payload:object):Promise<SocialJob>{return JSON.parse(await nativeAsync(method,JSON.stringify(payload),25_000)) as SocialJob;}
 export async function startSocialExport(blob:Blob,theme:VideoTheme,duration:VideoLength,onToken:(s:string)=>void,signal:AbortSignal,quality:VideoQuality=720):Promise<string>{
@@ -275,4 +275,10 @@ export async function startSocialExport(blob:Blob,theme:VideoTheme,duration:Vide
 }
 export const socialVideoStatus=(token:string)=>call('socialVideoStatus',{token});
 export const cancelSocialExport=(token:string)=>call('socialVideoCancel',{token}).catch(()=>({ok:false}));
-export const shareSocialVideo=(token:string)=>call('socialVideoShare',{token});
+/** Plain text for the receiving app's own licensed music search. Never a media URL. */
+export function socialTrackQuery(track:Pick<VideoTrack,'title'|'artist'>):string {
+  const clean=(value:unknown)=>typeof value==='string'?value.replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,240):'';
+  return [clean(track.title),clean(track.artist)].filter(Boolean).join(' ');
+}
+export const copySocialTrack=(token:string,track:Pick<VideoTrack,'title'|'artist'>)=>call('socialVideoCopyTrack',{token,query:socialTrackQuery(track)});
+export const shareSocialVideo=(token:string,track?:Pick<VideoTrack,'title'|'artist'>)=>call('socialVideoShare',{token,query:track?socialTrackQuery(track):''});

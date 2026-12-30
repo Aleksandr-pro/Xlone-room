@@ -522,3 +522,12 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .social-studio__quality button.active { border-color:#e9bd84;background:#3e3131;color:#ffe6ba; }
 .social-studio__quality small { font-size:11px;color:#c5baca; }
 .social-studio__preview { border-radius:15px; }
+/* Social handoff: make the music search step obvious, without implying the MP4 has audio. */
+.social-studio__footer .social-studio__done { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.social-studio__done .social-handoff { grid-column:1/-1; min-width:0; display:grid; gap:6px; padding:10px 12px; border:1px solid #e9bd8438; border-radius:13px; background:linear-gradient(130deg,#352d34,#23252e); }
+.social-handoff__heading { display:flex; align-items:center; gap:8px; font-size:13px; color:#f6d6a0; font-weight:700; }
+.social-handoff__heading svg { flex:none; }
+.social-handoff__query { color:#f7f1ec;font-weight:650;font-size:13px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;user-select:text;-webkit-user-select:text; }
+.social-handoff small { color:#d3c7d1;font-size:11.5px;line-height:1.35; }
+.social-studio__done .social-handoff__share { grid-column:1/-1; }
+.social-studio__done .btn--ghost { font-size:12px;min-width:0;padding:9px 6px; }
