@@ -31,4 +31,6 @@
         <item quantity="many">%d треков</item>
         <item quantity="other">%d треков</item>
     </plurals>
+    <string name="widget_no_playlists">Ваши плейлисты появятся здесь</string>
+    <string name="widget_open_library">Открыть библиотеку</string>
 </resources>

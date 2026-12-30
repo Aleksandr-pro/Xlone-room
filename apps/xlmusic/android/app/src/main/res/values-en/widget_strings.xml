@@ -26,4 +26,6 @@
         <item quantity="one">%d track</item>
         <item quantity="other">%d tracks</item>
     </plurals>
+    <string name="widget_no_playlists">Your playlists will appear here</string>
+    <string name="widget_open_library">Open library</string>
 </resources>

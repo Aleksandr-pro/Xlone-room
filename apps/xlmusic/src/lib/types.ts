@@ -85,6 +85,8 @@ export interface PlayerState {
   positionMs: number;
   durationMs: number;
   queueLength: number;
+  /** Native queue identity, including after the app is relaunched. */
+  queueIds?: string[];
   repeat: 'off' | 'one' | 'all';
   shuffle: boolean;
   track: Track | null;

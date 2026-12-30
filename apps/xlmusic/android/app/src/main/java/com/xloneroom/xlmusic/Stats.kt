@@ -32,7 +32,7 @@ object Stats {
         var artist: String = ""
         var art: String = ""
         var durationMs: Long = 0L
-        var plays: Int = 0
+        var playCounts = PlayCountLedger()
         var lastAt: Long = 0L
         var total: Long = 0L
         val days: HashMap<String, Long> = HashMap()
@@ -42,9 +42,11 @@ object Stats {
     private val dayTotals = HashMap<String, Long>()
 
     fun attach(context: Context) {
-        if (prefs != null) return
-        prefs = context.applicationContext.getSharedPreferences("xlmusic_stats", Context.MODE_PRIVATE)
-        load()
+        synchronized(lock) {
+            if (prefs != null) return
+            prefs = context.applicationContext.getSharedPreferences("xlmusic_stats", Context.MODE_PRIVATE)
+            load()
+        }
     }
 
     private fun today(): String {
@@ -103,7 +105,7 @@ object Stats {
             stat.artist = track.optString("artist", stat.artist)
             stat.art = track.optString("artworkUrl", stat.art)
             stat.durationMs = track.optLong("durationMs", stat.durationMs)
-            stat.plays += 1
+            stat.playCounts.record(today())
             stat.lastAt = System.currentTimeMillis()
             saveLocked()
         }
@@ -121,6 +123,8 @@ object Stats {
             for ((id, stat) in ordered) {
                 val days = JSONObject()
                 stat.days.forEach { (day, seconds) -> days.put(day, seconds) }
+                val playDays=JSONObject()
+                stat.playCounts.daily.forEach{(day,count)->playDays.put(day,count)}
                 arr.put(
                     JSONObject()
                         .put("id", id)
@@ -128,7 +132,9 @@ object Stats {
                         .put("artist", stat.artist)
                         .put("art", stat.art)
                         .put("durationMs", stat.durationMs)
-                        .put("plays", stat.plays)
+                        .put("plays", stat.playCounts.lifetime)
+                        .put("playDays",playDays)
+                        .put("legacyThrough",stat.playCounts.legacyThrough)
                         .put("lastAt", stat.lastAt)
                         .put("total", stat.total)
                         .put("days", days)
@@ -159,7 +165,13 @@ object Stats {
                 stat.artist = item.optString("artist")
                 stat.art = item.optString("art")
                 stat.durationMs = item.optLong("durationMs")
-                stat.plays = item.optInt("plays")
+                val daily=HashMap<String,Int>()
+                val playDays=item.optJSONObject("playDays")
+                playDays?.keys()?.forEach{day->daily[day]=playDays.optInt(day).coerceAtLeast(0)}
+                stat.playCounts=PlayCountLedger(
+                    item.optInt("plays").coerceAtLeast(0),daily,
+                    if(playDays==null)today() else item.optString("legacyThrough",""),
+                )
                 stat.lastAt = item.optLong("lastAt")
                 stat.total = item.optLong("total")
                 val days = item.optJSONObject("days") ?: JSONObject()
@@ -219,6 +231,7 @@ object Stats {
         for ((id, stat) in tracks) {
             val seconds = secondsWithin(stat, keys)
             if (seconds <= 0) continue
+            val playCount=stat.playCounts.within(keys)
             rows.add(
                 Triple(
                     seconds,
@@ -229,7 +242,8 @@ object Stats {
                     .put("artist", stat.artist)
                     .put("art", stat.art)
                     .put("seconds", seconds)
-                    .put("plays", stat.plays)
+                    .put("plays", playCount.count)
+                    .put("playsScope",playCount.scope)
                     .put("durationMs", stat.durationMs)
                 )
             )

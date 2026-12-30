@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Blob as NodeBlob } from 'node:buffer';
 import { humanSeconds, storyDuration, storyTheme, wrapStoryText } from '../src/lib/share-card';
-import { shareStoryPng, type ShareCardData } from '../src/lib/platform';
+import { listeningStats, shareStoryPng, type ShareCardData } from '../src/lib/platform';
 
 const card: ShareCardData = { kind: 'track', period: 'week', label: 'Song of the week', locale: 'en', title: 'Demo' };
 
@@ -23,6 +23,15 @@ describe('Listening Editions', () => {
     expect(storyDuration(undefined)).toBe('');
     expect(storyDuration(-5)).toBe('');
     expect(storyDuration(Infinity)).toBe('');
+  });
+  it('preserves the meaning of historical lifetime counts and new period counts', async () => {
+    const period={seconds:181,artists:[],tracks:[
+      {id:'old',title:'Old',artist:'Example',seconds:120,plays:8,playsScope:'lifetime'},
+      {id:'new',title:'New',artist:'Example',seconds:61,plays:2,playsScope:'period'},
+    ]};
+    window.AndroidBridge={callAsync:(_method:string,_raw:string,id:string)=>queueMicrotask(()=>window.__xlAsync?.(id,JSON.stringify({ok:true,day:period,week:period,month:period,year:period})))} as typeof window.AndroidBridge;
+    const result=await listeningStats();
+    expect(result?.day.tracks.map(x=>[x.plays,x.playsScope])).toEqual([[8,'lifetime'],[2,'period']]);
   });
   it('chooses a distinct theme even for legacy period labels', () => {
     expect(storyTheme(card)).toBe('week');

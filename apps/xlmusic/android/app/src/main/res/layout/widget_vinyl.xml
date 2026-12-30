@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:id="@+id/widget_root" android:background="@drawable/widget_glass_bg">
-    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:id="@+id/widget_backdrop" android:scaleType="fitXY" android:contentDescription="@null" />
-    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="12dp">
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:id="@+id/widget_root">
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:id="@+id/widget_backdrop" android:scaleType="fitXY" android:contentDescription="@null" android:src="@drawable/widget_glass_bg" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="12dp" android:id="@+id/widget_content">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
             <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:text="@string/widget_brand" android:textSize="9sp" android:textColor="#E9BD84" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:layout_weight="1" android:letterSpacing="0.07" android:id="@+id/widget_status" />
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textSize="9sp" android:textColor="#C2B3B0" android:textStyle="normal" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:gravity="end" android:maxWidth="54dp" android:id="@+id/widget_counter" />

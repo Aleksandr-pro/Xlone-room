@@ -78,7 +78,7 @@ class PlaybackService : Service() {
     private var playing: Boolean = false
     private var buffering: Boolean = false
     private var lastError: String? = null
-    private var lastResolveError: String = ""
+    private val generation = PlaybackGeneration()
     private var shuffleOrder: IntArray = IntArray(0)
     private var foreground = false
     private var currentArtwork: Bitmap? = null
@@ -87,12 +87,18 @@ class PlaybackService : Service() {
     private lateinit var audioManager: AudioManager
     private val handler = Handler(Looper.getMainLooper())
     private val artworkExecutor = Executors.newSingleThreadExecutor()
+    private val resolverExecutor = Executors.newFixedThreadPool(2)
     private var lastPersist = 0L
 
     private val ticker = object : Runnable {
         override fun run() {
             // Реальные секунды прослушивания: считаем только когда звук идёт.
-            if (playing && !buffering) Stats.noteListening(currentTrack()?.toString())
+            if (playing && !buffering && player?.isPlaying == true) {
+                val token=generation.current()
+                val track=currentTrack()?.toString()
+                if(generation.markStarted(token)) Stats.noteStart(track)
+                Stats.noteListening(track)
+            }
             broadcastState()
             if (playing) handler.postDelayed(this, 1000)
         }
@@ -200,136 +206,142 @@ class PlaybackService : Service() {
     }
 
     private fun prepareCurrent(autoplay: Boolean) {
-        val track = currentTrack()
-        if (track == null) {
-            lastError = "Очередь пуста"
+        val token=generation.begin()
+        lastPersist=0L
+        handler.removeCallbacks(ticker)
+        // Do not keep playing the old track while its successor resolves.
+        releasePlayer()
+        val track=currentTrack()
+        if(track==null){
+            currentArtwork=null
+            buffering=false
+            lastError="Очередь пуста"
             broadcastState()
             return
         }
-        lastError = null
-        lastResolveError = ""
-        spareStreams = ArrayList()
-        buffering = true
-        playing = false
-        prepared = false
+        lastError=null
+        spareStreams=ArrayList()
+        buffering=true
+        currentArtwork=Artwork.cached(track.optString("artworkUrl",""))
+        publishMetadata(track,currentArtwork)
         broadcastState()
-
-        val directUrl = track.optString("streamUrl", "")
-        if (directUrl.isNotEmpty()) {
-            startStream(directUrl, track, autoplay)
+        val directUrl=track.optString("streamUrl","")
+        if(directUrl.isNotEmpty()){
+            startStream(directUrl,track,autoplay,token)
             return
         }
-        artworkExecutor.execute {
-            var spare: ArrayList<String> = ArrayList()
-            val resolved = try {
-                val response = JSONObject(Net.resolveStream(track.toString()))
-                if (response.optBoolean("ok", false)) {
-                    val list = response.optJSONArray("alts")
-                    if (list != null) {
-                        for (i in 0 until list.length()) {
-                            val alt = list.optString(i, "")
-                            if (alt.isNotEmpty()) spare.add(alt)
-                        }
+        // Artwork cannot delay track resolution, and a late answer cannot steal the player.
+        resolverExecutor.execute {
+            if(!generation.isCurrent(token))return@execute
+            val spare=ArrayList<String>()
+            var resolveError=""
+            val resolved=try {
+                val response=JSONObject(Net.resolveStream(track.toString()))
+                if(response.optBoolean("ok",false)){
+                    val list=response.optJSONArray("alts")
+                    if(list!=null)for(i in 0 until list.length()){
+                        val alt=list.optString(i,"")
+                        if(alt.isNotEmpty())spare.add(alt)
                     }
-                    response.optString("url", "")
-                } else {
-                    lastResolveError = response.optString("error", "")
+                    response.optString("url","")
+                }else{
+                    resolveError=response.optString("error","")
                     ""
                 }
-            } catch (t: Throwable) {
-                ""
-            }
+            }catch(t:Throwable){""}
             handler.post {
-                if (resolved.isEmpty()) {
-                    buffering = false
-                    lastError = if (lastResolveError.isNotEmpty()) {
-                        "Поток не подтверждён: $lastResolveError"
-                    } else {
-                        "Полной версии этого трека нет в SeFon"
-                    }
+                if(!generation.isCurrent(token))return@post
+                if(resolved.isEmpty()){
+                    buffering=false
+                    lastError=if(resolveError.isNotEmpty())"Поток не подтверждён: $resolveError" else "Поток недоступен"
                     broadcastState()
-                    // Один «битый» трек не должен останавливать очередь:
-                    // пробуем следующий, но не больше длины очереди подряд.
-                    if (queue.length() > 1 && skipBudget > 0) {
-                        skipBudget -= 1
-                        moveStep(forward = true, manual = false)
+                    if(queue.length()>1 && skipBudget>0){
+                        skipBudget-=1
+                        moveStep(forward=true,manual=false)
                     }
-                } else {
-                    skipBudget = queue.length()
-                    spareStreams = spare
-                    track.put("streamUrl", resolved)
-                    startStream(resolved, track, autoplay)
+                }else{
+                    skipBudget=queue.length()
+                    spareStreams=spare
+                    track.put("streamUrl",resolved)
+                    startStream(resolved,track,autoplay,token)
                 }
             }
         }
     }
 
-    private fun startStream(url: String, track: JSONObject, autoplay: Boolean, forceMedia: Boolean = false) {
+    private fun startStream(url: String, track: JSONObject, autoplay: Boolean, token: Long, forceMedia: Boolean = false) {
+        if(!generation.isCurrent(token))return
         releasePlayer()
-        val engine = createAudioEngine(this, url, forceMedia)
-        player = engine
-        engine.onReady = {
-            prepared = true
-            buffering = false
-            if (autoplay) {
-                requestAudioFocus()
-                engine.play()
-                playing = true
-                Stats.noteStart(track.toString())
-                handler.removeCallbacks(ticker)
-                handler.post(ticker)
+        buffering=true
+        val engine=createAudioEngine(this,url,forceMedia)
+        player=engine
+        var readyOnce=false
+        fun valid()=generation.isCurrent(token) && player===engine
+        engine.onReady=ready@{
+            if(!valid())return@ready
+            prepared=true
+            buffering=false
+            if(!readyOnce){
+                readyOnce=true
+                if(autoplay) {
+                    requestAudioFocus()
+                    engine.play()
+                    playing=true
+                    if(engine.isPlaying && generation.markStarted(token))Stats.noteStart(track.toString())
+                    handler.removeCallbacks(ticker)
+                    handler.postDelayed(ticker,1000)
+                }
+                updateMetadata(track,token)
+                prefetchNeighbours()
             }
-            updateMetadata(track)
-            broadcastState()
-            prefetchNeighbours()
-        }
-        engine.onBuffering = { active ->
-            buffering = active
+            // HLS reports READY again after buffering. Never restart a paused
+            // track or count another launch just because the buffer recovered.
             broadcastState()
         }
-        engine.onEnded = {
-            if (repeatMode == "one") {
+        engine.onBuffering=buffer@{active->
+            if(!valid())return@buffer
+            buffering=active && (!prepared || playing)
+            broadcastState()
+        }
+        engine.onEnded=ended@{
+            if(!valid())return@ended
+            if(repeatMode=="one"){
+                generation.restart(token)
                 engine.seekTo(0)
                 engine.play()
-            } else {
-                // Автопереход не заворачивает список: в конце очереди просто
-                // останавливаемся. Заворот — только для ручного «дальше».
-                moveStep(forward = true, manual = false)
-            }
+                if(engine.isPlaying && generation.markStarted(token))Stats.noteStart(track.toString())
+            }else moveStep(forward=true,manual=false)
         }
-        engine.onError = { message ->
-            buffering = false
-            prepared = false
-            playing = false
-            lastError = "Ошибка воспроизведения: $message (${urlHost(url)})"
+        engine.onError=failed@{ message->
+            if(!valid())return@failed
+            buffering=false
+            prepared=false
+            playing=false
+            handler.removeCallbacks(ticker)
+            lastError="Ошибка воспроизведения: $message (${urlHost(url)})"
             broadcastState()
             when {
-                // Есть проверенная запасная ссылка (другой пресет или другой
-                // каталог) — переключаемся на неё, трек продолжается.
-                spareStreams.isNotEmpty() -> {
-                    val next = spareStreams.removeAt(0)
-                    handler.postDelayed({ startStream(next, track, autoplay) }, 150)
+                spareStreams.isNotEmpty()->{
+                    val next=spareStreams.removeAt(0)
+                    handler.postDelayed({if(valid())startStream(next,track,autoplay,token)},150)
                 }
-                // HLS не поднялся в ExoPlayer — пробуем тот же поток системным
-                // плеером, прежде чем пропускать трек.
-                !forceMedia && isHlsUrl(url) -> {
-                    handler.postDelayed({
-                        if (player === engine) startStream(url, track, autoplay, forceMedia = true)
-                    }, 200)
+                !forceMedia && isHlsUrl(url)->{
+                    handler.postDelayed({if(valid())startStream(url,track,autoplay,token,forceMedia=true)},200)
                 }
-                // Битый или недоступный поток не должен останавливать музыку.
-                queue.length() > 1 && skipBudget > 0 -> {
-                    skipBudget -= 1
-                    handler.postDelayed({ moveStep(forward = true, manual = false) }, 400)
+                queue.length()>1 && skipBudget>0->{
+                    skipBudget-=1
+                    handler.postDelayed({if(valid())moveStep(forward=true,manual=false)},400)
                 }
             }
         }
-        if (autoplay) armSilenceWatchdog(engine, url, track, autoplay, forceMedia)
+        if(autoplay)armSilenceWatchdog(engine,url,track,autoplay,forceMedia,token)
         try {
-            engine.open(url, streamHeaders(url), autoplay)
-        } catch (t: Throwable) {
-            buffering = false
-            lastError = "Не удалось открыть поток: ${t.message}"
+            // Service owns autoplay; the engine cannot start from a stale callback.
+            engine.open(url,streamHeaders(url),false)
+        }catch(t:Throwable){
+            if(!valid())return
+            buffering=false
+            lastError="Не удалось открыть поток: ${t.message}"
             broadcastState()
         }
     }
@@ -351,9 +363,10 @@ class PlaybackService : Service() {
         track: JSONObject,
         autoplay: Boolean,
         forceMedia: Boolean,
+        token: Long,
     ) {
         handler.postDelayed({
-            if (player !== engine) return@postDelayed
+            if (!generation.isCurrent(token) || player !== engine || (prepared && !playing)) return@postDelayed
             val silent = !engine.isPlaying && engine.position <= 0
             if (!silent) return@postDelayed
             // Тишина при живых проверенных ссылках — это сеть/движок, а не
@@ -361,13 +374,13 @@ class PlaybackService : Service() {
             if (spareStreams.isNotEmpty()) {
                 lastError = "Поток не пошёл — беру запасную ссылку"
                 broadcastState()
-                startStream(spareStreams.removeAt(0), track, autoplay)
+                startStream(spareStreams.removeAt(0), track, autoplay, token)
                 return@postDelayed
             }
             if (!forceMedia && isHlsUrl(url)) {
                 lastError = "HLS не открылся — пробую системный плеер"
                 broadcastState()
-                startStream(url, track, autoplay, forceMedia = true)
+                startStream(url, track, autoplay, token, forceMedia = true)
                 return@postDelayed
             }
             buffering = false
@@ -430,31 +443,32 @@ class PlaybackService : Service() {
     }
 
     private fun togglePlayback() {
-        val engine = player
-        if (engine == null || !prepared) {
-            prepareCurrent(autoplay = true)
-            return
-        }
-        if (engine.isPlaying) {
-            pauseInternal()
-        } else {
-            requestAudioFocus()
-            engine.play()
-            playing = true
-            handler.removeCallbacks(ticker)
-            handler.post(ticker)
-            broadcastState()
-        }
+        if(playing || buffering || player?.isPlaying==true) pauseInternal()
+        else resumePlayback()
+    }
+
+    private fun resumePlayback() {
+        if(playing || buffering)return
+        val engine=player
+        if(engine==null || !prepared){prepareCurrent(autoplay=true);return}
+        requestAudioFocus()
+        engine.play()
+        playing=true
+        if(engine.isPlaying && generation.markStarted(generation.current()))Stats.noteStart(currentTrack()?.toString())
+        handler.removeCallbacks(ticker)
+        handler.postDelayed(ticker,1000)
+        broadcastState()
     }
 
     private fun pauseInternal() {
         Stats.save()
-        try {
-            if (player?.isPlaying == true) player?.pause()
-        } catch (t: Throwable) {
-            // уже освобождён
-        }
-        playing = false
+        if(!prepared){
+            // Also cancels a still-resolving request or delayed retry.
+            generation.cancel()
+            releasePlayer()
+        }else runCatching{player?.pause()}
+        playing=false
+        buffering=false
         handler.removeCallbacks(ticker)
         broadcastState()
     }
@@ -466,8 +480,7 @@ class PlaybackService : Service() {
      */
     private fun adoptQueue(command: JSONObject) {
         val list = command.optJSONArray("queue") ?: return
-        if (list.length() == 0) return
-        if (list.length() == queue.length()) return
+        if (list.length() == 0 || queue.length()!=0) return
         queue = list
         val requested = command.optInt("index", index)
         index = requested.coerceIn(0, list.length() - 1)
@@ -490,6 +503,7 @@ class PlaybackService : Service() {
             return
         }
         index = next
+        if(manual)skipBudget=queue.length()
         prepareCurrent(autoplay = true)
     }
 
@@ -536,10 +550,14 @@ class PlaybackService : Service() {
     }
 
     private fun stopPlayback() {
+        generation.cancel()
         pauseInternal()
         releasePlayer()
         index = -1
         queue = JSONArray()
+        currentArtwork=null
+        session.setMetadata(MediaMetadataCompat.Builder().build())
+        lastPersist=0L
         broadcastState()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -552,14 +570,17 @@ class PlaybackService : Service() {
     }
 
     private fun releasePlayer() {
-        try {
-            player?.release()
-        } catch (t: Throwable) {
-            // уже освобождён
+        val previous=player
+        player=null
+        prepared=false
+        playing=false
+        if(previous!=null)runCatching {
+            previous.onReady=null
+            previous.onEnded=null
+            previous.onError=null
+            previous.onBuffering=null
+            previous.release()
         }
-        player = null
-        prepared = false
-        playing = false
     }
 
     @Suppress("DEPRECATION")
@@ -595,6 +616,9 @@ class PlaybackService : Service() {
         state.put("positionMs", position)
         state.put("durationMs", duration)
         state.put("queueLength", queue.length())
+        val queueIds=JSONArray()
+        for(i in 0 until queue.length())queueIds.put(queue.optJSONObject(i)?.optString("id","")?:"")
+        state.put("queueIds",queueIds)
         state.put("repeat", repeatMode)
         state.put("shuffle", shuffleEnabled)
         val track = currentTrack()
@@ -662,7 +686,7 @@ class PlaybackService : Service() {
                     MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS
             )
             setCallback(object : MediaSessionCompat.Callback() {
-                override fun onPlay() = togglePlayback()
+                override fun onPlay() = resumePlayback()
                 override fun onPause() = pauseInternal()
                 override fun onSkipToNext() = moveStep(true)
                 override fun onSkipToPrevious() = moveStep(false)
@@ -700,38 +724,30 @@ class PlaybackService : Service() {
         session.setPlaybackState(playbackState)
     }
 
-    private fun updateMetadata(track: JSONObject) {
-        val duration = try {
-            if (prepared) (player?.duration ?: 0).toLong() else 0L
-        } catch (t: Throwable) {
-            0L
-        }
-        val builder = MediaMetadataCompat.Builder()
-            .putString(MediaMetadataCompat.METADATA_KEY_TITLE, track.optString("title", ""))
-            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, track.optString("artist", ""))
-            .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, track.optString("album", ""))
-            .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, duration)
-        currentArtwork?.let { builder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, it) }
+    private fun publishMetadata(track: JSONObject, bitmap: Bitmap?) {
+        val duration=try{if(prepared)(player?.duration?:0).toLong() else track.optLong("durationMs",0L)}catch(t:Throwable){0L}
+        val builder=MediaMetadataCompat.Builder()
+            .putString(MediaMetadataCompat.METADATA_KEY_TITLE,track.optString("title",""))
+            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST,track.optString("artist",""))
+            .putString(MediaMetadataCompat.METADATA_KEY_ALBUM,track.optString("album",""))
+            .putLong(MediaMetadataCompat.METADATA_KEY_DURATION,duration)
+        bitmap?.let{builder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART,it)}
         session.setMetadata(builder.build())
+    }
 
-        val artworkUrl = track.optString("artworkUrl", "")
-        if (artworkUrl.isNotEmpty()) {
-            artworkExecutor.execute {
-                val bitmap = Artwork.load(artworkUrl)
-                if (bitmap != null) {
-                    WidgetSupport.updatePlayerAsync(this@PlaybackService)
-                    handler.post {
-                        currentArtwork = bitmap
-                        val withArt = MediaMetadataCompat.Builder()
-                            .putString(MediaMetadataCompat.METADATA_KEY_TITLE, track.optString("title", ""))
-                            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, track.optString("artist", ""))
-                            .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, duration)
-                            .putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, bitmap)
-                            .build()
-                        session.setMetadata(withArt)
-                        updateNotification()
-                    }
-                }
+    private fun updateMetadata(track: JSONObject,token: Long) {
+        val artworkUrl=track.optString("artworkUrl","")
+        currentArtwork=Artwork.cached(artworkUrl)
+        publishMetadata(track,currentArtwork)
+        if(artworkUrl.isNotEmpty() && currentArtwork==null)artworkExecutor.execute {
+            if(!generation.isCurrent(token))return@execute
+            val bitmap=Artwork.load(artworkUrl)?:return@execute
+            handler.post {
+                if(!generation.isCurrent(token))return@post
+                currentArtwork=bitmap
+                publishMetadata(track,bitmap)
+                WidgetSupport.updatePlayerAsync(this@PlaybackService)
+                updateNotification()
             }
         }
     }
@@ -804,6 +820,9 @@ class PlaybackService : Service() {
     override fun onDestroy() {
         Stats.save()
         handler.removeCallbacks(ticker)
+        generation.cancel()
+        resolverExecutor.shutdownNow()
+        artworkExecutor.shutdownNow()
         prefetchExecutor.shutdownNow()
         releasePlayer()
         try {

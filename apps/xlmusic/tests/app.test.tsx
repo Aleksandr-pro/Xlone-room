@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { App } from '../src/app';
 import { addTracks, createPlaylist, getState } from '../src/lib/store';
-import type { Track } from '../src/lib/types';
+import { EMPTY_PLAYER, type Track } from '../src/lib/types';
 import { Progress, Sheet } from '../src/ui/kit';
 import { SettingsScreen } from '../src/screens/Settings';
-import { pinHomeWidget } from '../src/lib/platform';
+import { pinHomeWidget, player as platformPlayer } from '../src/lib/platform';
 
 const sample: Track = {
   id: 'audius:demo-1',
@@ -80,6 +80,23 @@ describe('оболочка приложения', () => {
     window.XLMusicNative?.onNativeEvent?.('openPlaylistName',id);
     render(<App />);
     await waitFor(()=>expect(screen.getByText('Cold launch widget',{selector:'.playlist-hero__name'})).toBeTruthy());
+  });
+
+  it('восстанавливает порядок очереди после перезапуска нативного плеера', () => {
+    const other={...sample,id:'local-restored-2',title:'Restored B'};
+    addTracks([sample,other]);
+    act(()=>window.XLMusicNative?.onPlayerState?.(JSON.stringify({...EMPTY_PLAYER,track:other,index:1,queueLength:2,queueIds:[sample.id,other.id]})));
+    expect(getState().queue).toEqual([sample.id,other.id]);
+    expect(getState().queueIndex).toBe(1);
+    const commands:string[]=[];
+    window.AndroidBridge={playerCommand:(raw:string)=>commands.push(raw)} as unknown as typeof window.AndroidBridge;
+    platformPlayer.next();
+    expect(JSON.parse(commands[0])).toMatchObject({action:'next',index:1});
+    expect(JSON.parse(commands[0]).queue).toBeUndefined();
+    delete window.AndroidBridge;
+    act(()=>window.XLMusicNative?.onPlayerState?.(JSON.stringify({...EMPTY_PLAYER,queueIds:[]})));
+    expect(getState().queue).toEqual([]);
+    expect(getState().queueIndex).toBe(-1);
   });
 
   it('показывает каталог пяти виджетов и отправляет точный тип в Android', () => {

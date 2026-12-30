@@ -19,13 +19,13 @@ internal object WidgetArt {
     private fun p() = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private fun artworkKey(image: Bitmap?, url: String) = if (image == null) "none" else url + "|" + System.identityHashCode(image)
 
-    fun backdrop(image: Bitmap?, url: String, seed: String, w: Int, h: Int, tone: String): Bitmap =
-        cached("bg|${artworkKey(image,url)}|$seed|$w|$h|$tone") {
+    fun backdrop(image: Bitmap?, url: String, seed: String, w: Int, h: Int, tone: String, cornerPx: Float): Bitmap =
+        cached("bg|${artworkKey(image,url)}|$seed|$w|$h|$tone|$cornerPx") {
             val out=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
             val cv=Canvas(out)
             val paint=p()
             val rect=RectF(0f,0f,w.toFloat(),h.toFloat())
-            val radius=minOf(w,h)*.19f
+            val radius=cornerPx.coerceIn(1f,minOf(w,h)/2f)
             val path=Path().apply { addRoundRect(rect,radius,radius,Path.Direction.CW) }
             cv.clipPath(path)
             paint.shader=LinearGradient(0f,0f,w.toFloat(),h.toFloat(),intArrayOf(c(0xFF29232B),c(0xFF161722),c(0xFF0E1018)),floatArrayOf(0f,.48f,1f),Shader.TileMode.CLAMP)
@@ -57,7 +57,7 @@ internal object WidgetArt {
             if(record) drawVinyl(cv,size*.68f,size*.5f,size*.31f,paint)
             val box=RectF(left,top,left+side,top+side)
             paint.color=c(0xB5000000);paint.setShadowLayer(side*.045f,0f,side*.027f,c(0xC0000000))
-            cv.drawRoundRect(box,side*.095f,side*.095f,paint);paint.clearShadowLayer()
+            cv.drawRoundRect(box,side*.095f,side*.095f,paint);paint.clearShadowLayer();paint.color=Color.WHITE
             val save=cv.save()
             cv.clipPath(Path().apply { addRoundRect(box,side*.095f,side*.095f,Path.Direction.CW) })
             if(image!=null){
@@ -69,7 +69,7 @@ internal object WidgetArt {
                 cv.drawRect(box,paint);paint.shader=null
                 paint.style=Paint.Style.STROKE;paint.strokeWidth=maxOf(.8f,side*.004f);paint.color=c(0x24F5DFCB)
                 for(i in 1..14)cv.drawCircle(box.centerX(),box.centerY(),side*i/23f,paint)
-                paint.style=Paint.Style.FILL
+                paint.style=Paint.Style.FILL;paint.color=Color.WHITE
                 val initials=seed.trim().split(Regex("\\s+")).filter{it.isNotEmpty()}.take(2).joinToString(""){String(Character.toChars(it.codePointAt(0))).uppercase()}.ifBlank{"XL"}
                 paint.textSize=side*.28f;paint.typeface=Typeface.create("sans-serif-medium",Typeface.BOLD);paint.textAlign=Paint.Align.CENTER
                 paint.shader=LinearGradient(0f,box.top+side*.35f,0f,box.top+side*.65f,light,gold,Shader.TileMode.CLAMP)
@@ -87,7 +87,7 @@ internal object WidgetArt {
         cv.drawCircle(x,y,r-1,paint);paint.shader=null
         paint.style=Paint.Style.STROKE;paint.strokeWidth=.8f
         for(i in 0..63){paint.color=if(i%6==0)c(0x38AAB6CA) else c(0x1695A4BF);cv.drawCircle(x,y,r*(.30f+.68f*i/63),paint)}
-        paint.style=Paint.Style.FILL;paint.shader=LinearGradient(x-r*.3f,y-r*.3f,x+r*.3f,y+r*.3f,c(0xFFA66F50),light,Shader.TileMode.CLAMP)
+        paint.style=Paint.Style.FILL;paint.color=Color.WHITE;paint.shader=LinearGradient(x-r*.3f,y-r*.3f,x+r*.3f,y+r*.3f,c(0xFFA66F50),light,Shader.TileMode.CLAMP)
         cv.drawCircle(x,y,r*.34f,paint);paint.shader=null;paint.color=c(0xFF1F161B);cv.drawCircle(x,y,maxOf(1.5f,r*.039f),paint)
     }
 }

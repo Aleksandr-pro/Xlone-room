@@ -18,7 +18,7 @@ def xy(*v):return tuple(round(t*S) for t in v)
 def label(d,x,y,s,n=12,color=INK,b=False,anchor='lt'):
     d.text(xy(x,y),s,font=f(n,b),fill=color,anchor=anchor)
 def rounded(d,box,r,fill,outline=None,width=1):d.rounded_rectangle(xy(*box),radius=round(r*S),fill=fill,outline=outline,width=max(1,round(width*S)))
-def base(w,h,accent=(142,93,65)):
+def base(w,h,accent=(142,93,65),radius=24):
     Y,X=np.mgrid[0:h*S,0:w*S];X=X/(w*S);Y=Y/(h*S)
     vals=np.zeros((h*S,w*S,3),np.float32)
     for ch,a,b,c in [(0,41,22,14),(1,35,23,16),(2,43,34,24)]:
@@ -26,9 +26,9 @@ def base(w,h,accent=(142,93,65)):
     dist=((X-.78)**2+(.75*(Y-.02))**2)**.5
     glow=np.maximum(0,1-dist/.83)**2*.52
     vals=vals*(1-glow[:,:,None])+np.array(accent)*glow[:,:,None]
-    mask=Image.new('L',(w*S,h*S),0);dr=ImageDraw.Draw(mask);rounded(dr,(0,0,w-.5,h-.5),min(w,h)*.18,255)
+    mask=Image.new('L',(w*S,h*S),0);dr=ImageDraw.Draw(mask);rounded(dr,(0,0,w-.5,h-.5),min(radius,min(w,h)/2),255)
     img=Image.fromarray(vals.clip(0,255).astype('uint8'),'RGB').convert('RGBA');img.putalpha(mask)
-    dr=ImageDraw.Draw(img);rounded(dr,(.6,.6,w-.6,h-.6),min(w,h)*.18,None,(108,91,95,255),.8)
+    dr=ImageDraw.Draw(img);rounded(dr,(.6,.6,w-.6,h-.6),min(radius,min(w,h)/2),None,(108,91,95,255),.8)
     return img
 def art(size,seed='MA',record=False,accent=(142,93,65)):
     im=Image.new('RGBA',(size*S,size*S));d=ImageDraw.Draw(im,'RGBA')
@@ -69,32 +69,44 @@ def progress(d,x,y,w):
 def trio(d,cx,cy):
     control(d,cx-44,cy,36,'prev');control(d,cx,cy,40,'play');control(d,cx+44,cy,36,'next')
 def studio():
-    w,h=294,138;im=base(w,h);im.alpha_composite(art(92,'MA',True),xy(7,23));d=ImageDraw.Draw(im)
-    label(d,110,15,'НА ПАУЗЕ',9,GOLD,True);label(d,w-12,15,'04 / 12',8,SUB,False,'rt')
-    label(d,110,29,'Afterglow',16,INK,True);label(d,110,49,'Midnight Archive',11,SUB);progress(d,110,69,w-121);trio(d,197,101)
+    # A representative expanded 370×196 dp Studio matching WidgetSizing.
+    w,h=370,196;im=base(w,h);im.alpha_composite(art(144,'MA',True),xy(13,26));d=ImageDraw.Draw(im)
+    label(d,167,15,'НА ПАУЗЕ',13,GOLD,True);label(d,w-13,15,'04 / 12',11,SUB,False,'rt')
+    label(d,167,35,'Afterglow',29,INK,True);label(d,167,69,'Midnight Archive',17,SUB);label(d,167,89,'& North Echo',17,SUB)
+    progress(d,167,115,w-180)
+    cx=(167+w-13)/2
+    control(d,cx-60,153,52,'prev');control(d,cx,153,56,'play');control(d,cx+60,153,52,'next')
     return im
 def vinyl():
     w,h=216,306;im=base(w,h);d=ImageDraw.Draw(im)
-    label(d,13,13,'НА ПАУЗЕ',10,GOLD,True);label(d,w-13,13,'04 / 12',9,SUB,False,'rt')
-    im.alpha_composite(art(179,'MA',True),xy(18,24));d=ImageDraw.Draw(im)
-    label(d,13,203,'Afterglow',18,INK,True);label(d,13,226,'Midnight Archive',11,SUB);progress(d,13,245,w-26)
-    label(d,13,251,'1:16',9,SUB);label(d,w-13,251,'3:01',9,SUB,False,'rt');trio(d,w/2,281)
+    label(d,14,13,'НА ПАУЗЕ',12,GOLD,True);label(d,w-14,13,'04 / 12',11,SUB,False,'rt')
+    im.alpha_composite(art(159,'MA',True),xy(28,25));d=ImageDraw.Draw(im)
+    label(d,14,183,'Afterglow',22,INK,True);label(d,14,209,'Midnight Archive',14,SUB);progress(d,14,231,w-28)
+    label(d,14,237,'1:16',10,SUB);label(d,w-14,237,'3:01',10,SUB,False,'rt')
+    control(d,w/2-56,276,49,'prev');control(d,w/2,276,53,'play');control(d,w/2+56,276,49,'next')
     return im
 def pocket():
-    w,h=140,138;im=base(w,h,(117,89,134));im.alpha_composite(art(78,'MA'),xy(10,8));d=ImageDraw.Draw(im)
-    control(d,w-30,66,40,'play');label(d,10,94,'Afterglow',13,INK,True);label(d,10,110,'Midnight Archive',10,SUB);progress(d,10,127,w-20)
+    w,h=140,138;im=base(w,h,(117,89,134),22);im.alpha_composite(art(76,'MA'),xy(10,6));d=ImageDraw.Draw(im)
+    control(d,w-34,59,48,'play');label(d,10,88,'Afterglow',16,INK,True);label(d,10,108,'Midnight Archive',11,SUB);progress(d,10,127,w-20)
     return im
 def pulse():
-    w,h=294,58;im=base(w,h,(67,123,120));im.alpha_composite(art(39,'MA'),xy(9,6));d=ImageDraw.Draw(im)
-    label(d,55,10,'Afterglow',13,INK,True);label(d,55,27,'Midnight Archive',10,SUB)
+    w,h=294,58;im=base(w,h,(67,123,120),16);im.alpha_composite(art(39,'MA'),xy(9,6));d=ImageDraw.Draw(im)
+    label(d,55,10,'Afterglow',15,INK,True);label(d,55,29,'Midnight Archive',11,SUB)
     control(d,w-66,25,38,'play');control(d,w-24,25,38,'next');progress(d,9,50,w-18)
     return im
 def crate():
-    w,h=294,207;im=base(w,h,(117,89,134));d=ImageDraw.Draw(im)
-    label(d,12,20,'ПЛЕЙЛИСТЫ',12,CREAM,True);rounded(d,(w-82,11,w-11,43),16,(65,52,61),(104,82,78));label(d,w-47,26,'Микс',11,GOLD,True,'mm')
-    for i,(name,count,letters) in enumerate([('Вечерний город','24 трека','ВГ'),('Midnight Drive','18 треков','MD'),('На повторе','36 треков','НП')]):
-        y=49+i*50;rounded(d,(11,y,w-11,y+45),12,(45,40,53),(67,59,72));im.alpha_composite(art(32,letters),xy(19,y+6));d=ImageDraw.Draw(im)
-        label(d,58,y+15,name,13,INK,True);label(d,w-19,y+16,count,10,SUB,False,'rt')
+    w,h=300,310;im=base(w,h,(117,89,134),25);d=ImageDraw.Draw(im)
+    label(d,16,22,'ПЛЕЙЛИСТЫ',17,CREAM,True);rounded(d,(w-108,15,w-16,60),22,(65,52,61),(104,82,78));label(d,w-62,37,'Микс',14,GOLD,True,'mm')
+    for i,(name,count,letters) in enumerate([('Вечерний город','24','ВГ'),('Midnight Drive','18','MD'),('На повторе','36','НП')]):
+        y=68+i*76;rounded(d,(16,y,w-16,y+69),14,(45,40,53),(67,59,72));im.alpha_composite(art(52,letters),xy(24,y+8));d=ImageDraw.Draw(im)
+        label(d,85,y+17,name,16,INK,True);label(d,85,y+39,count+' треков',13,SUB)
+    return im
+def empty_crate():
+    w,h=300,310;im=base(w,h,(117,89,134),25);d=ImageDraw.Draw(im)
+    label(d,16,22,'ПЛЕЙЛИСТЫ',17,CREAM,True);rounded(d,(w-108,15,w-16,60),22,(65,52,61),(104,82,78));label(d,w-62,37,'Микс',14,GOLD,True,'mm')
+    im.alpha_composite(art(89,'XL',True),xy((w-89)/2,75));d=ImageDraw.Draw(im)
+    label(d,w/2,177,'Ваши плейлисты',21,INK,True,'mt');label(d,w/2,202,'появятся здесь',20,INK,True,'mt')
+    rounded(d,(49,243,w-49,280),19,(65,52,61),(104,82,78));label(d,w/2,261,'Открыть библиотеку',14,CREAM,True,'mm')
     return im
 DEST.mkdir(exist_ok=True)
 for key,fn in [('player',studio),('vinyl',vinyl),('mini',pocket),('strip',pulse),('playlists',crate)]:

@@ -261,6 +261,7 @@ export function saveImportedPlaylist(name: string, tracks: Track[], source: stri
 
 export function playTracks(tracks: Track[], startIndex = 0): void {
   if (!tracks.length) return;
+  startIndex = Number.isFinite(startIndex) ? Math.max(0, Math.min(tracks.length - 1, Math.trunc(startIndex))) : 0;
   // Треки сервисов играют внутри приложения: нативная часть сама достаёт
   // поток (Яндекс Музыка — mp3 через download-info, VK — прямая ссылка,
   // Spotify — превью). В браузер за этим больше не уводим.
@@ -279,6 +280,8 @@ export function playTracks(tracks: Track[], startIndex = 0): void {
       positionMs: 0,
       durationMs: tracks[startIndex].durationMs || 0,
       index: startIndex,
+      queueLength: ids.length,
+      queueIds: ids,
     },
   });
   platformPlayer.setRepeat(state.player.repeat);
@@ -352,11 +355,16 @@ platformPlayer.onState((next) => {
     next.repeat,
     next.shuffle ? 1 : 0,
     next.durationMs,
+    next.index,
+    next.queueLength,
+    Array.isArray(next.queueIds) ? next.queueIds.join('\u001f') : '',
     Math.round(next.positionMs / 500),
   ].join('|');
   if (key === lastPlayerKey) return;
   lastPlayerKey = key;
-  commit({ player: next, queueIndex: next.index >= 0 ? next.index : state.queueIndex });
+  const queue = Array.isArray(next.queueIds) && next.queueIds.length === next.queueLength && next.queueIds.every(id => typeof id === 'string' && id.length > 0)
+    ? next.queueIds : next.queueLength === 0 ? [] : state.queue;
+  commit({ player: next, queue, queueIndex: next.index });
   if (next.track && next.track.id !== previousTrackId && next.playing) {
     recordPlay(next.track.id);
   }

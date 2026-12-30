@@ -36,7 +36,10 @@ for key,cls,required in providers:
   for v in x.attrib.values():
    if v.startswith('@drawable/'):assert v.split('/')[-1] in drawables,v
    if v.startswith('@string/'):assert v.split('/')[-1] in names,v
- assert required==set(ids),(key,required-set(ids),set(ids)-required)
+ expected=required|({'widget_pl_content','widget_pl_header','widget_pl_empty_art','widget_pl_empty_title','widget_pl_empty_action'} if key=='playlists' else {'widget_content'})
+ assert expected==set(ids),(key,expected-set(ids),set(ids)-expected)
+ assert ns+'background' not in layout.attrib, 'root must not draw a second background'
+ assert layout[0].get(ns+'src')=='@drawable/widget_glass_bg'
  assert len(ids)==len(set(ids))
  assert f'widget_{key}_name' in english and f'widget_{key}_desc' in english
  raw=(res/f'drawable-nodpi/widget_preview_{key}.png').read_bytes()

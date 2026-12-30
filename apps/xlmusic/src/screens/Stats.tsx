@@ -71,7 +71,7 @@ function RecapCard({
             <span className="recap-card__artist">{entry.artist}</span>
             <span className="recap-card__time">
               {formatListened(entry.seconds)}
-              {entry.plays > 1 ? ` · ${entry.plays} ${t('раз', 'plays')}` : ''}
+              {entry.plays > 1 ? ` · ${entry.plays} ${entry.playsScope === 'lifetime' ? t('зап. всего','total plays') : t('раз', 'plays')}` : ''}
             </span>
           </>
         ) : (
@@ -161,6 +161,7 @@ export function StatsScreen({ onBack }: { onBack: () => void }) {
         durationMs: entry?.durationMs,
         seconds: entry?.seconds ?? 0,
         plays: entry?.plays ?? 0,
+        playsScope: entry?.playsScope,
         caption: entry ? `«${entry.title}» — ${entry.artist}. ${t('Слушаю в XLMusic','Listening on XLMusic')}` : t('Слушаю в XLMusic','Listening on XLMusic'),
       },
     });
@@ -410,7 +411,7 @@ export function StatsScreen({ onBack }: { onBack: () => void }) {
                   <span className="rank-row__time">
                     {formatListened(entry.seconds)}
                     <span className="rank-row__plays">
-                      {entry.plays} {t('раз', 'plays')}
+                      {entry.plays} {entry.playsScope === 'lifetime' ? t('зап. всего','total plays') : t('раз', 'plays')}
                     </span>
                   </span>
                 </button>

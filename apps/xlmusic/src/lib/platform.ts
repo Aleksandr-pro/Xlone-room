@@ -106,7 +106,12 @@ let lastIndex = 0;
 
 function emit(state: PlayerState) {
   lastState = state;
-  if (state.index >= 0) lastIndex = state.index;
+  lastIndex = state.index;
+  if (Array.isArray(state.queueIds)) {
+    const known = new Map(lastQueue.map(track => [track.id, track]));
+    // Do not send an old, unrelated queue back to the restored native service.
+    lastQueue = state.queueIds.every(id => known.has(id)) ? state.queueIds.map(id => known.get(id)!) : [];
+  } else if (!state.queueLength) lastQueue = [];
   listeners.forEach((listener) => listener(state));
 }
 
@@ -859,6 +864,7 @@ export interface StatsEntry {
   /** Реально проигранные секунды (не длительность трека). */
   seconds: number;
   plays: number;
+  playsScope?: 'period' | 'lifetime';
   durationMs: number;
 }
 
@@ -893,6 +899,7 @@ function toStatsEntry(raw: any): StatsEntry {
     art: String(raw?.art ?? ''),
     seconds: Number(raw?.seconds ?? 0),
     plays: Number(raw?.plays ?? 0),
+    playsScope: raw?.playsScope === 'period' ? 'period' : 'lifetime',
     durationMs: Number(raw?.durationMs ?? 0),
   };
 }
@@ -1149,6 +1156,7 @@ export interface ShareCardData {
   durationMs?: number;
   seconds?: number;
   plays?: number;
+  playsScope?: 'period' | 'lifetime';
   caption?: string;
   artists?: ShareArtist[];
   today?: number;
@@ -1481,6 +1489,7 @@ class WebPlayer {
       positionMs: Math.round((audio?.currentTime ?? 0) * 1000),
       durationMs: Math.round((audio?.duration || (track?.durationMs ?? 0) / 1000) * 1000),
       queueLength: this.queue.length,
+      queueIds: this.queue.map(track => track.id),
       repeat: this.repeat,
       shuffle: this.shuffle,
       track,

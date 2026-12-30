@@ -381,7 +381,7 @@ function trackPoster(ctx: CanvasRenderingContext2D, card: ShareCardData, palette
   if(plays){
     ctx.strokeStyle='rgba(241,233,219,.14)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(P+590,y+23);ctx.lineTo(P+590,y+h-23);ctx.stroke();
     line(ctx,num(plays,lang),W-P-33,y+87,260,68,INK,32,820,'right');
-    line(ctx,playsLabel(plays,lang),W-P-33,y+132,265,25,SUB,18,600,'right');
+    line(ctx,card.playsScope==='lifetime'?tr(lang,'запусков всего','total plays'):playsLabel(plays,lang),W-P-33,y+132,265,25,SUB,18,600,'right');
   }
 }
 
